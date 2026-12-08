@@ -315,6 +315,7 @@
     <Compile Include="Modules\IdleLock.vb" />
     <Compile Include="Modules\StoreSettings.vb" />
     <Compile Include="Modules\Theme.vb" />
+    <Compile Include="UI\ShellChrome.vb" />
     <Compile Include="UI\Inputs.vb" />
     <Compile Include="UI\TableStyle.vb" />
     <Compile Include="UI\ModalFrame.vb" />

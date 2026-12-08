@@ -242,12 +242,17 @@ Public Module AppModal
     End Function
 
     ' =====================================================================
-    '  Prompt  —  single-line text input (unchanged signature).
-    '  Returns the entered text, or Nothing if the user cancels/closes.
+    '  Prompt  —  single-line text input (the first three parameters are the
+    '  original signature). Returns the entered text, or Nothing if the user
+    '  cancels/closes. With requiredMessage, OK on a blank field shows that
+    '  message under the field instead of closing.
     ' =====================================================================
     Public Function Prompt(message As String,
                            Optional caption As String = "",
-                           Optional defaultValue As String = "") As String
+                           Optional defaultValue As String = "",
+                           Optional placeholder As String = "",
+                           Optional okText As String = "OK",
+                           Optional requiredMessage As String = Nothing) As String
 
         If String.IsNullOrEmpty(caption) Then caption = DefaultCaption
         Dim fr = BuildFrame(caption, Tone.Brand, Icons.Edit)
@@ -258,12 +263,14 @@ Public Module AppModal
         Dim field As New AppTextBox With {
             .Location = New Point(Pad - 3, body.Bottom + Theme.S2),
             .Width = CardW - Pad * 2 + 6,
-            .Text = defaultValue
+            .Text = defaultValue,
+            .Placeholder = placeholder
         }
         f.Controls.Add(field)
+        AddHandler field.TextChanged, Sub() field.ErrorText = ""
 
         Dim cancelBtn = MakeButton("Cancel", DialogResult.Cancel, ButtonVariant.Secondary)
-        Dim okBtn = MakeButton("OK", DialogResult.OK, ButtonVariant.Primary)
+        Dim okBtn = MakeButton(okText, DialogResult.OK, ButtonVariant.Primary)
         ' The field reserves a helper line; the footer starts right under it.
         FinishFrame(fr, field.Bottom - Theme.S4, New List(Of AppButton) From {cancelBtn, okBtn})
 
@@ -276,7 +283,17 @@ Public Module AppModal
             End Sub
 
         Dim text As String = Nothing
-        AddHandler f.FormClosing, Sub() text = field.Text
+        AddHandler f.FormClosing,
+            Sub(s As Object, ce As FormClosingEventArgs)
+                If f.DialogResult = DialogResult.OK AndAlso requiredMessage IsNot Nothing AndAlso
+                   field.Text.Trim() = "" Then
+                    field.ErrorText = requiredMessage
+                    field.Field.Focus()
+                    ce.Cancel = True
+                    Return
+                End If
+                text = field.Text
+            End Sub
         Dim result = ShowFrame(f)
         Return If(result = DialogResult.OK, text, Nothing)
     End Function
