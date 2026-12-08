@@ -84,14 +84,9 @@ Public Module ReceiptPrinter
     Private Const PAD_Y As Integer = 14
     Private Const BARCODE_H As Single = 34
     Private Const PREVIEW_SCALE As Single = 1.4F
-    Private Const DLG_RADIUS As Integer = 12
 
     Private ReadOnly InkColor As Color = Theme.Black
-    Private ReadOnly MintDark As Color = Theme.Dark
-    Private ReadOnly MintPrimary As Color = Theme.Primary
     Private ReadOnly DeskBg As Color = Theme.N150
-    Private ReadOnly BorderClr As Color = Theme.N200
-    Private ReadOnly SubText As Color = Theme.SubText
 
     ' Placeholder names callers pass when they have no store name of their own.
     Private Function ResolveStoreName(name As String) As String
@@ -156,93 +151,49 @@ Public Module ReceiptPrinter
         Dim DIALOG_W As Integer = 520
         Dim workH As Integer = Screen.PrimaryScreen.WorkingArea.Height
         Dim DIALOG_H As Integer = Math.Max(420, Math.Min(820, workH - 40))
-        Dim DialogBorder As Color = Theme.N400
 
+        ' The form colour shows only as the 1px edge around the docked bars
+        ' (Padding 1): the N200 hairline every dialog card has.
         Dim f As New Form With {
             .Text = documentName,
             .FormBorderStyle = FormBorderStyle.None,
             .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = DialogBorder,
+            .BackColor = Theme.N200,
             .Padding = New Padding(1),
             .Width = DIALOG_W,
             .Height = DIALOG_H,
-            .Font = Theme.Regular(9.5F),
+            .Font = Theme.FontBody,
             .KeyPreview = True,
             .ShowInTaskbar = False
         }
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, f.Width, f.Height), DLG_RADIUS)
-            f.Region = New Region(gp)
-        End Using
+        ModalFrame.RoundCorners(f, Theme.RadiusXl)
         AddHandler f.KeyDown, Sub(s, e) If e.KeyCode = Keys.Escape Then f.Close()
 
-        ' ── Top bar ───────────────────────────────────────────────────────────
-        Dim topBar As New Panel With {.Dock = DockStyle.Top, .Height = 52, .BackColor = MintDark}
+        ' ── Header: the same chip + title recipe as every dialog ─────────────
+        Dim pad As Integer = ModalFrame.Pad
+        Dim headH As Integer = Theme.Dense(68, 60)
+        Dim topBar As New Panel With {.Dock = DockStyle.Top, .Height = headH, .BackColor = Theme.N0}
         AddHandler topBar.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
-                Using bg As New SolidBrush(DialogBorder)
-                    g.FillRectangle(bg, 0, 0, topBar.Width, topBar.Height)
-                End Using
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As Integer = DLG_RADIUS, d As Integer = DLG_RADIUS * 2
-                Using path As New GraphicsPath()
-                    path.AddArc(0, 0, d, d, 180, 90)
-                    path.AddArc(topBar.Width - d, 0, d, d, 270, 90)
-                    path.AddLine(topBar.Width, r, topBar.Width, topBar.Height)
-                    path.AddLine(topBar.Width, topBar.Height, 0, topBar.Height)
-                    path.CloseFigure()
-                    Using br As New SolidBrush(MintDark)
-                        g.FillPath(br, path)
-                    End Using
+                Dim chip As Integer = 36
+                Dim x As Integer = ModalFrame.DrawChip(g, pad, (headH - chip) \ 2, Tone.Brand, Icons.Print, chip)
+                Dim w As Integer = topBar.Width - x - pad - 40
+                TextRenderer.DrawText(g, documentName, Theme.FontH2, New Rectangle(x, 0, w, headH \ 2 + 1), Theme.N900,
+                    TextFormatFlags.Left Or TextFormatFlags.Bottom Or TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+                TextRenderer.DrawText(g, "This is exactly how it will print", Theme.FontSmall, New Rectangle(x, headH \ 2 + 2, w, headH \ 2 - 2), Theme.N500,
+                    TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+                Using pen As New Pen(Theme.N150)
+                    g.DrawLine(pen, 0, headH - 1, topBar.Width, headH - 1)
                 End Using
             End Sub
-        Dim lblDocName As New Label With {
-            .Text = documentName, .Font = Theme.Semibold(12),
-            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True,
-            .Location = New Point(16, 7), .UseMnemonic = False}
-        Dim lblHint As New Label With {
-            .Text = "This is exactly how it will print",
-            .Font = Theme.Regular(8.5F), .ForeColor = Theme.Brand200,
-            .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(16, 29)}
-        Dim btnX As New Button With {
-            .Size = New Size(28, 28), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintDark, .Cursor = Cursors.Hand, .TabStop = False}
-        btnX.FlatAppearance.BorderSize = 0
-        btnX.FlatAppearance.MouseOverBackColor = MintDark
-        btnX.FlatAppearance.MouseDownBackColor = MintDark
-        Dim xHover As Boolean = False
-        AddHandler btnX.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                Using bg As New SolidBrush(MintDark)
-                    g.FillRectangle(bg, btnX.ClientRectangle)
-                End Using
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc = btnX.ClientRectangle : rc.Inflate(-1, -1)
-                Using br As New SolidBrush(If(xHover, Theme.White, Theme.Alpha(Theme.N0, 48)))
-                    g.FillEllipse(br, rc)
-                End Using
-                Dim cx As Single = rc.Left + rc.Width / 2.0F, cy As Single = rc.Top + rc.Height / 2.0F
-                Dim arm As Single = rc.Width * 0.22F
-                Using pen As New Pen(If(xHover, MintDark, Theme.White), 2.0F) With {
-                        .StartCap = LineCap.Round, .EndCap = LineCap.Round}
-                    g.DrawLine(pen, cx - arm, cy - arm, cx + arm, cy + arm)
-                    g.DrawLine(pen, cx - arm, cy + arm, cx + arm, cy - arm)
-                End Using
-            End Sub
-        AddHandler btnX.MouseEnter,
-            Sub()
-                xHover = True
-                btnX.Invalidate()
-            End Sub
-        AddHandler btnX.MouseLeave,
-            Sub()
-                xHover = False
-                btnX.Invalidate()
-            End Sub
-        AddHandler btnX.Click, Sub() f.Close()
-        AddHandler topBar.Resize, Sub() btnX.Location = New Point(topBar.Width - 42, 12)
-        topBar.Controls.AddRange({lblDocName, lblHint, btnX})
+        Dim btnX = AppButton.IconOnly(Icons.Close, "Close (Esc)", ButtonVariant.Ghost, Sub() f.Close())
+        btnX.TabStop = False
+        btnX.SurfaceColor = Theme.N0
+        topBar.Width = DIALOG_W - 2
+        btnX.Location = New Point(topBar.Width - btnX.Width - Theme.S4, (headH - btnX.Height) \ 2)
+        btnX.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        topBar.Controls.Add(btnX)
 
         Dim dragging As Boolean = False
         Dim dragAt As Point
@@ -257,42 +208,28 @@ Public Module ReceiptPrinter
             End Sub
         AddHandler topBar.MouseUp, Sub(s, e) dragging = False
 
-        ' ── Bottom bar ────────────────────────────────────────────────────────
-        Dim bottomBar As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = Theme.White}
+        ' ── Footer band: Secondary then Primary, as in every dialog ──────────
+        Dim footH As Integer = Theme.ControlH + Theme.S4 * 2
+        Dim bottomBar As New Panel With {.Dock = DockStyle.Bottom, .Height = footH, .BackColor = Theme.N25}
         AddHandler bottomBar.Paint,
             Sub(s, e)
-                Dim g = e.Graphics
-                Using bg As New SolidBrush(DialogBorder)
-                    g.FillRectangle(bg, 0, 0, bottomBar.Width, bottomBar.Height)
-                End Using
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim w = bottomBar.Width, h = bottomBar.Height
-                Dim r As Integer = DLG_RADIUS, d As Integer = DLG_RADIUS * 2
-                Using path As New GraphicsPath()
-                    path.AddLine(0, 0, w, 0)
-                    path.AddLine(w, 0, w, h - r)
-                    path.AddArc(w - d, h - d, d, d, 0, 90)
-                    path.AddLine(w - r, h, r, h)
-                    path.AddArc(0, h - d, d, d, 90, 90)
-                    path.CloseFigure()
-                    Using br As New SolidBrush(Theme.White)
-                        g.FillPath(br, path)
-                    End Using
-                End Using
-                Using pen As New Pen(BorderClr)
-                    g.DrawLine(pen, 0, 0, w, 0)
+                Using pen As New Pen(Theme.N150)
+                    e.Graphics.DrawLine(pen, 0, 0, bottomBar.Width, 0)
                 End Using
             End Sub
 
-        Dim btnPrint As Button = MakeBarButton("Print", 130, MintPrimary, MintDark, Theme.White)
-        Dim btnClose As Button = MakeBarButton("Close", 96, Theme.N100,
-                                               Theme.N200, SubText)
-        AddHandler btnClose.Click, Sub() f.Close()
+        Dim btnPrint = AppButton.Create("Print", ButtonVariant.Primary, Icons.Print)
+        Dim btnClose = AppButton.Create("Close", ButtonVariant.Secondary, "", Sub() f.Close())
+        For Each b In {btnPrint, btnClose}
+            b.Width = Math.Max(96, b.PreferredWidth())
+            b.SurfaceColor = Theme.N25
+            b.AlwaysShowFocus = True
+        Next
         AddHandler bottomBar.Resize,
             Sub()
                 Dim cy As Integer = (bottomBar.Height - btnPrint.Height) \ 2
-                btnPrint.Location = New Point(bottomBar.Width - btnPrint.Width - 24, cy)
-                btnClose.Location = New Point(btnPrint.Left - btnClose.Width - 8, cy)
+                btnPrint.Location = New Point(bottomBar.Width - btnPrint.Width - pad, cy)
+                btnClose.Location = New Point(btnPrint.Left - btnClose.Width - Theme.S2, cy)
             End Sub
         bottomBar.Controls.AddRange({btnPrint, btnClose})
 
@@ -357,56 +294,11 @@ Public Module ReceiptPrinter
 
         f.Controls.AddRange({desk, bottomBar, topBar})
         f.AcceptButton = btnPrint
+        ModalFrame.Attach(f)
         f.ShowDialog()
         f.Dispose()
         bmpSlip.Dispose()
     End Sub
-
-    Private Function MakeBarButton(text As String, width As Integer, rest As Color,
-                                   hover As Color, fore As Color) As Button
-        Dim b As New Button With {
-            .Text = text, .Font = Theme.Semibold(10), .FlatStyle = FlatStyle.Flat,
-            .BackColor = rest, .ForeColor = fore, .Cursor = Cursors.Hand, .Size = New Size(width, 38)}
-        b.FlatAppearance.BorderSize = 0
-        b.FlatAppearance.MouseOverBackColor = hover
-        b.FlatAppearance.MouseDownBackColor = hover
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.FillBackground(Brushes.White, b.ClientRectangle)
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc = b.ClientRectangle : rc.Inflate(-1, -1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
-                    Using br As New SolidBrush(b.BackColor)
-                        g.FillPath(br, path)
-                    End Using
-                End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter,
-            Sub()
-                b.BackColor = hover
-                b.Invalidate()
-            End Sub
-        AddHandler b.MouseLeave,
-            Sub()
-                b.BackColor = rest
-                b.Invalidate()
-            End Sub
-        Return b
-    End Function
-
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
 
     ' =========================================================================
     '  PRINT

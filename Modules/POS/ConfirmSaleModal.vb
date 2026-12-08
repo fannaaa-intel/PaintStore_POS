@@ -1,18 +1,9 @@
 ﻿Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 
 Public Module ConfirmSaleModal
 
-    Private ReadOnly CardBg As Color = Theme.White
-    Private ReadOnly SubText As Color = Theme.N400
-    Private ReadOnly TextDark As Color = Theme.DeepInk
-    Private ReadOnly RowDivider As Color = Theme.N150
-    Private ReadOnly BorderClr As Color = Theme.N350
-
-    Private Const RADIUS As Integer = Theme.RadiusMd
-    Private Const CARD_W As Integer = 380
-    Private Const PAD As Integer = 24
+    Private Const CARD_W As Integer = 400
 
     ' Returns True if the cashier confirmed (Yes), False if cancelled/closed.
     Public Function Show(methodName As String,
@@ -22,177 +13,75 @@ Public Module ConfirmSaleModal
                          referenceNo As String,
                          Optional chequeAccountName As String = "") As Boolean
 
-        Dim normalClr As Color, darkClr As Color, title As String
-        Select Case methodName
-            Case "Cash"
-                normalClr = Theme.Success : darkClr = Theme.SuccessText
-                title = "Confirm Cash Sale"
-            Case "Card"
-                normalClr = Theme.Info : darkClr = Theme.InfoText
-                title = "Confirm Card Sale"
-            Case Else
-                normalClr = Theme.Violet : darkClr = Theme.VioletText
-                title = "Confirm " & methodName & " Sale"
-        End Select
-
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg,
-            .ShowInTaskbar = False,
-            .Width = CARD_W,
-            .KeyPreview = True
-        }
-
-        ' === Header ===
-        Dim headerH As Integer = 70
-        Dim header As New Panel With {.Size = New Size(CARD_W, headerH), .Location = New Point(0, 0), .BackColor = Theme.Clear}
-        AddHandler header.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = header.ClientRectangle
-                Using path As New GraphicsPath()
-                    Dim r = RADIUS
-                    path.AddArc(rect.X, rect.Y, r * 2, r * 2, 180, 90)
-                    path.AddArc(rect.Right - r * 2, rect.Y, r * 2, r * 2, 270, 90)
-                    path.AddLine(rect.Right, rect.Bottom, rect.X, rect.Bottom)
-                    path.CloseFigure()
-                    Using br As New LinearGradientBrush(rect, normalClr, darkClr, 0.0F)
-                        g.FillPath(br, path)
-                    End Using
-                End Using
-                DrawCheckIcon(g, New Rectangle(PAD, headerH \ 2 - 14, 28, 28))
-            End Sub
-        Dim lblTitle As New Label With {
-            .Text = title, .Font = Theme.Semibold(13.0F),
-            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = False,
-            .Location = New Point(PAD + 38, (headerH - 22) \ 2), .Size = New Size(CARD_W - PAD * 2 - 38, 22)
-        }
-        header.Controls.Add(lblTitle)
+        Dim title As String = If(methodName = "Cash", "Confirm Cash Sale",
+                              If(methodName = "Card", "Confirm Card Sale", "Confirm " & methodName & " Sale"))
+        Dim look = PaymentPromptModal.MethodLook(methodName)
+        Dim dlg As New DialogShell(title, CARD_W, look.tone, look.glyph, "Check the figures, then post the sale")
+        Dim f As Form = dlg.Form
+        Dim bw As Integer = dlg.BodyWidth
 
         ' === Summary rows ===
-        Dim rows As New List(Of (label As String, val As String, emphasize As Boolean))
-        rows.Add(("Payment Method", methodName, False))
-        rows.Add(("Grand Total", "P " & grandTotal.ToString("N2"), False))
+        Dim rows As New List(Of (label As String, val As String))
+        rows.Add(("Payment method", methodName))
+        rows.Add(("Grand total", Fmt.Peso(grandTotal)))
         If methodName = "Cash" Then
-            rows.Add(("Amount Tendered", "P " & tendered.ToString("N2"), False))
-            rows.Add(("Change Due", "P " & changeDue.ToString("N2"), True))
+            rows.Add(("Amount tendered", Fmt.Peso(tendered)))
         ElseIf Not String.IsNullOrEmpty(chequeAccountName) Then
-            rows.Add(("Account Name", chequeAccountName, False))
-            rows.Add(("Check No.", referenceNo, False))
+            rows.Add(("Account name", chequeAccountName))
+            rows.Add(("Check no.", referenceNo))
         Else
-            rows.Add(("Reference No.", referenceNo, False))
+            rows.Add(("Reference no.", referenceNo))
         End If
 
-        Dim y As Integer = headerH + 18
-        Dim rowH As Integer = 34
+        Dim y As Integer = 0
+        Dim rowH As Integer = Theme.Dense(32, 30)
         For Each rw In rows
             Dim lbl As New Label With {
-                .Text = rw.label, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
-                .AutoSize = False, .Location = New Point(PAD, y), .Size = New Size(160, rowH),
+                .Text = rw.label, .Font = Theme.FontBody, .ForeColor = Theme.N600,
+                .AutoSize = False, .Location = New Point(0, y), .Size = New Size(150, rowH),
                 .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleLeft
             }
             Dim valLbl As New Label With {
-                .Text = rw.val, .Font = Theme.Semibold(If(rw.emphasize, 12.0F, 10.5F)),
-                .ForeColor = If(rw.emphasize, normalClr, TextDark),
-                .AutoSize = False, .Location = New Point(PAD + 150, y), .Size = New Size(CARD_W - PAD * 2 - 150, rowH),
-                .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleRight
+                .Text = rw.val, .Font = Theme.FontBodyStrong, .ForeColor = Theme.N900,
+                .AutoSize = False, .Location = New Point(150, y), .Size = New Size(bw - 150, rowH),
+                .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleRight,
+                .UseMnemonic = False, .AutoEllipsis = True
             }
-            f.Controls.AddRange({lbl, valLbl})
+            dlg.Body.Controls.AddRange({lbl, valLbl})
             y += rowH
         Next
 
-        Dim dividerY As Integer = y + 4
-        y = dividerY + 18
+        ' The one figure the cashier acts on, large on the light brand band:
+        ' the change to hand back for cash, the amount charged otherwise.
+        Dim bandH As Integer = Theme.Dense(56, 50)
+        Dim band As New Panel With {.Location = New Point(0, y + Theme.S2), .Size = New Size(bw, bandH), .BackColor = Theme.Clear}
+        Dim bandCaption As String = If(methodName = "Cash", "Change due", "Amount charged")
+        Dim bandValue As String = Fmt.Peso(If(methodName = "Cash", changeDue, grandTotal))
+        AddHandler band.Paint,
+            Sub(s, e)
+                Dim g = e.Graphics
+                Surface.HighQuality(g)
+                Dim r As New Rectangle(0, 0, band.Width - 1, band.Height - 1)
+                Surface.Fill(g, r, Theme.RadiusMd, Theme.Brand50)
+                TextRenderer.DrawText(g, bandCaption, Theme.Semibold(10.5F), New Rectangle(Theme.S4, 0, r.Width / 2, r.Height),
+                                      Theme.Brand800, Surface.TextLeft)
+                TextRenderer.DrawText(g, bandValue, Theme.FontDisplayKpi, New Rectangle(r.Width \ 3, 0, r.Width - r.Width \ 3 - Theme.S4, r.Height),
+                                      Theme.Brand800, TextFormatFlags.Right Or TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+            End Sub
 
         Dim lblQuestion As New Label With {
-            .Text = "Post this sale?", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
-            .AutoSize = False, .Location = New Point(PAD, y), .Size = New Size(CARD_W - PAD * 2, 20),
+            .Text = "Post this sale?", .Font = Theme.FontSmall, .ForeColor = Theme.N500,
+            .AutoSize = False, .Location = New Point(0, band.Bottom + Theme.S3), .Size = New Size(bw, 18),
             .BackColor = Theme.Clear
         }
-        f.Controls.Add(lblQuestion)
-        y = lblQuestion.Bottom + 16
+        dlg.Body.Controls.AddRange({band, lblQuestion})
 
         ' === Buttons ===
-        Dim btnH As Integer = 38, gap As Integer = 8
-        Dim btnOkW As Integer = 140, btnCancelW As Integer = 96
-        Dim btnTop As Integer = y
-
-        Dim btnOk As New Button With {
-            .Text = "Confirm Sale", .Size = New Size(btnOkW, btnH), .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.OK, .ForeColor = Theme.White,
-            .Location = New Point(CARD_W - PAD - btnOkW, btnTop)
-        }
-        btnOk.FlatAppearance.BorderSize = 0
-
-        Dim btnCancel As New Button With {
-            .Text = "Cancel", .Size = New Size(btnCancelW, btnH), .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.Cancel, .BackColor = Theme.N50, .ForeColor = Theme.N700,
-            .Location = New Point(btnOk.Left - gap - btnCancelW, btnTop)
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-
-        AddHandler btnOk.Paint,
-            Sub(s, e)
-                Dim b = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New LinearGradientBrush(rect, normalClr, darkClr, 90.0F) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, Theme.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler btnCancel.Paint,
-            Sub(s, e)
-                Dim b = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(b.BackColor) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
-                Using p As New Pen(Theme.N300, 1.0F) : g.DrawRoundedRectangle(p, rect, Theme.RadiusSm) : End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler btnCancel.MouseEnter,
-            Sub()
-                btnCancel.BackColor = Theme.N150
-                btnCancel.Invalidate()
-            End Sub
-        AddHandler btnCancel.MouseLeave,
-            Sub()
-                btnCancel.BackColor = Theme.N50
-                btnCancel.Invalidate()
-            End Sub
-
-        f.Controls.Add(header)
-        f.Controls.Add(btnCancel)
-        f.Controls.Add(btnOk)
-
-        Dim cardH As Integer = btnTop + btnH + PAD
-        f.Height = cardH
-
-        AddHandler f.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using p As New Pen(BorderClr, 1.2F)
-                    g.DrawRoundedRectangle(p, card, RADIUS)
-                End Using
-                Using pen As New Pen(RowDivider, 1.0F)
-                    g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
-                End Using
-            End Sub
-
-        Dim rgn As New System.Drawing.Region(New Rectangle(0, 0, CARD_W, cardH))
-        Using gp As New GraphicsPath()
-            Dim d = RADIUS * 2
-            gp.AddArc(0, 0, d, d, 180, 90)
-            gp.AddArc(CARD_W - d, 0, d, d, 270, 90)
-            gp.AddArc(CARD_W - d, cardH - d, d, d, 0, 90)
-            gp.AddArc(0, cardH - d, d, d, 90, 90)
-            gp.CloseFigure()
-            rgn = New System.Drawing.Region(gp)
-        End Using
-        f.Region = rgn
-
-        f.AcceptButton = btnOk
-        f.CancelButton = btnCancel
+        dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk = dlg.AddButton("Confirm Sale", ButtonVariant.Primary, DialogResult.OK)
+        btnOk.Glyph = Icons.Check
+        dlg.Finish(lblQuestion.Bottom)
+        AddHandler f.Shown, Sub() btnOk.Focus()
 
         Dim result As DialogResult
         Try
@@ -208,20 +97,5 @@ Public Module ConfirmSaleModal
             f.Dispose()
         End Try
     End Function
-
-    Private Sub DrawCheckIcon(g As Graphics, r As Rectangle)
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Using pen As New Pen(Theme.White, 2.4F)
-            pen.StartCap = Drawing2D.LineCap.Round
-            pen.EndCap = Drawing2D.LineCap.Round
-            pen.LineJoin = Drawing2D.LineJoin.Round
-            Dim cy = r.Y + r.Height \ 2
-            g.DrawLines(pen, {
-                New Point(r.X + 6, cy + 2),
-                New Point(r.X + r.Width \ 2 - 1, r.Bottom - 7),
-                New Point(r.Right - 5, r.Y + 7)
-            })
-        End Using
-    End Sub
 
 End Module

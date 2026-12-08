@@ -77,6 +77,8 @@ Public NotInheritable Class Icons
     Public Shared ReadOnly Repair As String = ChrW(&HE90F)
     Public Shared ReadOnly Power As String = ChrW(&HE7E8)
     Public Shared ReadOnly Cancel As String = ChrW(&HE8BB)
+    Public Shared ReadOnly Tag As String = ChrW(&HE8EC)      ' discount
+    Public Shared ReadOnly Pause As String = ChrW(&HE769)    ' hold a sale
 
     ' ── The font ─────────────────────────────────────────────────────────────
     Public Shared ReadOnly Family As String = PickFamily()

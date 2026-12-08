@@ -166,3 +166,91 @@ now calls `ShellChrome.Install(...)` with its menu instead of building its own n
   drawer count on open, and the harness can only cancel that dialog (it reopens). Counting the drawer
   from the harness would write a shift count to the database, so it was not done. POS uses the same
   `ShellChrome` code path as the other four, and it builds and runs its Load without errors.
+
+## Phase 3 — POS (cashier)
+
+Every POS screen and dialog now uses the shared tokens and UI library. The local colour palettes and PNG icon
+loading were removed from each builder. Queries, timers, sale/refund/shift logic and the printed slips
+are unchanged. All POS keys are kept as before, and **F8** was added as a second key for Void.
+
+### New shared pieces (`UI/`)
+- **`DialogShell`** (new): the AppModal frame (chip, title, optional subtitle, body, footer buttons,
+  scrim, rounded corners) for dialogs that need their own fields. The first Primary button is Enter and
+  Cancel is Esc. Each POS dialog below is built on it.
+- **`FilterTabs`** (new): a row of chips with one selected (Brand fill). Hover fades in, and it never
+  takes focus, so a barcode scan keeps its target.
+- **`CardHeader`** (new): a card title row with an icon chip, a title, an optional subtitle and a hairline.
+- **Icons**: `Tag` and `Pause` glyphs added.
+
+### Transaction (the sale screen)
+- Catalog and cart keep their layout, restyled with the card, table and media-chip styles. The search
+  box is an `AppTextBox`, and an empty catalog or cart shows an empty-state picture with a hint.
+- **Payment bar**: large buttons. The first method is Primary and shows its **F9** key cap.
+- **Action bar**: buttons with key caps: Void **F6** (tooltip "F6 or F8"), Discount **F2**, Hold **F4**,
+  Retrieve **F5**, Reprint **F7**.
+- Toasts confirm "Sale held", "Held sale loaded" and a voided held sale. Voiding a held sale asks with a
+  red (danger) confirm.
+- The Discount dialog and the held-sale picker are DialogShell dialogs. Senior/PWD ID and name errors
+  appear under the field instead of in a pop-up.
+
+### Home
+- Rebuilt on KPI cards and cards: today's figures, shift status badges, icon chips and a progress bar
+  that fills in. Same queries and refresh timers.
+
+### Sales
+- KPI cards across the top, FilterTabs for the status filter, an `AppTextBox` search, the table header
+  band, row hover, and status badges in each row. Rows reveal in a short cascade. Charts grow in and
+  show a tooltip on hover. CSV export is kept.
+
+### Cash Drawer
+- The dark top bar is now a slim info strip: an **Open shift** badge (pulsing) or **No shift** (amber),
+  then session, cashier and opening time. The clock is gone, since the top bar already shows one. With no
+  shift, an amber banner sits above the screen instead of covering the strip.
+- **Cash Count** card: table header band. Each denomination row is a full row height with a green chip,
+  − / + buttons that never take Tab focus, and a count field. Tab moves down the counts in reading order.
+  The total is in the large KPI font.
+- **Reconciliation** card: title-case labels and peso formatting. The variance band shows an icon and
+  turns green (balanced), amber (over) or red (short).
+- **Cash In / Cash Out / Drop to Safe** are large Secondary buttons with icons. Their amount dialog is a
+  DialogShell in the matching colour (green, amber, grey) with the shift number as subtitle. An invalid
+  or zero amount is flagged under the field.
+- **Reset Count** is a red ghost button and asks first. **Print Count** is Secondary and **Close Drawer** is
+  Primary. Closing asks with a red confirm. Toasts confirm "₱x recorded" and "Shift closed. Variance ₱x".
+
+### Returns
+- Receipt lookup is an `AppTextBox` with a **Look up** button. "Enter a receipt number first." and "No
+  completed sale with that number." appear under the box, not in a pop-up.
+- The items card has a card header and empty-state pictures. Rows have a painted checkbox, the
+  price paid, and − / + buttons.
+- Summary card: the reason is an `AppSelect`, and the restocking fee is an `AppNumeric` (0–50 %). The
+  total refund sits on a green band in the large KPI font.
+- Refund method buttons: the selected one is Primary and the others are Secondary. Actions: Cancel (red ghost),
+  Clear, Print Slip, Process Refund (Primary). Processing asks with a red confirm, and "Refund complete" is
+  now a toast. Admin approval is unchanged.
+
+### Payment dialogs (`Modules/POS/`)
+- **Payment amount** (Cash, E-wallet and other methods): a large amount field with a focus glow. The
+  icon and colour follow the method. A live line under it reads "Change due ₱x" or "Short by ₱x".
+- **Add / request payment method**: DialogShell with `AppTextBox`, `AppRadio` and `AppCheckBox`. Missing
+  fields are flagged under the field.
+- **Cheque details**: two `AppTextBox` fields with their own inline errors.
+- **Confirm sale**: summary rows and a green band with "Change due" (cash) or "Amount charged". Confirm
+  Sale has focus, so Enter confirms.
+- **Sale complete**: a check mark that pops in and draws itself, the big total, the sale rows and a
+  full-width **Done** button (Enter or Esc).
+- **Start of Shift** (opening cash count): DialogShell with the last shift's amount on a green band, then
+  bills and coins in two columns of chips and count fields. Enter moves to the next box. The counted total
+  is in the large font, with a green, amber or red comparison line. The "cannot start" message is a red
+  banner inside the dialog. It still cannot be cancelled, as before.
+- **Print preview** (receipt and drawer count): only the frame changed. It now has rounded corners, a white
+  header with the print icon, the document name and "This is exactly how it will print", an icon close
+  button, and a footer with Close and **Print**. The slip itself is unchanged.
+
+### Size
+- POS files: 2,207 lines added, 4,721 removed (−2,514 net across 12 files). New UI files: 373 lines.
+
+### Verified
+- Build: 0 errors, 0 warnings. `test-checks.sh`: 35 passed, 0 failed.
+- Hidden-desktop harness at 1146×720 for Transaction, Home, Sales, Cash Drawer (open shift and no
+  shift), Returns (empty, loaded and not found), all six payment dialogs, Start of Shift, the cash-amount
+  dialog and the print preview.

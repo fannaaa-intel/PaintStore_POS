@@ -19,19 +19,7 @@ Imports System.Windows.Forms
 ' =============================================================================
 Public Module PaymentMethodModal
 
-    Private ReadOnly CardBg As Color = Theme.White
-    Private ReadOnly TitleClr As Color = Theme.N900
-    Private ReadOnly BorderClr As Color = Theme.N350
-    Private ReadOnly DividerClr As Color = Theme.N150
-    Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly MintDark As Color = Theme.Dark
-    Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly FieldBg As Color = Theme.PageBg
-    Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-
-    Private Const RADIUS As Integer = Theme.RadiusMd
-    Private Const CARD_W As Integer = 440
-    Private Const PAD As Integer = 24
+    Private Const CARD_W As Integer = 460
     Private Const FIELD_H As Integer = 40
 
     Public Class Result
@@ -62,70 +50,39 @@ Public Module PaymentMethodModal
         If seed Is Nothing Then seed = New Result()
         Dim out As Result = Nothing
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg,
-            .ShowInTaskbar = False,
-            .Width = CARD_W,
-            .KeyPreview = True
-        }
+        Dim title As String = If(forRequest, "Request a New Payment Method",
+                                 If(isEdit, "Edit Payment Method", "Add Payment Method"))
+        Dim dlg As New DialogShell(title, CARD_W, Tone.Brand, Icons.Card,
+                                   If(forRequest, "An administrator approves it before it appears at the till", ""))
+        Dim f As Form = dlg.Form
+        Dim bw As Integer = dlg.BodyWidth
 
-        Dim lblTitle As New Label With {
-            .Text = If(forRequest, "Request a new payment method",
-                       If(isEdit, "Edit payment method", "Add payment method")),
-            .Font = Theme.Semibold(12.0F),
-            .ForeColor = TitleClr,
-            .AutoSize = False,
-            .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22),
-            .BackColor = Theme.Clear
-        }
+        Dim txtName As New AppTextBox With {.Label = "Name", .Location = New Point(0, 0), .Width = bw, .Text = seed.Name}
+        dlg.Body.Controls.Add(txtName)
+        Dim y As Integer = txtName.Bottom
 
-        Dim lblName As New Label With {
-            .Text = "Name", .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(PAD, lblTitle.Bottom + 14), .BackColor = Theme.Clear
-        }
-        Dim txtName As TextBox = MakeField(PAD, lblName.Bottom + 4, CARD_W - PAD * 2, f, seed.Name)
-
-        Dim y As Integer = txtName.Parent.Bottom + 12
-
-        Dim rbCash As RadioButton = Nothing
-        Dim rbRef As RadioButton = Nothing
-        Dim rbCheque As RadioButton = Nothing
-        Dim chkActive As CheckBox = Nothing
-        Dim txtNote As TextBox = Nothing
-        Dim txtReason As TextBox = Nothing
-        Dim lblErr As Label = Nothing
-
-        f.Controls.Add(lblName)
+        Dim rbCash As AppRadio = Nothing
+        Dim rbRef As AppRadio = Nothing
+        Dim rbCheque As AppRadio = Nothing
+        Dim chkActive As AppCheckBox = Nothing
+        Dim txtNote As AppTextBox = Nothing
+        Dim txtReason As AppTextBox = Nothing
 
         If showTypeActive Then
-            Dim lblType As New Label With {
-                .Text = "Type", .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Theme.Clear
-            }
-            rbCash = New RadioButton With {
+            Dim lblType = DialogShell.FieldLabel("Type", 3, y)
+            rbCash = New AppRadio With {
                 .Text = "Cash  -  amount tendered, gives change",
-                .Font = Theme.Regular(9.5F), .ForeColor = TitleClr,
-                .AutoSize = True, .Location = New Point(PAD + 4, lblType.Bottom + 6),
-                .BackColor = Theme.Clear
-            }
-            rbRef = New RadioButton With {
+                .Location = New Point(1, lblType.Bottom + Theme.S1), .Width = bw - 1}
+            rbRef = New AppRadio With {
                 .Text = "Reference  -  asks for a reference number",
-                .Font = Theme.Regular(9.5F), .ForeColor = TitleClr,
-                .AutoSize = True, .Location = New Point(PAD + 4, rbCash.Bottom + 4),
-                .BackColor = Theme.Clear
-            }
+                .Location = New Point(1, rbCash.Bottom + 2), .Width = bw - 1}
+            dlg.Body.Controls.AddRange({lblType, rbCash, rbRef})
             Dim lastType As Control = rbRef
             If PaymentMethods.SupportsCheque() Then
-                rbCheque = New RadioButton With {
+                rbCheque = New AppRadio With {
                     .Text = "Cheque  -  asks for account name and check number",
-                    .Font = Theme.Regular(9.5F), .ForeColor = TitleClr,
-                    .AutoSize = True, .Location = New Point(PAD + 4, rbRef.Bottom + 4),
-                    .BackColor = Theme.Clear
-                }
-                f.Controls.Add(rbCheque)
+                    .Location = New Point(1, rbRef.Bottom + 2), .Width = bw - 1}
+                dlg.Body.Controls.Add(rbCheque)
                 lastType = rbCheque
             End If
             rbCash.Checked = String.Equals(seed.Type, "Cash", StringComparison.OrdinalIgnoreCase)
@@ -136,68 +93,49 @@ Public Module PaymentMethodModal
 
             Dim noteTop As Integer
             If forRequest Then
-                noteTop = lastType.Bottom + 12
+                noteTop = lastType.Bottom + Theme.S3
             Else
-                chkActive = New CheckBox With {
+                chkActive = New AppCheckBox With {
                     .Text = "Active  -  shown to the cashier at checkout",
-                    .Font = Theme.Regular(9.5F), .ForeColor = TitleClr,
-                    .AutoSize = True, .Location = New Point(PAD + 4, lastType.Bottom + 10),
-                    .Checked = seed.IsActive, .BackColor = Theme.Clear
-                }
-                f.Controls.Add(chkActive)
-                noteTop = chkActive.Bottom + 12
+                    .Location = New Point(1, lastType.Bottom + Theme.S2), .Width = bw - 1,
+                    .Checked = seed.IsActive}
+                dlg.Body.Controls.Add(chkActive)
+                noteTop = chkActive.Bottom + Theme.S3
             End If
 
-            Dim lblNote As New Label With {
-                .Text = If(forRequest, "Note for the till (optional, e.g. the GCash number)", "Note (optional)"),
-                .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(PAD, noteTop), .BackColor = Theme.Clear
-            }
-            txtNote = MakeField(PAD, lblNote.Bottom + 4, CARD_W - PAD * 2, f, seed.Note)
-
-            f.Controls.AddRange({lblType, rbCash, rbRef, lblNote})
-            y = txtNote.Parent.Bottom + 12
+            txtNote = New AppTextBox With {
+                .Label = If(forRequest, "Note for the till (optional, e.g. the GCash number)", "Note (optional)"),
+                .Location = New Point(0, noteTop), .Width = bw, .Text = seed.Note}
+            dlg.Body.Controls.Add(txtNote)
+            y = txtNote.Bottom
         End If
 
         If forRequest Then
-            Dim lblReason As New Label With {
-                .Text = "Why is it needed? *", .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Theme.Clear
-            }
-            f.Controls.Add(lblReason)
-            txtReason = MakeField(PAD, lblReason.Bottom + 4, CARD_W - PAD * 2, f, seed.Reason)
-            txtReason.MaxLength = 255
-            lblErr = New Label With {
-                .Text = "", .Font = Theme.Regular(9.0F), .ForeColor = Theme.Danger,
-                .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 20),
-                .Location = New Point(PAD, txtReason.Parent.Bottom + 6), .BackColor = Theme.Clear
-            }
-            f.Controls.Add(lblErr)
-            y = lblErr.Bottom + 4
+            txtReason = New AppTextBox With {
+                .Label = "Why is it needed? *", .Location = New Point(0, y), .Width = bw,
+                .Text = seed.Reason, .MaxLength = 255}
+            dlg.Body.Controls.Add(txtReason)
+            y = txtReason.Bottom
+            AddHandler txtName.TextChanged, Sub() txtName.ErrorText = ""
+            AddHandler txtReason.TextChanged, Sub() txtReason.ErrorText = ""
         End If
 
-        Dim dividerY As Integer = y + 6
-        Dim btnY As Integer = dividerY + 16
-        Dim cardH As Integer = btnY + 38 + PAD
+        dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk = dlg.AddButton(If(forRequest, "Send Request", "Save"), ButtonVariant.Primary)
 
-        Dim btnOk As Button = MakeButton(If(forRequest, "Send request", "Save"), True,
-            New Point(CARD_W - PAD - 110, btnY), New Size(110, 38))
-        Dim btnCancel As Button = MakeButton("Cancel", False,
-            New Point(CARD_W - PAD - 110 - 8 - 96, btnY), New Size(96, 38))
-
-        AddHandler btnCancel.Click, Sub() f.Close()
         AddHandler btnOk.Click,
             Sub()
                 Dim r As New Result With {.Name = txtName.Text.Trim()}
                 If forRequest Then
+                    ' Shown under the field it is about, not in a separate line.
                     If r.Name = "" OrElse r.Name.Length > 30 Then
-                        lblErr.Text = "Enter a name of 1 to 30 characters."
-                        txtName.Focus()
+                        txtName.ErrorText = "Enter a name of 1 to 30 characters."
+                        txtName.Field.Focus()
                         Return
                     End If
                     If txtReason.Text.Trim() = "" Then
-                        lblErr.Text = "Say why it is needed - the administrator reads this."
-                        txtReason.Focus()
+                        txtReason.ErrorText = "Say why it is needed - the administrator reads this."
+                        txtReason.Field.Focus()
                         Return
                     End If
                     r.Reason = txtReason.Text.Trim()
@@ -212,35 +150,8 @@ Public Module PaymentMethodModal
                 f.Close()
             End Sub
 
-        f.Height = cardH
-        f.Controls.AddRange({lblTitle, btnOk, btnCancel})
-
-        Dim dividerYLocal As Integer = dividerY
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerYLocal, f.Width - PAD, dividerYLocal)
-                End Using
-                Using path As GraphicsPath = RoundedPath(card, RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, cardH), RADIUS)
-            f.Region = New System.Drawing.Region(gp)
-        End Using
-
-        f.AcceptButton = btnOk
-        AddHandler f.KeyDown,
-            Sub(s As Object, e As KeyEventArgs)
-                If e.KeyCode = Keys.Escape Then f.Close()
-            End Sub
-        AddHandler f.Shown, Sub() txtName.Focus()
+        dlg.Finish(y)
+        AddHandler f.Shown, Sub() txtName.Field.Focus()
 
         Try
             Dim owner As Form = Form.ActiveForm
@@ -257,12 +168,14 @@ Public Module PaymentMethodModal
         Return out
     End Function
 
+    ' ── Field and button helpers still used by AdminApprovalModal ────────────
+    ' (in the design-system style: N0 field, N400 border, Brand600 on focus).
     Friend Function MakeField(x As Integer, y As Integer, w As Integer, host As Form,
                               seedText As String) As TextBox
-        Dim pnl As New Panel With {.Location = New Point(x, y), .Size = New Size(w, FIELD_H), .BackColor = FieldBg}
+        Dim pnl As New Panel With {.Location = New Point(x, y), .Size = New Size(w, FIELD_H), .BackColor = Theme.N0}
         Dim txt As New TextBox With {
             .BorderStyle = BorderStyle.None, .Font = Theme.Regular(10.5F),
-            .BackColor = FieldBg, .ForeColor = TitleClr, .Text = If(seedText, ""),
+            .BackColor = Theme.N0, .ForeColor = Theme.N900, .Text = If(seedText, ""),
             .Location = New Point(12, (FIELD_H - 20) \ 2), .Width = w - 24
         }
         AddHandler pnl.Paint,
@@ -270,8 +183,8 @@ Public Module PaymentMethodModal
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
                 Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
-                    Using b As New SolidBrush(FieldBg) : e.Graphics.FillPath(b, path) : End Using
-                    Using pen As New Pen(If(txt.Focused, MintPrimary, FieldBorder), 1.2F)
+                    Using b As New SolidBrush(Theme.N0) : e.Graphics.FillPath(b, path) : End Using
+                    Using pen As New Pen(If(txt.Focused, Theme.Brand600, Theme.N400), If(txt.Focused, 1.5F, 1.0F))
                         e.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
@@ -287,23 +200,23 @@ Public Module PaymentMethodModal
         Dim b As New Button With {
             .Text = caption, .Size = size, .Location = loc, .FlatStyle = FlatStyle.Flat,
             .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, MintPrimary, Theme.N50),
+            .BackColor = If(isPrimary, Theme.Brand600, Theme.N0),
             .ForeColor = If(isPrimary, Theme.White, Theme.N700)
         }
         b.FlatAppearance.BorderSize = 0
         Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, MintDark, Theme.N150)
+        Dim hoverClr As Color = If(isPrimary, Theme.Brand700, Theme.N100)
         AddHandler b.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality
-                Using bg As New SolidBrush(CardBg) : g.FillBackground(bg, b.ClientRectangle) : End Using
+                Using bg As New SolidBrush(Theme.N0) : g.FillBackground(bg, b.ClientRectangle) : End Using
                 Dim rect = b.ClientRectangle : rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, Theme.RadiusSm)
+                Using path As GraphicsPath = RoundedPath(rect, Theme.RadiusMd)
                     Using br As New SolidBrush(b.BackColor) : g.FillPath(br, path) : End Using
                     If Not isPrimary Then
-                        Using pen As New Pen(Theme.N300, 1.0F) : g.DrawPath(pen, path) : End Using
+                        Using pen As New Pen(Theme.N400, 1.0F) : g.DrawPath(pen, path) : End Using
                     End If
                 End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
