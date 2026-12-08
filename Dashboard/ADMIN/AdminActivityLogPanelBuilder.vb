@@ -530,7 +530,7 @@ Public Class AdminActivityLogPanelBuilder
     '  COLUMN HEADER  —  44px, proportional (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim labels As Label() = {
             MakeColLabel("TIME", New Point(30, 13)),
@@ -549,27 +549,13 @@ Public Class AdminActivityLogPanelBuilder
                 labels(3).Left = CInt(w * 0.56)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -755,20 +741,8 @@ Public Class AdminActivityLogPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.List)
     End Function
-
     ' =========================================================================
     '  PAGER  —  mirrors AccountantSalesHistoryPanelBuilder
     ' =========================================================================
@@ -782,28 +756,16 @@ Public Class AdminActivityLogPanelBuilder
                 End Using
             End Sub
 
-        _btnPrev = New Button With {
-            .Text = "‹", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Theme.N200,
-            .ForeColor = MintDark, .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnPrev.FlatAppearance.BorderSize = 0
+        _btnPrev = PageKit.PagerButton("‹")
 
-        _btnNext = New Button With {
-            .Text = "›", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Theme.N200,
-            .ForeColor = MintDark, .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnNext.FlatAppearance.BorderSize = 0
+        _btnNext = PageKit.PagerButton("›")
 
         _lblPageInfo = New Label With {
             .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        AddHandler wrapper.Resize,
+        Dim layoutPager As Action =
             Sub()
                 Dim cx As Integer = wrapper.Width \ 2
                 _btnPrev.Left = cx - _btnPrev.Width - _lblPageInfo.Width \ 2 - 8
@@ -813,6 +775,8 @@ Public Class AdminActivityLogPanelBuilder
                 _btnNext.Left = cx + _lblPageInfo.Width \ 2 + 8
                 _btnNext.Top = (wrapper.Height - _btnNext.Height) \ 2
             End Sub
+        AddHandler wrapper.Resize, Sub() layoutPager()
+        AddHandler _lblPageInfo.SizeChanged, Sub() layoutPager()
 
         AddHandler _btnPrev.Click,
             Sub()

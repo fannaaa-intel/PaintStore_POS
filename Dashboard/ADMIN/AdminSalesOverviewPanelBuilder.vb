@@ -333,7 +333,7 @@ Public Class AdminSalesOverviewPanelBuilder
         }
 
         Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(1)
+            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
@@ -366,7 +366,7 @@ Public Class AdminSalesOverviewPanelBuilder
 
         tableWrapper.Controls.Add(listArea)
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Bottom, .Height = 16, .BackColor = MintBg})
-        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg})
+        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = Theme.S1, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Left, .Width = SIDE_PAD, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Right, .Width = SIDE_PAD, .BackColor = MintBg})
 
@@ -592,16 +592,16 @@ Public Class AdminSalesOverviewPanelBuilder
         ' +12 so the 12px bottom padding does not eat into the card: the cards
         ' must be a full SUMMARY_H tall or the sub-label at y=100 clips.
         Dim bar As New Panel With {
-            .Height = SUMMARY_H + 12,
+            .Height = PageKit.KpiStripH,
             .BackColor = MintBg,
-            .Padding = New Padding(SIDE_PAD, 0, SIDE_PAD, 12)
+            .Padding = PageKit.KpiStripPadding(SIDE_PAD)
         }
 
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Theme.Clear,
+            .BackColor = Theme.PageBg,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
@@ -618,10 +618,10 @@ Public Class AdminSalesOverviewPanelBuilder
         Dim c4 = MakeSummaryCard("Total VAT", MintDeep, _lblSumVat,
                                  "included in total")
 
-        c1.Margin = New Padding(0, 0, 12, 0)
-        c2.Margin = New Padding(0, 0, 12, 0)
-        c3.Margin = New Padding(0, 0, 12, 0)
-        c4.Margin = New Padding(0, 0, 0, 0)
+        c1.Margin = New Padding(0)
+        c2.Margin = New Padding(0)
+        c3.Margin = New Padding(0)
+        c4.Margin = New Padding(0)
 
         grid.Controls.Add(c1, 0, 0)
         grid.Controls.Add(c2, 1, 0)
@@ -635,41 +635,8 @@ Public Class AdminSalesOverviewPanelBuilder
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             ByRef valueLabel As Label,
                                             subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        card.Controls.Add(New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Theme.Clear
-        })
-
-        valueLabel = New Label With {
-            .Text = "—",
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr,
-            .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(valueLabel)
-        TextFit.FitWidth(valueLabel, card)
-
-        card.Controls.Add(New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Theme.Clear
-        })
-        Return card
+        Return PageKit.SummaryCard(caption, valueClr, subLabel, valueLabel)
     End Function
-
     ' Filters change the figures, so the labels are updated in place rather
     ' than by rebuilding the strip (which would also rebuild the filter bar).
     Private Shared Sub UpdateSummaryLabels()
@@ -683,7 +650,7 @@ Public Class AdminSalesOverviewPanelBuilder
     '  COLUMN HEADER  —  44px (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim labels As Label() = {
             MakeColLabel("SALE", New Point(24, 13)),
@@ -708,27 +675,13 @@ Public Class AdminSalesOverviewPanelBuilder
                 labels(6).Left = CInt(w * 0.86)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -905,18 +858,8 @@ Public Class AdminSalesOverviewPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Cart)
     End Function
-
     ' =========================================================================
     '  PAGER
     ' =========================================================================
@@ -930,28 +873,16 @@ Public Class AdminSalesOverviewPanelBuilder
                 End Using
             End Sub
 
-        _btnPrev = New Button With {
-            .Text = "‹", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Theme.N200,
-            .ForeColor = MintDark, .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnPrev.FlatAppearance.BorderSize = 0
+        _btnPrev = PageKit.PagerButton("‹")
 
-        _btnNext = New Button With {
-            .Text = "›", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Theme.N200,
-            .ForeColor = MintDark, .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnNext.FlatAppearance.BorderSize = 0
+        _btnNext = PageKit.PagerButton("›")
 
         _lblPageInfo = New Label With {
             .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        AddHandler wrapper.Resize,
+        Dim layoutPager As Action =
             Sub()
                 Dim cx As Integer = wrapper.Width \ 2
                 _btnPrev.Left = cx - _btnPrev.Width - _lblPageInfo.Width \ 2 - 8
@@ -961,6 +892,8 @@ Public Class AdminSalesOverviewPanelBuilder
                 _btnNext.Left = cx + _lblPageInfo.Width \ 2 + 8
                 _btnNext.Top = (wrapper.Height - _btnNext.Height) \ 2
             End Sub
+        AddHandler wrapper.Resize, Sub() layoutPager()
+        AddHandler _lblPageInfo.SizeChanged, Sub() layoutPager()
 
         AddHandler _btnPrev.Click,
             Sub()

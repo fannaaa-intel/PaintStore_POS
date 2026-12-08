@@ -333,7 +333,7 @@ Public Class AdminColorFormulasPanelBuilder
 
         tableWrapper.Controls.Add(_listArea)
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Bottom, .Height = 16, .BackColor = MintBg})
-        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg})
+        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = Theme.S1, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Left, .Width = SIDE_PAD, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Right, .Width = SIDE_PAD, .BackColor = MintBg})
 
@@ -352,7 +352,7 @@ Public Class AdminColorFormulasPanelBuilder
     End Sub
 
     Private Shared Function CardHeightFor(rowCount As Integer) As Integer
-        Dim contentH As Integer = If(rowCount = 0, 90, rowCount * ROW_H)
+        Dim contentH As Integer = If(rowCount = 0, 170, rowCount * ROW_H)
         Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + 2
         Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
@@ -405,20 +405,11 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             value As String, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear})
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     Private Shared Function BuildListTop() As Panel
         Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 72}
         Dim titleBar As New Panel With {
@@ -542,26 +533,12 @@ Public Class AdminColorFormulasPanelBuilder
                 labels(4).Left = CInt(w * 0.72)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     Private Shared Sub PopulateRows()
         If _scrollHost Is Nothing Then Return
         If _listArea IsNot Nothing Then _listArea.Height = CardHeightFor(_visibleRows.Count)
@@ -693,18 +670,8 @@ Public Class AdminColorFormulasPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Repair)
     End Function
-
     ' =========================================================================
     '  VIEW 2 — ADD / EDIT FORM
     ' =========================================================================
@@ -1521,41 +1488,8 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Function MakeActionButton(text As String, backClr As Color,
                                              foreClr As Color, width As Integer) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(width, 30),
-            .Font = Theme.Semibold(9.0F),
-            .BackColor = backClr,
-            .ForeColor = foreClr
-        }
-        b.FlatAppearance.BorderSize = 0
-        Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Theme.Darken(backClr, 14)
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hoverClr)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normalClr)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, backClr)
     End Function
-
     ' =========================================================================
     '  SHARED HELPERS
     ' =========================================================================

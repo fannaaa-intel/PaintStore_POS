@@ -287,32 +287,11 @@ Public Class AdminCategoriesPanelBuilder
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             value As String, subLabel As String,
                                             badgeText As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear})
-        If badgeText <> "" Then
-            Dim badge As New Label With {
-                .Text = badgeText, .Font = Theme.Bold(9),
-                .ForeColor = MintPrimary, .BackColor = Theme.Brand50,
-                .AutoSize = True, .Padding = New Padding(6, 3, 6, 3),
-                .Anchor = AnchorStyles.Right Or AnchorStyles.Top}
-            card.Controls.Add(badge)
-            AddHandler card.Resize, Sub()
-                                        badge.Left = card.Width - badge.Width - 14
-                                        badge.Top = 14
-                                    End Sub
-        End If
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, If(badgeText <> "", subLabel & " · " & badgeText, subLabel), v)
+        v.Text = value
         Return card
     End Function
-
     ' =========================================================================
     '  TOP REGION  —  72px title bar
     ' =========================================================================
@@ -401,27 +380,13 @@ Public Class AdminCategoriesPanelBuilder
                 labels(2).Left = CInt(w * 0.7)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -553,20 +518,8 @@ Public Class AdminCategoriesPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Tag)
     End Function
-
     ' =========================================================================
     '  CRUD
     ' =========================================================================
@@ -936,43 +889,8 @@ Public Class AdminCategoriesPanelBuilder
     '  SHARED HELPERS  (same implementations as the other panels)
     ' =========================================================================
     Private Shared Function MakeActionButton(text As String, backClr As Color, foreClr As Color) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(84, 30),
-            .Font = Theme.Semibold(9.0F),
-            .BackColor = backClr,
-            .ForeColor = foreClr
-        }
-        b.FlatAppearance.BorderSize = 0
-
-        Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Theme.Darken(backClr, 14)
-
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hoverClr)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normalClr)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, backClr)
     End Function
-
     Private Shared Sub RoundLabel(lbl As Label, radius As Integer)
         Dim apply As Action =
             Sub()

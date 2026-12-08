@@ -315,32 +315,11 @@ Public Class AdminSuppliersPanelBuilder
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             value As String, subLabel As String,
                                             badgeText As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear})
-        card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear})
-        If badgeText <> "" Then
-            Dim badge As New Label With {
-                .Text = badgeText, .Font = Theme.Bold(9),
-                .ForeColor = MintPrimary, .BackColor = Theme.Brand50,
-                .AutoSize = True, .Padding = New Padding(6, 3, 6, 3),
-                .Anchor = AnchorStyles.Right Or AnchorStyles.Top}
-            card.Controls.Add(badge)
-            AddHandler card.Resize, Sub()
-                                        badge.Left = card.Width - badge.Width - 14
-                                        badge.Top = 14
-                                    End Sub
-        End If
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, If(badgeText <> "", subLabel & " · " & badgeText, subLabel), v)
+        v.Text = value
         Return card
     End Function
-
     Private Shared Function BuildTopRegion() As Panel
         Dim region As New Panel With {
             .BackColor = MintBg, .AutoSize = False, .Height = 72
@@ -473,27 +452,13 @@ Public Class AdminSuppliersPanelBuilder
                 labels(3).Left = CInt(w * 0.79)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -699,20 +664,8 @@ Public Class AdminSuppliersPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Contact)
     End Function
-
     ' =========================================================================
     '  SHARED HELPERS  (same implementations as the other panels)
     ' =========================================================================

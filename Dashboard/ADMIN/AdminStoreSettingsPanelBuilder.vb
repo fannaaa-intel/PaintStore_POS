@@ -236,7 +236,7 @@ Public Class AdminStoreSettingsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         card.Controls.Add(New Label With {
-            .Text = "Store Information & Tax",
+            .Text = "Store Information & Tax", .UseMnemonic = False,
             .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
@@ -889,41 +889,8 @@ Public Class AdminStoreSettingsPanelBuilder
     End Function
 
     Private Shared Function MakeActionButton(text As String, backClr As Color, foreClr As Color) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(84, 30),
-            .Font = Theme.Semibold(9.0F),
-            .BackColor = backClr,
-            .ForeColor = foreClr
-        }
-        b.FlatAppearance.BorderSize = 0
-        Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Theme.Darken(backClr, 14)
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hoverClr)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normalClr)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, backClr)
     End Function
-
     Private Shared Sub PropagateHover(row As Panel)
         AddHandler row.MouseEnter, Sub() SetRowHover(row, True)
         AddHandler row.MouseLeave, Sub() SetRowHover(row, False)

@@ -360,3 +360,10 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Reports: PDF/Print are AppButtons.
 - Fixes: the "Income & Expenses" title lost its "&"; the Sales History pager overlapped the page text until a resize.
 - No SQL, permission or printout changes. test-checks.sh 35/35.
+
+## Phase 3: Admin screens (Dec 8 2026)
+- Categories, Color Formulas, Inventory/Sales Overview, Suppliers, User Management: summary tiles are KpiCards via PageKit.SummaryCard (a tile badge such as "Review" moves into the footnote).
+- All list pages: PageKit column headers, EmptyState empties, icon pager buttons, AppButton actions.
+- Admin Dashboard, Financial Reports and Procurement Overview KPI tiles keep their current look (delta/period layouts).
+- Fixes: pager text overlapped the next button on Activity Log and the three Overview pages; "Store Information & Tax" lost its "&"; the Color Formulas empty state was clipped.
+- No SQL, permission or printout changes. test-checks.sh 35/35.
