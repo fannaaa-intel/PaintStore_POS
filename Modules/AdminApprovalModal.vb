@@ -18,12 +18,12 @@ Public Module AdminApprovalModal
         Public AdminName As String = ""
     End Class
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
     Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
+    Private ReadOnly ErrClr As Color = Theme.Danger
 
     Private Const CARD_W As Integer = 440
     Private Const PAD As Integer = 24
@@ -41,21 +41,21 @@ Public Module AdminApprovalModal
         }
 
         Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI Semibold", 13.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Color.Transparent
+            .Text = title, .Font = Theme.Semibold(13.0F), .ForeColor = TitleClr,
+            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Theme.Clear
         }
         Dim lblIntro As New Label With {
-            .Text = intro, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Text = intro, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblTitle.Bottom + 6), .BackColor = Color.Transparent
+            .Location = New Point(PAD, lblTitle.Bottom + 6), .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblIntro})
 
         Dim y As Integer = lblIntro.Bottom + 10
         Dim addLabel = Function(text As String, top As Integer) As Label
                            Dim l As New Label With {
-                               .Text = text, .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
-                               .AutoSize = True, .Location = New Point(PAD, top), .BackColor = Color.Transparent}
+                               .Text = text, .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
+                               .AutoSize = True, .Location = New Point(PAD, top), .BackColor = Theme.Clear}
                            f.Controls.Add(l)
                            Return l
                        End Function
@@ -73,9 +73,9 @@ Public Module AdminApprovalModal
         txtPass.UseSystemPasswordChar = True
 
         Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.0F), .ForeColor = ErrClr,
+            .Text = "", .Font = Theme.Regular(9.0F), .ForeColor = ErrClr,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 36),
-            .Location = New Point(PAD, txtPass.Parent.Bottom + 8), .BackColor = Color.Transparent
+            .Location = New Point(PAD, txtPass.Parent.Bottom + 8), .BackColor = Theme.Clear
         }
         f.Controls.Add(lblErr)
 
@@ -126,13 +126,13 @@ Public Module AdminApprovalModal
                 Using pen As New Pen(DividerClr, 1.0F)
                     g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
                 End Using
-                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), 10)
+                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), Theme.RadiusMd)
                     Using pen As New Pen(BorderClr, 1.2F)
                         g.DrawPath(pen, path)
                     End Using
                 End Using
             End Sub
-        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), 10)
+        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), Theme.RadiusMd)
             f.Region = New Region(gp)
         End Using
 

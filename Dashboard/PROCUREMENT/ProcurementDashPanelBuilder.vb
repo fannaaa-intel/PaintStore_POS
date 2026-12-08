@@ -29,7 +29,7 @@ Public Class ProcurementDashPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
@@ -88,7 +88,7 @@ Public Class ProcurementDashPanelBuilder
 
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
@@ -236,11 +236,11 @@ Public Class ProcurementDashPanelBuilder
         Dim region As New Panel With {.Height = 256 - Theme.KpiSaved, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
 
         Dim lblTitle As New Label With {
-            .Text = "Dashboard", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Text = "Dashboard", .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
         }
         Dim lblSubtitle As New Label With {
-            .Text = SubtitleText(), .Font = New Font("Segoe UI", 11),
+            .Text = SubtitleText(), .Font = Theme.Regular(11),
             .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 64)
         }
         AddHandler region.Resize,
@@ -252,7 +252,7 @@ Public Class ProcurementDashPanelBuilder
         ' ---- KPI row: 4 cards ----
         Dim kpiRow As New TableLayoutPanel With {
             .Left = 24, .Top = 96, .Height = Theme.KpiH, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         For i = 0 To 3
@@ -291,16 +291,16 @@ Public Class ProcurementDashPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblCap As New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+            .Text = caption, .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
         }
         Dim lblVal As New Label With {
-            .Text = value, .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = valueClr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
+            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize),
+            .ForeColor = valueClr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
-            .Text = sub1, .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
+            .Text = sub1, .Font = Theme.Regular(10),
+            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblCap, lblVal, lblSub})
         TextFit.FitWidth(lblVal, card)
@@ -320,22 +320,22 @@ Public Class ProcurementDashPanelBuilder
         card.Controls.Add(header)
 
         ' ── Column header row (transparent, inset divider — no gray strip) ──
-        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim chProduct As New Label With {
-    .Text = "PRODUCT", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
+    .Text = "PRODUCT", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
         Dim chQty As New Label With {
-    .Text = "QTY", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "QTY", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chBy As New Label With {
-    .Text = "REQUESTED BY", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "REQUESTED BY", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chWhen As New Label With {
-    .Text = "WHEN", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "WHEN", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chAction As New Label With {
-    .Text = "ACTION", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent,
+    .Text = "ACTION", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear,
     .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHeader.Controls.AddRange({chProduct, chQty, chBy, chWhen, chAction})
 
@@ -362,7 +362,7 @@ Public Class ProcurementDashPanelBuilder
         colHeader.BringToFront()
 
         Dim rowsHost As New Panel With {
-        .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
+        .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
         .Padding = New Padding(0, 2, 0, 8)
     }
         card.Controls.Add(rowsHost)
@@ -392,13 +392,13 @@ Public Class ProcurementDashPanelBuilder
     End Function
 
     Private Shared Function BuildPendingRow(req As PendingReq, height As Integer) As Panel
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler row.Paint,
     Sub(s, e)
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
         If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
             Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-            Using path As GraphicsPath = RoundRect(rect, 10)
+            Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                 Using b As New SolidBrush(RowHover)
                     e.Graphics.FillPath(b, path)
                 End Using
@@ -412,26 +412,26 @@ Public Class ProcurementDashPanelBuilder
 
         ' Col 1 — Product name
         Dim lblName As New Label With {
-    .Text = req.ProductName, .Font = New Font("Segoe UI", 13.0F, FontStyle.Bold),
-    .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
+    .Text = req.ProductName, .Font = Theme.Bold(13.0F),
+    .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear,
     .Location = New Point(18, (height - 16) \ 2)}
 
         ' Col 2 — Qty pill
         Dim qtyPill As New Label With {
-    .Text = "x" & req.QtyRequested, .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
-    .ForeColor = MintDeep, .BackColor = Color.Transparent, .AutoSize = True,
+    .Text = "x" & req.QtyRequested, .Font = Theme.Bold(10.5F),
+    .ForeColor = MintDeep, .BackColor = Theme.Clear, .AutoSize = True,
     .Padding = New Padding(7, 2, 7, 2)
 }
         PillLabel(qtyPill)
 
         ' Col 3 — Requested by
         Dim lblBy As New Label With {
-    .Text = req.RequestedBy, .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+    .Text = req.RequestedBy, .Font = Theme.Regular(11.0F),
+    .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
 }
         Dim lblWhen As New Label With {
-    .Text = TimeAgo(req.CreatedAt), .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+    .Text = TimeAgo(req.CreatedAt), .Font = Theme.Regular(11.0F),
+    .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
 }
 
         ' Col 5 — Review link
@@ -483,22 +483,22 @@ Public Class ProcurementDashPanelBuilder
 
         ' ── Column header row ──
         ' ── Column header row (transparent, inset divider) ──
-        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim chPo As New Label With {
-    .Text = "PO NO.", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
+    .Text = "PO NO.", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
         Dim chSupplier As New Label With {
-    .Text = "SUPPLIER", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "SUPPLIER", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chItems As New Label With {
-    .Text = "ITEMS", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "ITEMS", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chCost As New Label With {
-    .Text = "TOTAL", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
+    .Text = "TOTAL", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear}
         Dim chStatus As New Label With {
-    .Text = "STATUS", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent,
+    .Text = "STATUS", .Font = Theme.Bold(10.0F),
+    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Theme.Clear,
     .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHeader.Controls.AddRange({chPo, chSupplier, chItems, chCost, chStatus})
 
@@ -523,7 +523,7 @@ Public Class ProcurementDashPanelBuilder
         colHeader.BringToFront()
 
         Dim rowsHost As New Panel With {
-        .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
+        .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
         .Padding = New Padding(0, 2, 0, 8)
     }
         card.Controls.Add(rowsHost)
@@ -553,13 +553,13 @@ Public Class ProcurementDashPanelBuilder
     End Function
 
     Private Shared Function BuildDueRow(po As DuePO, height As Integer) As Panel
-        Dim row As New Panel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New Panel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler row.Paint,
     Sub(s, e)
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
         If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
             Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-            Using path As GraphicsPath = RoundRect(rect, 10)
+            Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                 Using b As New SolidBrush(RowHover)
                     e.Graphics.FillPath(b, path)
                 End Using
@@ -573,29 +573,29 @@ Public Class ProcurementDashPanelBuilder
 
         ' Col 1 — PO number
         Dim lblPo As New Label With {
-    .Text = po.PoNo, .Font = New Font("Segoe UI", 13.0F, FontStyle.Bold),
-    .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
+    .Text = po.PoNo, .Font = Theme.Bold(13.0F),
+    .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear,
     .Location = New Point(18, (height - 16) \ 2)}
 
         ' Col 2 — Supplier
         Dim lblSupplier As New Label With {
-    .Text = po.SupplierName, .Font = New Font("Segoe UI", 11.5F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+    .Text = po.SupplierName, .Font = Theme.Regular(11.5F),
+    .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
 }
         Dim lblItems As New Label With {
     .Text = po.ItemCount & If(po.ItemCount = 1, " item", " items"),
-    .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+    .Font = Theme.Regular(11.0F),
+    .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
 }
         Dim lblCost As New Label With {
-    .Text = Peso & po.TotalCost.ToString("N2"), .Font = New Font("Segoe UI", 12.0F, FontStyle.Bold),
-    .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
+    .Text = Peso & po.TotalCost.ToString("N2"), .Font = Theme.Bold(12.0F),
+    .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear
 }
 
         ' Col 5 — Badge (right-aligned)
         Dim st = DueBadge(po)
         Dim badge As New Label With {
-        .Text = st.text, .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
+        .Text = st.text, .Font = Theme.Bold(10.0F),
         .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
         .Padding = New Padding(8, 3, 8, 3), .Anchor = AnchorStyles.Top Or AnchorStyles.Right
     }
@@ -624,15 +624,15 @@ Public Class ProcurementDashPanelBuilder
     '  SHARED LIST-CARD HELPERS
     ' =========================================================================
     Private Shared Function BuildListHeader(title As String, countText As String) As Panel
-        Dim header As New Panel With {.Height = 56, .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Height = 56, .BackColor = Theme.Clear}
 
         Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 15, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 16), .BackColor = Color.Transparent
+            .Text = title, .Font = Theme.Bold(15),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 16), .BackColor = Theme.Clear
         }
         Dim lblCount As New Label With {
-            .Text = countText, .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = countText, .Font = Theme.Regular(10.5F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         header.Controls.AddRange({lblTitle, lblCount})
@@ -652,10 +652,10 @@ Public Class ProcurementDashPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim lbl As New Label With {
-    .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText,
-    .AutoSize = True, .Location = New Point(20, 28), .BackColor = Color.Transparent
+    .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = SubText,
+    .AutoSize = True, .Location = New Point(20, 28), .BackColor = Theme.Clear
 }
         p.Controls.Add(lbl)
         Return p
@@ -692,13 +692,13 @@ Public Class ProcurementDashPanelBuilder
 
     Private Shared Function DueBadge(po As DuePO) As (text As String, fore As Color, back As Color)
         If Not po.HasExpected Then
-            Return ("No date", FaintText, Color.FromArgb(238, 240, 239))
+            Return ("No date", FaintText, Theme.N100)
         End If
         Dim days As Integer = CInt(Math.Floor((po.ExpectedDate.Date - DateTime.Today).TotalDays))
         If days < 0 Then
-            Return ("Overdue", NegativeClr, Color.FromArgb(251, 234, 234))
+            Return ("Overdue", NegativeClr, Theme.DangerBg)
         ElseIf days <= 2 Then
-            Return ("Due soon", WarningClr, Color.FromArgb(252, 240, 228))
+            Return ("Due soon", WarningClr, Theme.WarningBg)
         Else
             Return ("Ordered", MintPrimary, TileBg)
         End If
@@ -729,11 +729,11 @@ Public Class ProcurementDashPanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(10.0F),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 10F, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 10F, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(10.0F)
         Return lbl
     End Function
 

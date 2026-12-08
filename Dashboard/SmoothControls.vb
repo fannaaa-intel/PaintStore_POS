@@ -253,10 +253,10 @@ End Class
 Public Class CardTableBody
     Inherits Panel
 
-    Private _radius As Integer = 14
+    Private _radius As Integer = Theme.RadiusLg
     Private _roundBottom As Boolean = False
     Private _emptyText As String = "No records to display."
-    Private ReadOnly _border As Color = Color.FromArgb(170, 185, 178)
+    Private ReadOnly _border As Color = Theme.N350
 
     ''' <summary>Corner radius of the parent card. Must match PanelRenderer.</summary>
     Public Property CornerRadius As Integer
@@ -280,6 +280,12 @@ Public Class CardTableBody
         End Set
     End Property
 
+    ''' <summary>Icon above the empty message (an Icons.* glyph).</summary>
+    Public Property EmptyGlyph As String = Icons.List
+
+    ''' <summary>Optional one-line hint under the empty message.</summary>
+    Public Property EmptyHint As String = ""
+
     ''' <summary>Message shown centred when the panel holds no rows.</summary>
     Public Property EmptyText As String
         Get
@@ -298,7 +304,7 @@ Public Class CardTableBody
                     ControlStyles.UserPaint Or
                     ControlStyles.ResizeRedraw, True)
         Me.AutoScroll = True
-        Me.BackColor = Color.White
+        Me.BackColor = Theme.White
     End Sub
 
     ' Rows are added/removed constantly; keep the empty-state in sync.
@@ -350,16 +356,10 @@ Public Class CardTableBody
         Dim g = e.Graphics
         g.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
 
-        ' Empty state — centred, so an empty table reads as intentional.
+        ' Empty state — centred, so an empty table reads as intentional
+        ' (icon, title and hint, the same on every table: UI/EmptyState).
         If Me.Controls.Count = 0 AndAlso Not String.IsNullOrEmpty(_emptyText) Then
-            Using f As New Font("Segoe UI", 10.5F),
-                  br As New SolidBrush(Color.FromArgb(150, 168, 163)),
-                  sf As New StringFormat With {
-                      .Alignment = StringAlignment.Center,
-                      .LineAlignment = StringAlignment.Center
-                  }
-                g.DrawString(_emptyText, f, br, New RectangleF(0, 0, Width, Height), sf)
-            End Using
+            EmptyState.DrawEmpty(g, New Rectangle(0, 0, Width, Height), EmptyGlyph, _emptyText, EmptyHint)
         End If
 
         ' This panel is inset inside the card, so the card's own hairline is
@@ -387,9 +387,9 @@ End Class
 Public Class CardFooterPanel
     Inherits Panel
 
-    Private _radius As Integer = 14
-    Private ReadOnly _border As Color = Color.FromArgb(170, 185, 178)
-    Private ReadOnly _divider As Color = Color.FromArgb(214, 227, 223)
+    Private _radius As Integer = Theme.RadiusLg
+    Private ReadOnly _border As Color = Theme.N350
+    Private ReadOnly _divider As Color = Theme.N200
 
     Public Property CornerRadius As Integer
         Get
@@ -407,7 +407,7 @@ Public Class CardFooterPanel
                     ControlStyles.AllPaintingInWmPaint Or
                     ControlStyles.UserPaint Or
                     ControlStyles.ResizeRedraw, True)
-        Me.BackColor = Color.White
+        Me.BackColor = Theme.White
     End Sub
 
     Protected Overrides Sub OnResize(eventargs As EventArgs)

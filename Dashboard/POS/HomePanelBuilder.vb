@@ -8,14 +8,14 @@ Public Class HomePanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
-    Private Shared ReadOnly MintGreen As Color = Color.FromArgb(0, 195, 115)
-    Private Shared ReadOnly AccentYellow As Color = Color.FromArgb(220, 170, 0)
+    Private Shared ReadOnly MintGreen As Color = Theme.Success
+    Private Shared ReadOnly AccentYellow As Color = Theme.Caution
     Private Shared ReadOnly AccentOrange As Color = Theme.Warning
-    Private Shared ReadOnly AccentBlue As Color = Color.FromArgb(80, 160, 255)
+    Private Shared ReadOnly AccentBlue As Color = Theme.Info
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
 
     ' ── LIVE CONTROLS ──────────────────────────────────────────────────────────
@@ -54,11 +54,10 @@ Public Class HomePanelBuilder
         Dim size As Single = 13.0F
         Do While size > 9.0F
             Dim widest As Integer = 0
-            Using probe As New Font("Segoe UI", size, FontStyle.Bold)
+            Dim probe As Font = Theme.Bold(size)
                 For Each l In names
                     widest = Math.Max(widest, TextRenderer.MeasureText(l.Text, probe).Width)
                 Next
-            End Using
             If widest <= avail Then Exit Do
             size -= 0.5F
         Loop
@@ -72,7 +71,7 @@ Public Class HomePanelBuilder
     Private Shared Function TileFont(size As Single) As Font
         Dim f As Font = Nothing
         If Not _tileFonts.TryGetValue(size, f) Then
-            f = New Font("Segoe UI", size, FontStyle.Bold)
+            f = Theme.Bold(size)
             _tileFonts(size) = f
         End If
         Return f
@@ -124,7 +123,7 @@ Public Class HomePanelBuilder
         }
         container.Controls.Add(scroll)
 
-        Dim wrap As New Panel With {.AutoSize = False, .BackColor = Color.Transparent}
+        Dim wrap As New Panel With {.AutoSize = False, .BackColor = Theme.Clear}
         scroll.Controls.Add(wrap)
 
         Dim ResizeWrap As Action =
@@ -190,7 +189,7 @@ Public Class HomePanelBuilder
         ' ===========================
         Dim topBar As New Panel With {
             .Height = 100, .Top = curTop, .Left = 0, .Width = wrap.Width,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
 
@@ -199,13 +198,13 @@ Public Class HomePanelBuilder
 
         Dim lblGreet As New Label With {
             .Text = GetGreeting() & ", " & firstName & "!",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(0, 4)
         }
 
         Dim lblDate As New Label With {
             .Text = DateTime.Now.ToString("MMMM dd, yyyy — dddd"),
-            .Font = New Font("Segoe UI", 12), .ForeColor = SubText,
+            .Font = Theme.Regular(12), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(2, 60)
         }
 
@@ -227,20 +226,20 @@ Public Class HomePanelBuilder
                 path.AddArc(rect.Right - r, rect.Bottom - r, r, r, 0, 90)
                 path.AddArc(rect.X, rect.Bottom - r, r, r, 90, 90)
                 path.CloseFigure()
-                Using brush As New SolidBrush(Color.White) : g.FillPath(brush, path) : End Using
-                Using pen As New Pen(Color.FromArgb(220, 232, 227), 1.0F) : g.DrawPath(pen, path) : End Using
-                Using cb As New SolidBrush(Color.FromArgb(225, 245, 238)) : g.FillEllipse(cb, 16, 19, 38, 38) : End Using
+                Using brush As New SolidBrush(Theme.White) : g.FillPath(brush, path) : End Using
+                Using pen As New Pen(Theme.N200, 1.0F) : g.DrawPath(pen, path) : End Using
+                Using cb As New SolidBrush(Theme.SuccessBg) : g.FillEllipse(cb, 16, 19, 38, 38) : End Using
             End Sub
 
         Dim lblClockTag As New Label With {
-            .Text = "CURRENT TIME", .Font = New Font("Segoe UI", 8, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(126, 147, 141), .BackColor = Color.Transparent,
+            .Text = "CURRENT TIME", .Font = Theme.Bold(8),
+            .ForeColor = Theme.N400, .BackColor = Theme.Clear,
             .AutoSize = True, .Location = New Point(68, 18)
         }
 
         lblClock = New Label With {
-            .Text = DateTime.Now.ToString("hh:mm tt"), .Font = New Font("Segoe UI", 19, FontStyle.Bold),
-            .ForeColor = MintDark, .BackColor = Color.Transparent,
+            .Text = DateTime.Now.ToString("hh:mm tt"), .Font = Theme.Bold(19),
+            .ForeColor = MintDark, .BackColor = Theme.Clear,
             .AutoSize = True, .Location = New Point(66, 34)
         }
 
@@ -249,12 +248,12 @@ Public Class HomePanelBuilder
         If clockImg IsNot Nothing Then
             clockIcon = New PictureBox With {
                 .Image = clockImg, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(20, 20),
-                .BackColor = Color.Transparent, .Location = New Point(25, 28)
+                .BackColor = Theme.Clear, .Location = New Point(25, 28)
             }
         Else
             clockIcon = New Label With {
-                .Text = "🕐", .Font = New Font("Segoe UI", 15), .ForeColor = MintDark,
-                .BackColor = Color.Transparent, .AutoSize = False,
+                .Text = "🕐", .Font = Theme.Regular(15), .ForeColor = MintDark,
+                .BackColor = Theme.Clear, .AutoSize = False,
                 .Size = New Size(38, 38), .TextAlign = ContentAlignment.MiddleCenter, .Location = New Point(16, 19)
             }
         End If
@@ -277,7 +276,7 @@ Public Class HomePanelBuilder
         ' ===========================
         Dim statRow As New TableLayoutPanel With {
             .Top = curTop, .Left = 0, .Width = wrap.Width, .Height = 140,
-            .ColumnCount = 4, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -307,16 +306,16 @@ Public Class HomePanelBuilder
                 End Sub
 
             Dim lTitle As New Label With {
-                .Text = sd.title, .Font = New Font("Segoe UI", 11),
+                .Text = sd.title, .Font = Theme.Regular(11),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 14)
             }
             Dim lValue As New Label With {
-                .Text = sd.value, .Font = New Font("Segoe UI", 26, FontStyle.Bold),
+                .Text = sd.value, .Font = Theme.Bold(26),
                 .ForeColor = {MintPrimary, MintDark, AccentOrange, AccentBlue}(capI),
                 .AutoSize = True, .Location = New Point(20, 36)
             }
             Dim lSub As New Label With {
-                .Text = sd.subtitle, .Font = New Font("Segoe UI", 10),
+                .Text = sd.subtitle, .Font = Theme.Regular(10),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 100)
             }
             card.Controls.AddRange({lTitle, lValue, lSub})
@@ -332,7 +331,7 @@ Public Class HomePanelBuilder
 
             If sd.badge <> "" Then
                 Dim badge As New Label With {
-                    .Text = sd.badge, .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+                    .Text = sd.badge, .Font = Theme.Bold(9),
                     .ForeColor = MintPrimary, .BackColor = TileBg,
                     .AutoSize = True, .Padding = New Padding(6, 3, 6, 3),
                     .Anchor = AnchorStyles.Right Or AnchorStyles.Top
@@ -356,7 +355,7 @@ Public Class HomePanelBuilder
         ' ===========================
         Dim midRow As New TableLayoutPanel With {
             .Top = curTop, .Left = 0, .Width = wrap.Width, .Height = 320,
-            .ColumnCount = 3, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 3, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -375,7 +374,7 @@ Public Class HomePanelBuilder
 
         Dim qaGrid As New TableLayoutPanel With {
             .ColumnCount = 2, .RowCount = 2, .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Padding = New Padding(14, 70, 14, 14)
         }
         qaGrid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
@@ -384,10 +383,10 @@ Public Class HomePanelBuilder
         qaGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 50))
 
         Dim qaTiles() As (title As String, sub1 As String, iconPath As String, fallback As String, iconBg As Color) = {
-    ("New Sale", "Start a sale", "transaction.png", "+", Color.Transparent),
-    ("Price Check", "Stock & prices", "inventory.png", "▦", Color.Transparent),
-    ("Sales History", "Today's sales", "recent.png", "◑", Color.Transparent),
-    ("Cash Drawer", "Count & close", "coins.png", "≡", Color.Transparent)
+    ("New Sale", "Start a sale", "transaction.png", "+", Theme.Clear),
+    ("Price Check", "Stock & prices", "inventory.png", "▦", Theme.Clear),
+    ("Sales History", "Today's sales", "recent.png", "◑", Theme.Clear),
+    ("Cash Drawer", "Count & close", "coins.png", "≡", Theme.Clear)
 }
 
         Dim qaNames As New List(Of Label)
@@ -400,14 +399,14 @@ Public Class HomePanelBuilder
             AddHandler tile.Paint, Sub(s As Object, e As PaintEventArgs) PaintFlatTile(CType(s, Panel), e)
 
             Dim tileIconBox As New Panel With {
-      .Size = New Size(42, 42), .BackColor = Color.Transparent, .Location = New Point(14, 14)
+      .Size = New Size(42, 42), .BackColor = Theme.Clear, .Location = New Point(14, 14)
   }
             ' No Paint handler — no colored circle, just plain transparent background
 
             If capQt.iconPath <> "" AndAlso IO.File.Exists(capQt.iconPath) Then
                 Dim pb As New PictureBox With {
     .Image = GetIcon(capQt.iconPath), .SizeMode = PictureBoxSizeMode.Zoom,
-    .Size = New Size(24, 24), .BackColor = Color.Transparent
+    .Size = New Size(24, 24), .BackColor = Theme.Clear
 }
                 pb.Location = New Point((tileIconBox.Width - pb.Width) \ 2, (tileIconBox.Height - pb.Height) \ 2)
                 AddHandler tileIconBox.Resize,
@@ -415,25 +414,25 @@ Public Class HomePanelBuilder
                 tileIconBox.Controls.Add(pb)
             Else
                 tileIconBox.Controls.Add(New Label With {
-                    .Text = capQt.fallback, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-                    .ForeColor = Color.White, .AutoSize = False, .Size = New Size(38, 38),
-                    .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                    .Text = capQt.fallback, .Font = Theme.Bold(14),
+                    .ForeColor = Theme.White, .AutoSize = False, .Size = New Size(38, 38),
+                    .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
                 })
             End If
 
             Dim tileName As New Label With {
-                .Text = capQt.title, .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+                .Text = capQt.title, .Font = Theme.Bold(13),
                 .ForeColor = MintDark, .AutoSize = True, .Location = New Point(14, 60)
             }
             ' Fixed width with "..." so the caption never runs under the chevron
             ' ("Start transaction ›" used to overlap on a 1366 laptop).
             Dim tileSub As New Label With {
-                .Text = capQt.sub1, .Font = New Font("Segoe UI", 10),
+                .Text = capQt.sub1, .Font = Theme.Regular(10),
                 .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True,
                 .Height = 20, .Location = New Point(14, 82), .UseMnemonic = False
             }
             Dim chev As New Label With {
-                .Text = "›", .Font = New Font("Segoe UI", 16), .ForeColor = SubText, .AutoSize = True
+                .Text = "›", .Font = Theme.Regular(16), .ForeColor = SubText, .AutoSize = True
             }
 
             tile.Controls.AddRange({tileIconBox, tileName, tileSub, chev})
@@ -447,8 +446,8 @@ Public Class HomePanelBuilder
                     ' title has to stop short of it, not just of the tile edge.
                     FitTileNames(qaNames, chev.Left - tileName.Left - 6)
                 End Sub
-            AddHandler tile.MouseEnter, Sub() tile.BackColor = Color.FromArgb(220, 242, 235)
-            AddHandler tile.MouseLeave, Sub() tile.BackColor = TileBg
+            AddHandler tile.MouseEnter, Sub() Motion.FadeBack(tile, Theme.SuccessBg)
+            AddHandler tile.MouseLeave, Sub() Motion.FadeBack(tile, TileBg)
 
             ' Wire the tile (and its children, since child clicks don't bubble) to navigate.
             Dim navTitle As String = capQt.title
@@ -483,7 +482,7 @@ Public Class HomePanelBuilder
         }
 
         Dim siBody As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 4, 0, 0)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 4, 0, 0)
         }
 
         Dim siY As Integer = 6
@@ -492,16 +491,16 @@ Public Class HomePanelBuilder
             Dim capY As Integer = siY
 
             Dim row As New Panel With {
-                .Height = 46, .Left = 0, .Top = capY, .BackColor = Color.Transparent,
+                .Height = 46, .Left = 0, .Top = capY, .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             }
 
             Dim kLbl As New Label With {
-                .Text = capSR.key, .Font = New Font("Segoe UI", 11),
+                .Text = capSR.key, .Font = Theme.Regular(11),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 14)
             }
             Dim vLbl As New Label With {
-                .Text = capSR.val, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+                .Text = capSR.val, .Font = Theme.Bold(11),
                 .ForeColor = If(capSR.isStatus, MintPrimary, MintDark),
                 .AutoSize = True, .Anchor = AnchorStyles.Right Or AnchorStyles.Top
             }
@@ -526,7 +525,7 @@ Public Class HomePanelBuilder
         Next
 
         Dim progPnl As New Panel With {
-            .Height = 50, .Left = 0, .BackColor = Color.Transparent,
+            .Height = 50, .Left = 0, .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
         AddHandler siBody.Resize,
@@ -536,11 +535,11 @@ Public Class HomePanelBuilder
             End Sub
 
         Dim progTitleLbl As New Label With {
-            .Text = "Shift progress", .Font = New Font("Segoe UI", 10),
+            .Text = "Shift progress", .Font = Theme.Regular(10),
             .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 6)
         }
         progPctLbl = New Label With {
-    .Text = "0%", .Font = New Font("Segoe UI", 10),
+    .Text = "0%", .Font = Theme.Regular(10),
     .ForeColor = SubText, .AutoSize = True, .Anchor = AnchorStyles.Right Or AnchorStyles.Top
 }
         progBarBg = New Panel With {
@@ -573,17 +572,17 @@ Public Class HomePanelBuilder
 
         ' Build activity list — 2 fixed entries + up to 2 from DB
         Dim actList As New List(Of (icon As String, iconBg As Color, text As String, time As String, dim1 As Boolean))
-        actList.Add(("✔", Color.FromArgb(215, 248, 235), "Shift started successfully", shiftStart.ToString("hh:mm tt"), False))
-        actList.Add(("→", Color.FromArgb(215, 248, 235), "Logged in as " & Session.CurrentFullName, shiftStart.ToString("hh:mm tt"), False))
+        actList.Add(("✔", Theme.Brand100, "Shift started successfully", shiftStart.ToString("hh:mm tt"), False))
+        actList.Add(("→", Theme.Brand100, "Logged in as " & Session.CurrentFullName, shiftStart.ToString("hh:mm tt"), False))
         For Each t In recentTxns
-            actList.Add(("₱", Color.FromArgb(215, 248, 235), "Sale #" & t.no & "  —  ₱" & t.total.ToString("N2"), t.timeStr, False))
+            actList.Add(("₱", Theme.Brand100, "Sale #" & t.no & "  —  ₱" & t.total.ToString("N2"), t.timeStr, False))
         Next
         While actList.Count < 4
-            actList.Add(("—", Color.FromArgb(235, 242, 240), If(actList.Count = 2, "No transactions yet today", "Waiting for more…"), "", True))
+            actList.Add(("—", Theme.N100, If(actList.Count = 2, "No transactions yet today", "Waiting for more…"), "", True))
         End While
 
         Dim actBody As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(16, 10, 16, 10)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(16, 10, 16, 10)
         }
 
         Dim actY As Integer = 10
@@ -592,7 +591,7 @@ Public Class HomePanelBuilder
             Dim capAy As Integer = actY
 
             Dim aRow As New Panel With {
-                .Height = 58, .Left = 0, .Top = capAy, .BackColor = Color.Transparent,
+                .Height = 58, .Left = 0, .Top = capAy, .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             }
 
@@ -602,20 +601,20 @@ Public Class HomePanelBuilder
             PaintRound(aCircle, 18)
 
             Dim aIconLbl As New Label With {
-                .Text = capAi.icon, .Font = New Font("Segoe UI", 12),
+                .Text = capAi.icon, .Font = Theme.Regular(12),
                 .ForeColor = If(capAi.dim1, SubText, MintPrimary),
                 .AutoSize = False, .Size = New Size(36, 36),
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
             }
             aCircle.Controls.Add(aIconLbl)
 
             Dim aText As New Label With {
                 .Text = capAi.text,
-                .Font = New Font("Segoe UI", 11, If(capAi.dim1, FontStyle.Regular, FontStyle.Bold)),
+                .Font = Theme.GetFont("Segoe UI", 11, If(capAi.dim1, FontStyle.Regular, FontStyle.Bold)),
                 .ForeColor = If(capAi.dim1, SubText, MintDark), .AutoSize = True, .Location = New Point(60, 12)
             }
             Dim aTime As New Label With {
-                .Text = capAi.time, .Font = New Font("Segoe UI", 10),
+                .Text = capAi.time, .Font = Theme.Regular(10),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(60, 34)
             }
 
@@ -646,7 +645,7 @@ Public Class HomePanelBuilder
         ' ===========================
         Dim botRow As New TableLayoutPanel With {
             .Top = curTop, .Left = 0, .Width = wrap.Width, .Height = 380,
-            .ColumnCount = 2, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -669,36 +668,36 @@ Public Class HomePanelBuilder
         ' 1. Shift started — only show for first 10 minutes, then swap to shift duration
         Dim shiftAge As TimeSpan = DateTime.Now - shiftStart
         If shiftAge.TotalMinutes <= 10 Then
-            smartNotifs.Add(("✔", Color.FromArgb(215, 248, 235), MintGreen,
+            smartNotifs.Add(("✔", Theme.Brand100, MintGreen,
         "Shift started", " successfully. Have a great day!", "", "shift"))
         Else
             Dim hrs = CInt(Math.Floor(shiftAge.TotalHours))
             Dim mins = shiftAge.Minutes
-            smartNotifs.Add(("🕐", Color.FromArgb(215, 248, 235), MintPrimary,
+            smartNotifs.Add(("🕐", Theme.Brand100, MintPrimary,
         "Shift active:", $" {hrs}h {mins}m elapsed.", "", "shift"))
         End If
 
         ' 2. Stock alert — smarter messaging
         If lowStockCount = 0 Then
-            smartNotifs.Add(("✔", Color.FromArgb(215, 248, 235), MintGreen,
+            smartNotifs.Add(("✔", Theme.Brand100, MintGreen,
         "Stock OK:", " All items are well-stocked.", "inventory", "stock"))
         ElseIf lowStockCount <= 3 Then
-            smartNotifs.Add(("⚠", Color.FromArgb(255, 248, 215), AccentYellow,
+            smartNotifs.Add(("⚠", Theme.CautionBg, AccentYellow,
         "Stock alert:", $" {lowStockCount} item(s) need restocking.", "inventory", "stock"))
         Else
-            smartNotifs.Add(("⚠", Color.FromArgb(252, 230, 230), AccentRed,
+            smartNotifs.Add(("⚠", Theme.DangerBg, AccentRed,
         "Urgent:", $" {lowStockCount} items below restock level!", "inventory", "stock"))
         End If
 
         ' 3. Sales — smarter messaging
         If todaySalesTotal = 0 Then
-            smartNotifs.Add(("◎", Color.FromArgb(245, 245, 245), SubText,
+            smartNotifs.Add(("◎", Theme.N50, SubText,
         "No sales yet", " today. Ready to start selling!", "sales", "sales"))
         ElseIf todaySalesTotal < 1000 Then
-            smartNotifs.Add(("◎", Color.FromArgb(215, 248, 235), MintGreen,
+            smartNotifs.Add(("◎", Theme.Brand100, MintGreen,
         "Today's sales:", $" ₱{todaySalesTotal:N2} so far.", "sales", "sales"))
         Else
-            smartNotifs.Add(("◎", Color.FromArgb(215, 248, 235), MintGreen,
+            smartNotifs.Add(("◎", Theme.Brand100, MintGreen,
         "Great day!", $" ₱{todaySalesTotal:N2} in completed sales.", "sales", "sales"))
         End If
 
@@ -718,12 +717,12 @@ Public Class HomePanelBuilder
         End Try
 
         If heldCount > 0 Then
-            smartNotifs.Add(("⏸", Color.FromArgb(255, 248, 215), AccentYellow,
+            smartNotifs.Add(("⏸", Theme.CautionBg, AccentYellow,
         "Held orders:", $" {heldCount} transaction(s) on hold.", "transaction", "held"))
         End If
 
         Dim nBody As New Panel With {
-    .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+    .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
     .Padding = New Padding(14, 70, 14, 14)
 }
 
@@ -882,24 +881,24 @@ Public Class HomePanelBuilder
             PaintRound(iconCircle, 18)
 
             Dim iconLbl As New Label With {
-        .Text = capN.icon, .Font = New Font("Segoe UI", 12), .ForeColor = capN.iconColor,
+        .Text = capN.icon, .Font = Theme.Regular(12), .ForeColor = capN.iconColor,
         .AutoSize = False, .Size = New Size(36, 36),
-        .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+        .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
     }
             iconCircle.Controls.Add(iconLbl)
 
             Dim boldLbl As New Label With {
-        .Text = capN.bold, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+        .Text = capN.bold, .Font = Theme.Bold(11),
         .ForeColor = MintDark, .AutoSize = True, .Location = New Point(66, 18)
     }
             Dim normalLbl As New Label With {
-        .Text = capN.normal, .Font = New Font("Segoe UI", 11),
+        .Text = capN.normal, .Font = Theme.Regular(11),
         .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 0),
         .Tag = "normal"  ' used by refresh logic
     }
             Dim chev As New Label With {
         .Text = If(capN.navTarget <> "", "›", ""),
-        .Font = New Font("Segoe UI", 16), .ForeColor = SubText, .AutoSize = True
+        .Font = Theme.Regular(16), .ForeColor = SubText, .AutoSize = True
     }
 
             nCard.Controls.AddRange({iconCircle, boldLbl, normalLbl, chev})
@@ -913,8 +912,8 @@ Public Class HomePanelBuilder
 
             ' Hover only if it navigates somewhere
             If capN.navTarget <> "" Then
-                AddHandler nCard.MouseEnter, Sub() nCard.BackColor = Color.FromArgb(212, 240, 232)
-                AddHandler nCard.MouseLeave, Sub() nCard.BackColor = TileBg
+                AddHandler nCard.MouseEnter, Sub() Motion.FadeBack(nCard, Theme.Brand100)
+                AddHandler nCard.MouseLeave, Sub() Motion.FadeBack(nCard, TileBg)
 
                 ' Navigate on click
                 Dim navDest As String = capN.navTarget
@@ -964,7 +963,7 @@ Public Class HomePanelBuilder
         Dim posBody As New Panel With {
     .Dock = DockStyle.None, .Top = 70, .Left = 0,
     .Width = posCard.Width, .Height = posCard.Height - 70,
-    .BackColor = Color.Transparent, .Padding = New Padding(20, 10, 20, 10)
+    .BackColor = Theme.Clear, .Padding = New Padding(20, 10, 20, 10)
 }
         AddHandler posCard.Resize,
     Sub()
@@ -1009,20 +1008,20 @@ Public Class HomePanelBuilder
 
             Dim row As New Panel With {
         .Height = 40, .Left = 0, .Top = capY,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
     }
 
             Dim kLbl As New Label With {
         .Text = capSR.key,
-        .Font = New Font("Segoe UI", 10),
+        .Font = Theme.Regular(10),
         .ForeColor = SubText,
         .AutoSize = True,
         .Location = New Point(22, 12)
     }
             Dim vLbl As New Label With {
         .Text = capSR.val,
-        .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+        .Font = Theme.Bold(10),
         .ForeColor = If(capSR.key = "Database",
                         If(dbOnline, MintGreen, AccentRed),
                         MintDark),
@@ -1066,13 +1065,13 @@ Public Class HomePanelBuilder
 
         Dim pingLbl As New Label With {
     .Text = If(dbOnline, $"DB connected  ·  {dbLatencyMs} ms", "DB unreachable"),
-    .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+    .Font = Theme.Bold(10),
     .ForeColor = If(dbOnline, MintDark, AccentRed),
     .AutoSize = True,
     .Location = New Point(36, 14)
 }
         Dim pingChev As New Label With {
-    .Text = "↻", .Font = New Font("Segoe UI", 13),
+    .Text = "↻", .Font = Theme.Regular(13),
     .ForeColor = SubText, .AutoSize = True
 }
 
@@ -1109,8 +1108,8 @@ Public Class HomePanelBuilder
         End Try
     End Sub
 
-        AddHandler pingTile.MouseEnter, Sub() pingTile.BackColor = Color.FromArgb(212, 240, 232)
-        AddHandler pingTile.MouseLeave, Sub() pingTile.BackColor = TileBg
+        AddHandler pingTile.MouseEnter, Sub() Motion.FadeBack(pingTile, Theme.Brand100)
+        AddHandler pingTile.MouseLeave, Sub() Motion.FadeBack(pingTile, TileBg)
 
         posBody.Controls.Add(pingTile)
         AddHandler posBody.Resize, Sub() pingTile.Width = posBody.Width - 32
@@ -1238,11 +1237,11 @@ Public Class HomePanelBuilder
     ' =========================================================================
     Private Shared Function MakeCardHeader(title As String, iconPath As String, fallbackIcon As String) As Panel
         Dim header As New BufferedPanel With {
-            .Height = 60, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Color.FromArgb(232, 246, 241), .Location = New Point(18, 12)
+            .Size = New Size(36, 36), .BackColor = Theme.Brand50, .Location = New Point(18, 12)
         }
         AddHandler iconBox.Paint,
             Sub(s As Object, e As PaintEventArgs)
@@ -1254,20 +1253,20 @@ Public Class HomePanelBuilder
         If iconPath <> "" AndAlso IO.File.Exists(iconPath) Then
             Dim pb As New PictureBox With {
                 .Image = GetIcon(iconPath), .SizeMode = PictureBoxSizeMode.Zoom,
-                .Size = New Size(22, 22), .BackColor = Color.Transparent
+                .Size = New Size(22, 22), .BackColor = Theme.Clear
             }
             iconBox.Controls.Add(pb)
             pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
         Else
             iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = New Font("Segoe UI", 14, FontStyle.Bold), .ForeColor = MintPrimary,
+                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
                 .AutoSize = False, .Size = New Size(36, 36),
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
             })
         End If
 
         Dim titleLbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = title, .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(62, 18)
         }
 
@@ -1291,7 +1290,7 @@ Public Class HomePanelBuilder
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rect As Rectangle = ctrl.ClientRectangle
         rect.Inflate(-1, -1)
-        Dim radius As Integer = 12
+        Dim radius As Integer = Theme.RadiusLg
 
         Using path As New GraphicsPath()
             path.AddArc(rect.X, rect.Y, radius, radius, 180, 90)
@@ -1301,7 +1300,7 @@ Public Class HomePanelBuilder
             path.CloseFigure()
 
             Using fill As New SolidBrush(ctrl.BackColor) : g.FillPath(fill, path) : End Using
-            Using pen As New Pen(Color.FromArgb(228, 232, 230), 1.0F) : g.DrawPath(pen, path) : End Using
+            Using pen As New Pen(Theme.N150, 1.0F) : g.DrawPath(pen, path) : End Using
         End Using
     End Sub
 

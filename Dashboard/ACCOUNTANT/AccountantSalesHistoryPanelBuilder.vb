@@ -34,7 +34,7 @@ Public Class AccountantSalesHistoryPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -44,11 +44,11 @@ Public Class AccountantSalesHistoryPanelBuilder
 
     ' Status badge colours
     Private Shared ReadOnly BadgeCompleted As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(220, 248, 240))
+        (Theme.Brand700, Theme.Brand100)
     Private Shared ReadOnly BadgeReturned As (fore As Color, back As Color) =
-        (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 230, 230))
+        (Theme.DangerText, Theme.DangerBg)
     Private Shared ReadOnly BadgeVoided As (fore As Color, back As Color) =
-        (Color.FromArgb(120, 120, 120), Color.FromArgb(238, 238, 238))
+        (Theme.N500, Theme.N100)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
     Private Class SaleRecord
@@ -181,7 +181,7 @@ Public Class AccountantSalesHistoryPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0, 4, 0, 8)
         }
@@ -238,12 +238,12 @@ Public Class AccountantSalesHistoryPanelBuilder
         Dim titleBar As New Panel With {
             .Height = 72,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Sales History",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -264,21 +264,21 @@ Public Class AccountantSalesHistoryPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = searchWrap.ClientRectangle : rc.Inflate(-1, -1)
                 Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, 8)
+                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(searchFocused, MintPrimary, RowDivider),
                                    If(searchFocused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, 8)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
                 ' Magnifier icon
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.4F)
+                Using p As New Pen(Theme.N350, 1.4F)
                     e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txtSearch As New TextBox With {
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
             .ForeColor = SubText,
@@ -289,9 +289,9 @@ Public Class AccountantSalesHistoryPanelBuilder
 
         Dim btnClear As New Label With {
             .Text = "✕",
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = FaintText,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoSize = True,
             .Cursor = Cursors.Hand,
             .Visible = False
@@ -316,7 +316,7 @@ Public Class AccountantSalesHistoryPanelBuilder
                 searchFocused = True
                 If txtSearch.Text = "Search by receipt # or cashier…" Then
                     txtSearch.Text = ""
-                    txtSearch.ForeColor = Color.FromArgb(45, 45, 45)
+                    txtSearch.ForeColor = Theme.N800
                 End If
                 searchWrap.Invalidate()
             End Sub
@@ -361,7 +361,7 @@ Public Class AccountantSalesHistoryPanelBuilder
         Dim pillBar As New Panel With {
             .Height = 52,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' From / To replaces the old Today / This Week / This Month / All Time.
@@ -394,7 +394,7 @@ Public Class AccountantSalesHistoryPanelBuilder
 
         Dim bar As New Panel With {
             .Height = 165 - Theme.KpiSaved,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Padding = New Padding(SIDE_PAD, 16, SIDE_PAD, 0)
         }
 
@@ -402,7 +402,7 @@ Public Class AccountantSalesHistoryPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 3,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i = 0 To 2
@@ -443,28 +443,28 @@ Public Class AccountantSalesHistoryPanelBuilder
 
         Dim lblCap As New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblVal As New Label With {
             .Text = value,
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = valueClr,
             .AutoSize = True,
             .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
             .Text = subLabel,
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
             .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblCap, lblVal, lblSub})
         TextFit.FitWidth(lblVal, card)
@@ -475,7 +475,7 @@ Public Class AccountantSalesHistoryPanelBuilder
     '  COLUMN HEADER  —  44px, label-based proportional layout (mirrors Doc 2)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
 
         Dim labels As Label() = {
             MakeColLabel("RECEIPT #", New Point(24, 13)),
@@ -517,11 +517,11 @@ Public Class AccountantSalesHistoryPanelBuilder
         Return New Label With {
             .Text = text,
             .UseMnemonic = False,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Font = Theme.Bold(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = loc,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = anchor
         }
     End Function
@@ -578,7 +578,7 @@ Public Class AccountantSalesHistoryPanelBuilder
     Private Shared Function BuildDataRow(r As SaleRecord, height As Integer) As Panel
         Dim p As New BufferedPanel With {
             .Height = height,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
 
@@ -587,7 +587,7 @@ Public Class AccountantSalesHistoryPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -602,57 +602,56 @@ Public Class AccountantSalesHistoryPanelBuilder
         ' ── Labels ───────────────────────────────────────────────────────────
         Dim lblNo As New Label With {
             .Text = r.SaleNo,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(11),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblDate As New Label With {
             .Text = r.SaleDate.ToString("MM/dd/yy  h:mm tt"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblCashier As New Label With {
             .Text = r.Cashier,
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblPayment As New Label With {
             .Text = r.PayMethod,
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblSubtotal As New Label With {
             .Text = Peso & r.Subtotal.ToString("N2"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = Color.FromArgb(45, 45, 45),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = Theme.N800,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim discFore As Color = If(r.Discount > 0, AccentRed, FaintText)
         Dim lblDiscount As New Label With {
             .Text = If(r.Discount > 0, "−" & Peso & r.Discount.ToString("N2"), "—"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = discFore, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = discFore, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim isVoided As Boolean = (r.Status.ToLower() = "voided")
         Dim lblTotal As New Label With {
             .Text = Peso & r.Total.ToString("N2"),
-            .Font = New Font("Segoe UI", 12,
-                             If(isVoided, FontStyle.Strikeout Or FontStyle.Bold, FontStyle.Bold)),
+            .Font = Theme.GetFont("Segoe UI", 12, If(isVoided, FontStyle.Strikeout Or FontStyle.Bold, FontStyle.Bold)),
             .ForeColor = If(isVoided, FaintText, MintPrimary),
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Status badge
         Dim badgeColors = GetStatusBadge(r.Status)
         Dim badge As New Label With {
             .Text = StatusText(r.Status),
-            .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+            .Font = Theme.Bold(9),
             .ForeColor = badgeColors.fore,
             .BackColor = badgeColors.back,
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4)
         }
-        RoundLabel(badge, 10)
+        RoundLabel(badge, Theme.RadiusMd)
 
         p.Controls.AddRange({lblNo, lblDate, lblCashier, lblPayment,
                               lblSubtotal, lblDiscount, lblTotal, badge})
@@ -707,7 +706,7 @@ Public Class AccountantSalesHistoryPanelBuilder
     Private Shared Function BuildPagerBar() As Panel
         Dim wrapper As New Panel With {
             .Height = 52,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         AddHandler wrapper.Paint,
@@ -718,7 +717,7 @@ Public Class AccountantSalesHistoryPanelBuilder
             End Sub
 
         Dim bar As New Panel With {
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Height = 44,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
@@ -736,9 +735,9 @@ Public Class AccountantSalesHistoryPanelBuilder
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
             .Size = New Size(32, 32),
-            .BackColor = Color.FromArgb(220, 235, 232),
+            .BackColor = Theme.N200,
             .ForeColor = MintDark,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnPrev.FlatAppearance.BorderSize = 0
@@ -748,18 +747,18 @@ Public Class AccountantSalesHistoryPanelBuilder
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
             .Size = New Size(32, 32),
-            .BackColor = Color.FromArgb(220, 235, 232),
+            .BackColor = Theme.N200,
             .ForeColor = MintDark,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnNext.FlatAppearance.BorderSize = 0
 
         _lblPageInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         AddHandler bar.Resize,
@@ -817,15 +816,15 @@ Public Class AccountantSalesHistoryPanelBuilder
     ' Empty-state placeholder
     Private Shared Function BuildEmptyRow(message As String) As Panel
         Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -843,7 +842,7 @@ Public Class AccountantSalesHistoryPanelBuilder
             Case "completed" : Return BadgeCompleted
             Case "returned", "refunded", "partially refunded" : Return BadgeReturned
             Case "voided" : Return BadgeVoided
-            Case Else : Return (SubText, Color.FromArgb(238, 238, 238))
+            Case Else : Return (SubText, Theme.N100)
         End Select
     End Function
 

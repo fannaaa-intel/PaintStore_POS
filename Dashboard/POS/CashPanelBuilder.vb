@@ -9,18 +9,18 @@ Public Class CashPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
-    Private Shared ReadOnly CardBorder As Color = Color.FromArgb(220, 232, 228)
+    Private Shared ReadOnly CardBg As Color = Theme.White
+    Private Shared ReadOnly CardBorder As Color = Theme.N200
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
     Private Shared ReadOnly SoftBorder As Color = Theme.BorderMuted
     Private Shared ReadOnly TextDark As Color = Theme.TextDark
-    Private Shared ReadOnly HeaderBg As Color = Color.FromArgb(0, 100, 84)
-    Private Shared ReadOnly DangerBack As Color = Color.FromArgb(252, 235, 235)
-    Private Shared ReadOnly DangerFore As Color = Color.FromArgb(163, 45, 45)
-    Private Shared ReadOnly OkGreen As Color = Color.FromArgb(120, 230, 180)
-    Private Shared ReadOnly OverGold As Color = Color.FromArgb(255, 196, 120)
-    Private Shared ReadOnly ShortRed As Color = Color.FromArgb(255, 150, 140)
+    Private Shared ReadOnly HeaderBg As Color = Theme.Brand700
+    Private Shared ReadOnly DangerBack As Color = Theme.DangerBg
+    Private Shared ReadOnly DangerFore As Color = Theme.DangerText
+    Private Shared ReadOnly OkGreen As Color = Theme.Brand300
+    Private Shared ReadOnly OverGold As Color = Theme.WarningBorder
+    Private Shared ReadOnly ShortRed As Color = Theme.DangerBorder
 
     ' ── SESSION FIGURES — loaded from DB ──────────────────────────────────────
     Private Shared _shiftId As Integer = 0
@@ -127,7 +127,7 @@ Public Class CashPanelBuilder
         _denoms = GetDrawer()
 
         Dim outer As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
             .ColumnCount = 1, .RowCount = 4,
             .Padding = New Padding(20, 12, 16, 12), .Margin = New Padding(0)
         }
@@ -160,18 +160,18 @@ Public Class CashPanelBuilder
         ' anywhere but on screen. Say so, loudly, instead of failing silently.
         If _shiftId <= 0 Then
             Dim warn As New Panel With {
-                .Dock = DockStyle.Top, .Height = 46, .BackColor = Color.FromArgb(255, 244, 222)
+                .Dock = DockStyle.Top, .Height = 46, .BackColor = Theme.WarningBg
             }
             Dim lblWarn As New Label With {
                 .Text = "  ⚠   No open shift — counts on this screen are NOT being saved." &
                         "  Go to POS and press Continue on the Start Shift screen first.",
                 .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-                .Font = New Font("Segoe UI Semibold", 10),
-                .ForeColor = Color.FromArgb(150, 90, 10), .BackColor = Color.Transparent
+                .Font = Theme.Semibold(10),
+                .ForeColor = Theme.WarningText, .BackColor = Theme.Clear
             }
             AddHandler warn.Paint,
                 Sub(s, e)
-                    Using p As New Pen(Color.FromArgb(226, 190, 120), 1)
+                    Using p As New Pen(Theme.WarningBorder, 1)
                         e.Graphics.DrawRectangle(p, 0, 0, warn.Width - 1, warn.Height - 1)
                     End Using
                 End Sub
@@ -354,8 +354,8 @@ Public Class CashPanelBuilder
 
         Dim lblTitle As New Label With {
             .Text = "CASH DRAWER",
-            .Font = New Font("Segoe UI Semibold", 13, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(18, 9)
+            .Font = Theme.SemiboldBold(13),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(18, 9)
         }
 
         ' Build subtitle from real shift data
@@ -364,15 +364,15 @@ Public Class CashPanelBuilder
 
         Dim lblSub As New Label With {
             .Text = shiftNoText & "   ·   CASHIER: " & Session.CurrentFullName.ToUpper() & "   ·   OPENED " & openedText,
-            .Font = New Font("Segoe UI", 9),
-            .ForeColor = Color.FromArgb(160, 215, 200), .BackColor = Color.Transparent,
+            .Font = Theme.Regular(9),
+            .ForeColor = Theme.Brand200, .BackColor = Theme.Clear,
             .AutoSize = True, .Location = New Point(20, 36)
         }
 
         Dim lblClock As New Label With {
             .Text = DateTime.Now.ToString("MMM dd, yyyy  |  hh:mm tt"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .AutoSize = True
+            .Font = Theme.Regular(10), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .AutoSize = True
         }
         Dim timer As New Timer With {.Interval = 1000}
         AddHandler timer.Tick,
@@ -400,7 +400,7 @@ Public Class CashPanelBuilder
     Private Shared Function BuildContentArea() As Control
         Dim split As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 60.0F))
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40.0F))
@@ -431,7 +431,7 @@ Public Class CashPanelBuilder
         card.Controls.SetChildIndex(header, 0)
 
         Dim colHeader As New Panel With {
-            .Top = 60, .Left = 2, .Height = 34, .BackColor = Color.FromArgb(247, 250, 249),
+            .Top = 60, .Left = 2, .Height = 34, .BackColor = Theme.N25,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() colHeader.Width = card.Width - 4
@@ -449,7 +449,7 @@ Public Class CashPanelBuilder
 
         Dim colGrid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent, .Padding = New Padding(18, 0, 18, 0)
+            .BackColor = Theme.Clear, .Padding = New Padding(18, 0, 18, 0)
         }
         colGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         colGrid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 130))
@@ -461,8 +461,8 @@ Public Class CashPanelBuilder
         For i = 0 To 2
             colGrid.Controls.Add(New Label With {
                 .Text = hdrTxt(i), .Dock = DockStyle.Fill, .TextAlign = hdrAl(i),
-                .Font = New Font("Segoe UI Semibold", 10),
-                .ForeColor = Color.FromArgb(122, 152, 144), .BackColor = Color.Transparent
+                .Font = Theme.Semibold(10),
+                .ForeColor = Theme.N400, .BackColor = Theme.Clear
             }, i, 0)
         Next
         colHeader.Controls.Add(colGrid)
@@ -507,7 +507,7 @@ Public Class CashPanelBuilder
 
         ' Inset 1px with a rounded bottom so the card's corner + border survive.
         Dim footer As New CardFooterPanel With {
-            .Height = 52, .Left = 2, .BackColor = Color.FromArgb(247, 250, 249),
+            .Height = 52, .Left = 2, .BackColor = Theme.N25,
             .Padding = New Padding(18, 0, 18, 0),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
@@ -518,10 +518,10 @@ Public Class CashPanelBuilder
             End Sub
 
         Dim lblCaption As New Label With {
-            .Text = "CASH COUNTED", .Font = New Font("Segoe UI Semibold", 10),
+            .Text = "CASH COUNTED", .Font = Theme.Semibold(10),
             .ForeColor = SubText, .AutoSize = False,
             .Dock = DockStyle.Left, .Width = 140,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         ' Docked right and right-aligned rather than positioned by hand.
         '
@@ -536,10 +536,10 @@ Public Class CashPanelBuilder
         ' MiddleRight keeps the value hard against the 18px padding at any
         ' length, so no amount can overflow.
         _lblCountFooter = New Label With {
-            .Text = "₱ 0.00", .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .Text = "₱ 0.00", .Font = Theme.Bold(16),
             .ForeColor = MintDark, .AutoSize = False,
             .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent,
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear,
             .AutoEllipsis = True
         }
         ' Fill must be added before Left so the docked Left strip is not
@@ -553,15 +553,15 @@ Public Class CashPanelBuilder
     End Function
 
     Private Shared Function MakeSectionHeader(text As String) As Panel
-        Dim p As New Panel With {.Height = 30, .Dock = DockStyle.Top, .BackColor = Color.FromArgb(250, 252, 251), .Padding = New Padding(18, 0, 18, 0)}
+        Dim p As New Panel With {.Height = 30, .Dock = DockStyle.Top, .BackColor = Theme.N25, .Padding = New Padding(18, 0, 18, 0)}
         AddHandler p.Paint,
             Sub(s, e)
-                Using pen As New Pen(Color.FromArgb(237, 243, 242), 1)
+                Using pen As New Pen(Theme.N100, 1)
                     e.Graphics.DrawLine(pen, 0, p.Height - 1, p.Width, p.Height - 1)
                 End Using
             End Sub
         p.Controls.Add(New Label With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 9, FontStyle.Bold),
+            .Text = text, .Font = Theme.SemiboldBold(9),
             .ForeColor = MintPrimary, .AutoSize = True, .Location = New Point(0, 8)
         })
         Return p
@@ -569,18 +569,18 @@ Public Class CashPanelBuilder
 
     Private Shared Function BuildDenomRow(d As Denom) As Panel
         Dim row As New Panel With {
-            .Height = 48, .Dock = DockStyle.Top, .BackColor = Color.White,
+            .Height = 48, .Dock = DockStyle.Top, .BackColor = Theme.White,
             .Margin = New Padding(0), .Padding = New Padding(18, 0, 18, 0)
         }
         AddHandler row.Paint,
             Sub(s, e)
-                Using p As New Pen(Color.FromArgb(237, 243, 242), 1)
+                Using p As New Pen(Theme.N100, 1)
                     e.Graphics.DrawLine(p, 0, row.Height - 1, row.Width, row.Height - 1)
                 End Using
             End Sub
 
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 3, .RowCount = 1, .Margin = New Padding(0)
         }
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 130))
@@ -588,17 +588,17 @@ Public Class CashPanelBuilder
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 140))
 
         ' Denomination chip
-        Dim chipWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim chipWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim chipText As String = "₱" & d.Value.ToString("#,0.##")
-        Dim chip As New Panel With {.Size = New Size(96, 28), .BackColor = Color.Transparent}
+        Dim chip As New Panel With {.Size = New Size(96, 28), .BackColor = Theme.Clear}
         AddHandler chip.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, chip.Width - 1, chip.Height - 1)
-                Using b As New SolidBrush(TileBg) : g.FillRoundedRectangle(b, r, 8) : End Using
-                Using pn As New Pen(SoftBorder, 1) : g.DrawRoundedRectangle(pn, r, 8) : End Using
-                TextRenderer.DrawText(g, chipText, New Font("Segoe UI Semibold", 10, FontStyle.Bold),
+                Using b As New SolidBrush(TileBg) : g.FillRoundedRectangle(b, r, Theme.RadiusMd) : End Using
+                Using pn As New Pen(SoftBorder, 1) : g.DrawRoundedRectangle(pn, r, Theme.RadiusMd) : End Using
+                TextRenderer.DrawText(g, chipText, Theme.SemiboldBold(10),
                     r, MintDark, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler chipWrap.Resize, Sub() chip.Location = New Point(0, (chipWrap.Height - chip.Height) \ 2)
@@ -612,18 +612,18 @@ Public Class CashPanelBuilder
         ' just needs to write the number down. The buttons stay for small
         ' corrections (one more bill found in the till), which is what a
         ' stepper is actually good for.
-        Dim stepWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim stepWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim txtQty As New TextBox With {
             .Text = d.Count.ToString(), .Size = New Size(52, 26),
             .TextAlign = HorizontalAlignment.Center,
-            .Font = New Font("Segoe UI Semibold", 11), .ForeColor = MintDark,
-            .BorderStyle = BorderStyle.FixedSingle, .BackColor = Color.White,
+            .Font = Theme.Semibold(11), .ForeColor = MintDark,
+            .BorderStyle = BorderStyle.FixedSingle, .BackColor = Theme.White,
             .MaxLength = 4
         }
         Dim btnMinus As New Button With {.Text = "−", .Size = New Size(28, 26), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = SubText, .BackColor = TileBg, .Cursor = Cursors.Hand}
+            .Font = Theme.Bold(11), .ForeColor = SubText, .BackColor = TileBg, .Cursor = Cursors.Hand}
         Dim btnPlus As New Button With {.Text = "+", .Size = New Size(28, 26), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = MintPrimary, .BackColor = TileBg, .Cursor = Cursors.Hand}
+            .Font = Theme.Bold(11), .ForeColor = MintPrimary, .BackColor = TileBg, .Cursor = Cursors.Hand}
         btnMinus.FlatAppearance.BorderColor = SoftBorder
         btnPlus.FlatAppearance.BorderColor = SoftBorder
 
@@ -631,7 +631,7 @@ Public Class CashPanelBuilder
         Dim lblLine As New Label With {
             .Text = "₱ " & (d.Value * d.Count).ToString("N2"), .Dock = DockStyle.Fill,
             .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
 
         ' True while code is writing to the box, so the TextChanged handler can
@@ -644,7 +644,7 @@ Public Class CashPanelBuilder
                 txtQty.Text = d.Count.ToString()
                 updating = False
                 lblLine.Text = "₱ " & (d.Value * d.Count).ToString("N2")
-                lblLine.ForeColor = If(d.Count > 0, MintDark, Color.FromArgb(170, 178, 175))
+                lblLine.ForeColor = If(d.Count > 0, MintDark, Theme.N350)
             End Sub
 
         ' Only the subtotal is refreshed while typing -- rewriting txtQty here
@@ -653,7 +653,7 @@ Public Class CashPanelBuilder
         Dim SyncLineOnly As Action =
             Sub()
                 lblLine.Text = "₱ " & (d.Value * d.Count).ToString("N2")
-                lblLine.ForeColor = If(d.Count > 0, MintDark, Color.FromArgb(170, 178, 175))
+                lblLine.ForeColor = If(d.Count > 0, MintDark, Theme.N350)
             End Sub
 
         ' Digits only. Silently refusing a letter is better than a modal on a
@@ -753,20 +753,20 @@ Public Class CashPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = card.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(CardBg) : g.FillRoundedRectangle(br, rect, 12) : End Using
-                Using p As New Pen(CardBorder, 1.2F) : g.DrawRoundedRectangle(p, rect, 12) : End Using
+                Using br As New SolidBrush(CardBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusLg) : End Using
+                Using p As New Pen(CardBorder, 1.2F) : g.DrawRoundedRectangle(p, rect, Theme.RadiusLg) : End Using
             End Sub
 
         Dim outer As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
-            .BackColor = Color.Transparent, .Padding = New Padding(0), .Margin = New Padding(0)
+            .BackColor = Theme.Clear, .Padding = New Padding(0), .Margin = New Padding(0)
         }
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, 100))
 
         ' Header
-        Dim head As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim head As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         AddHandler head.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Dim g = e.Graphics
@@ -782,12 +782,12 @@ Public Class CashPanelBuilder
                 End Using
             End Sub
 
-        Dim iconCircle As New Panel With {.Size = New Size(28, 28), .BackColor = Color.Transparent}
+        Dim iconCircle As New Panel With {.Size = New Size(28, 28), .BackColor = Theme.Clear}
         AddHandler iconCircle.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(Color.FromArgb(45, 255, 255, 255)) : e.Graphics.FillEllipse(br, 0, 0, 27, 27) : End Using
-                Using p As New Pen(Color.White, 1.8F) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
+                Using br As New SolidBrush(Theme.Alpha(Theme.N0, 45)) : e.Graphics.FillEllipse(br, 0, 0, 27, 27) : End Using
+                Using p As New Pen(Theme.White, 1.8F) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
                     e.Graphics.DrawLine(p, 7, 10, 20, 10)
                     e.Graphics.DrawLine(p, 7, 15, 20, 15)
                     e.Graphics.DrawLine(p, 7, 20, 15, 20)
@@ -795,8 +795,8 @@ Public Class CashPanelBuilder
             End Sub
 
         Dim lblHead As New Label With {
-            .Text = "RECONCILIATION", .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True
+            .Text = "RECONCILIATION", .Font = Theme.SemiboldBold(11),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True
         }
         head.Controls.AddRange({iconCircle, lblHead})
         AddHandler head.Resize,
@@ -814,7 +814,7 @@ Public Class CashPanelBuilder
         ' where it went. Every term in the formula now has a visible row.
         Dim stats As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 9,
-            .BackColor = Color.Transparent, .Padding = New Padding(16, 10, 16, 6)
+            .BackColor = Theme.Clear, .Padding = New Padding(16, 10, 16, 6)
         }
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58.0F))
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42.0F))
@@ -829,13 +829,13 @@ Public Class CashPanelBuilder
             Sub(rowIdx As Integer, labelText As String, valueText As String, bold As Boolean, valColor As Color)
                 Dim l As New Label With {
                     .Text = labelText, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-                    .Font = If(bold, New Font("Segoe UI Semibold", 10.5F), New Font("Segoe UI", 10)),
-                    .ForeColor = If(bold, MintDark, SubText), .BackColor = Color.Transparent
+                    .Font = If(bold, Theme.Semibold(10.5F), Theme.Regular(10)),
+                    .ForeColor = If(bold, MintDark, SubText), .BackColor = Theme.Clear
                 }
                 Dim v As New Label With {
                     .Text = valueText, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-                    .Font = If(bold, New Font("Segoe UI Semibold", 11, FontStyle.Bold), New Font("Segoe UI Semibold", 11)),
-                    .ForeColor = valColor, .BackColor = Color.Transparent
+                    .Font = If(bold, Theme.SemiboldBold(11), Theme.Semibold(11)),
+                    .ForeColor = valColor, .BackColor = Theme.Clear
                 }
                 stats.Controls.Add(l, 0, rowIdx)
                 stats.Controls.Add(v, 1, rowIdx)
@@ -844,14 +844,14 @@ Public Class CashPanelBuilder
         ' Use real DB values. Order follows the money: what we started with,
         ' what came in, then what went out -- matching the EXPECTED formula in
         ' Recalc term for term so the column can be checked by hand.
-        AddStat(0, "OPENING FLOAT", "₱ " & _openingFloat.ToString("N2"), False, Color.FromArgb(50, 70, 65))
-        AddStat(1, "+ CASH SALES", "₱ " & _cashSales.ToString("N2"), False, Color.FromArgb(0, 150, 122))
-        AddStat(2, "+ PAY-INS", "₱ " & _cashPaidIn.ToString("N2"), False, Color.FromArgb(0, 150, 122))
+        AddStat(0, "OPENING FLOAT", "₱ " & _openingFloat.ToString("N2"), False, Theme.N700)
+        AddStat(1, "+ CASH SALES", "₱ " & _cashSales.ToString("N2"), False, Theme.Brand600)
+        AddStat(2, "+ PAY-INS", "₱ " & _cashPaidIn.ToString("N2"), False, Theme.Brand600)
         AddStat(3, "− CASH PAID OUT", "₱ " & _cashPaidOut.ToString("N2"), False, DangerFore)
         AddStat(4, "− REFUNDS", "₱ " & _cashRefunds.ToString("N2"), False, DangerFore)
         AddStat(5, "− SAFE DROPS", "₱ " & _cashDropped.ToString("N2"), False, DangerFore)
 
-        Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         AddHandler div.Paint,
             Sub(s, e)
                 Using pen As New Pen(CardBorder, 1.5F) : e.Graphics.DrawLine(pen, 0, div.Height \ 2, div.Width, div.Height \ 2) : End Using
@@ -861,29 +861,29 @@ Public Class CashPanelBuilder
 
         Dim lblExpL As New Label With {
             .Text = "EXPECTED IN DRAWER", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI Semibold", 10.5F), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10.5F), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
         _lblExpected = New Label With {
             .Text = "₱ 0.00", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.SemiboldBold(11), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
         stats.Controls.Add(lblExpL, 0, 7)
         stats.Controls.Add(_lblExpected, 1, 7)
 
         Dim lblCntL As New Label With {
             .Text = "CASH COUNTED", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI Semibold", 10.5F), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10.5F), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
         _lblCounted = New Label With {
             .Text = "₱ 0.00", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.SemiboldBold(11), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
         stats.Controls.Add(lblCntL, 0, 8)
         stats.Controls.Add(_lblCounted, 1, 8)
 
         ' Variance block
         Dim block As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(12, 6, 12, 6)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(12, 6, 12, 6)
         }
         Dim varCard As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintDark}
         AddHandler varCard.Paint,
@@ -892,15 +892,15 @@ Public Class CashPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = varCard.ClientRectangle : rect.Inflate(-1, -1)
                 If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
-                Using br As New LinearGradientBrush(rect, MintDark, Color.FromArgb(0, 60, 50), 90.0F)
-                    g.FillRoundedRectangle(br, rect, 10)
+                Using br As New LinearGradientBrush(rect, MintDark, Theme.Brand900, 90.0F)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
             End Sub
         ' Two rows: the figure, then a plain-language reading of it underneath.
         ' "OVER / SHORT: -50.00" tells a trained cashier plenty and a new one
         ' nothing, so the second row says what it means in words.
         Dim tl As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .BackColor = Color.Transparent
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 2, .BackColor = Theme.Clear
         }
         tl.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42.0F))
         tl.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58.0F))
@@ -908,19 +908,19 @@ Public Class CashPanelBuilder
         tl.RowStyles.Add(New RowStyle(SizeType.Percent, 38.0F))
         Dim lblVL As New Label With {
             .Text = "OVER / SHORT", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .Padding = New Padding(14, 0, 0, 0)
+            .Font = Theme.Bold(12), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .Padding = New Padding(14, 0, 0, 0)
         }
         _lblVariance = New Label With {
             .Text = "₱ 0.00", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI", 18, FontStyle.Bold), .ForeColor = OkGreen,
-            .BackColor = Color.Transparent, .Padding = New Padding(0, 0, 14, 0),
+            .Font = Theme.Bold(18), .ForeColor = OkGreen,
+            .BackColor = Theme.Clear, .Padding = New Padding(0, 0, 14, 0),
             .AutoEllipsis = True
         }
         _lblVarianceHint = New Label With {
             .Text = "", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI", 8.5F), .ForeColor = Color.FromArgb(170, 205, 195),
-            .BackColor = Color.Transparent, .Padding = New Padding(14, 0, 14, 0),
+            .Font = Theme.Regular(8.5F), .ForeColor = Theme.N300,
+            .BackColor = Theme.Clear, .Padding = New Padding(14, 0, 14, 0),
             .AutoEllipsis = True
         }
         tl.Controls.Add(lblVL, 0, 0)
@@ -958,7 +958,7 @@ Public Class CashPanelBuilder
                 ' Nothing counted yet: a big red "-P6,395.00" read as cash
                 ' missing before the cashier had even started counting.
                 _lblVariance.Text = "—"
-                _lblVariance.ForeColor = Color.FromArgb(190, 215, 208)
+                _lblVariance.ForeColor = Theme.N300
             ElseIf variance = 0D Then
                 _lblVariance.Text = "✓  ₱ 0.00"
                 _lblVariance.ForeColor = OkGreen
@@ -1234,7 +1234,7 @@ Public Class CashPanelBuilder
                 .StartPosition = FormStartPosition.CenterParent,
                 .MaximizeBox = False, .MinimizeBox = False,
                 .ClientSize = New Size(320, 190),
-                .BackColor = Color.White, .Font = New Font("Segoe UI", 9.5F)}
+                .BackColor = Theme.White, .Font = Theme.Regular(9.5F)}
 
             Dim lblAmt As New Label With {.Text = "Amount (₱)", .Location = New Point(18, 18), .AutoSize = True, .ForeColor = SubText}
             Dim txtAmt As New TextBox With {.Location = New Point(18, 38), .Width = 160, .Text = "0.00"}
@@ -1245,12 +1245,12 @@ Public Class CashPanelBuilder
             Dim btnOk As New Button With {
                 .Text = "OK", .DialogResult = DialogResult.OK,
                 .Location = New Point(152, 142), .Size = New Size(72, 30),
-                .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Color.White}
+                .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White}
             btnOk.FlatAppearance.BorderSize = 0
             Dim btnCancel As New Button With {
                 .Text = "Cancel", .DialogResult = DialogResult.Cancel,
                 .Location = New Point(230, 142), .Size = New Size(72, 30),
-                .FlatStyle = FlatStyle.Flat, .BackColor = Color.FromArgb(232, 238, 237), .ForeColor = SubText}
+                .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N150, .ForeColor = SubText}
             btnCancel.FlatAppearance.BorderSize = 0
 
             f.Controls.AddRange({lblAmt, txtAmt, lblNote, txtNote, btnOk, btnCancel})
@@ -1280,7 +1280,7 @@ Public Class CashPanelBuilder
     '  3. OPERATIONS BAR
     ' =========================================================================
     Private Shared Function BuildOpsBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 10, 0, 4)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 10, 0, 4)}
         ' Three buttons, not four.
         '
         ' NO SALE was removed: it opened a message box and wrote nothing. There
@@ -1292,16 +1292,16 @@ Public Class CashPanelBuilder
         ' together with a cash_movements-style row so the open is auditable.
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         For i = 0 To 2
             layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.34F))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
-        Dim btnIn = MakePayBtn("⬇  CASH IN", Color.FromArgb(0, 148, 74), Color.FromArgb(0, 100, 55), 0)
-        Dim btnOut = MakePayBtn("⬆  CASH OUT", Color.FromArgb(196, 118, 22), Color.FromArgb(150, 88, 12), 4)
-        Dim btnDrop = MakePayBtn("🔒  DROP TO SAFE", Color.FromArgb(70, 90, 100), Color.FromArgb(50, 65, 74), 4)
+        Dim btnIn = MakePayBtn("⬇  CASH IN", Theme.Success, Theme.SuccessText, 0)
+        Dim btnOut = MakePayBtn("⬆  CASH OUT", Theme.Warning, Theme.WarningText, 4)
+        Dim btnDrop = MakePayBtn("🔒  DROP TO SAFE", Theme.N600, Theme.N700, 4)
 
         AddHandler btnIn.Click, Sub() CashMovement("PayIn", "Cash In", "Reason / source of cash")
         AddHandler btnOut.Click, Sub() CashMovement("PayOut", "Cash Out", "Reason for paying out")
@@ -1317,8 +1317,8 @@ Public Class CashPanelBuilder
 
     Private Shared Function MakePayBtn(text As String, normalClr As Color, hoverClr As Color, leftMargin As Integer) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 11), .FlatStyle = FlatStyle.Flat,
-            .BackColor = normalClr, .ForeColor = Color.White, .Cursor = Cursors.Hand,
+            .Text = text, .Font = Theme.Semibold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = normalClr, .ForeColor = Theme.White, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
         btn.FlatAppearance.BorderSize = 0
@@ -1336,7 +1336,7 @@ Public Class CashPanelBuilder
                     path.CloseFigure()
                     Using br As New SolidBrush(b.BackColor) : g.FillPath(br, path) : End Using
                 End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, rect, Color.White,
+                TextRenderer.DrawText(g, b.Text, b.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter,
@@ -1356,10 +1356,10 @@ Public Class CashPanelBuilder
     '  4. ACTION BAR
     ' =========================================================================
     Private Shared Function BuildActionBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 4, 0, 0)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 4, 0, 0)}
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 26.0F))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 30.0F))
@@ -1384,7 +1384,7 @@ Public Class CashPanelBuilder
 
         layout.Controls.Add(btnReset, 0, 0)
 
-        Dim btnPrint = MakeActionBtn("🖨  PRINT COUNT", Color.FromArgb(220, 235, 245), Color.FromArgb(30, 80, 160), 6)
+        Dim btnPrint = MakeActionBtn("🖨  PRINT COUNT", Theme.InfoBg, Theme.InfoText, 6)
         AddHandler btnPrint.Click, Sub() PrintCount()
         layout.Controls.Add(btnPrint, 1, 0)
 
@@ -1398,7 +1398,7 @@ Public Class CashPanelBuilder
 
     Private Shared Function MakeActionBtn(text As String, backClr As Color, foreClr As Color, leftMargin As Integer) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 9.5F), .FlatStyle = FlatStyle.Flat,
+            .Text = text, .Font = Theme.Semibold(9.5F), .FlatStyle = FlatStyle.Flat,
             .BackColor = backClr, .ForeColor = foreClr, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
@@ -1416,13 +1416,13 @@ Public Class CashPanelBuilder
                     path.AddArc(0, rect.Height - r, r, r, 90, 90)
                     path.CloseFigure()
                     Using br As New SolidBrush(b.BackColor) : g.FillPath(br, path) : End Using
-                    Using p As New Pen(Color.FromArgb(30, foreClr.R, foreClr.G, foreClr.B), 1.0F) : g.DrawPath(p, path) : End Using
+                    Using p As New Pen(Theme.Alpha(foreClr, 30), 1.0F) : g.DrawPath(p, path) : End Using
                 End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, rect, b.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         Dim ob = backClr
-        Dim hb As Color = Color.FromArgb(Math.Max(0, ob.R - 18), Math.Max(0, ob.G - 18), Math.Max(0, ob.B - 18))
+        Dim hb As Color = Theme.Darken(ob, 18)
         AddHandler btn.MouseEnter,
             Sub()
                 btn.BackColor = hb
@@ -1438,8 +1438,8 @@ Public Class CashPanelBuilder
 
     Private Shared Function MakePrimaryBtn(text As String, leftMargin As Integer) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White, .Cursor = Cursors.Hand,
+            .Text = text, .Font = Theme.SemiboldBold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = MintPrimary, .ForeColor = Theme.White, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
         btn.FlatAppearance.BorderSize = 0
@@ -1458,7 +1458,7 @@ Public Class CashPanelBuilder
                     path.CloseFigure()
                     Using br As New LinearGradientBrush(rect, MintPrimary, MintDark, 90.0F) : g.FillPath(br, path) : End Using
                 End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, rect, Color.White,
+                TextRenderer.DrawText(g, b.Text, b.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter,
@@ -1478,10 +1478,10 @@ Public Class CashPanelBuilder
     '  CARD HEADER FACTORY
     ' =========================================================================
     Private Shared Function MakeCardHeader(title As String, iconFile As String, fallbackIcon As String) As Panel
-        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Color.FromArgb(232, 246, 241), .Location = New Point(18, 12)
+            .Size = New Size(36, 36), .BackColor = Theme.Brand50, .Location = New Point(18, 12)
         }
         AddHandler iconBox.Paint,
             Sub(s As Object, e As PaintEventArgs)
@@ -1492,20 +1492,20 @@ Public Class CashPanelBuilder
         Dim img As Image = GetIcon(iconFile)
         If img IsNot Nothing Then
             Dim pb As New PictureBox With {
-                .Image = img, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(22, 22), .BackColor = Color.Transparent
+                .Image = img, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(22, 22), .BackColor = Theme.Clear
             }
             iconBox.Controls.Add(pb)
             pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
         Else
             iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = New Font("Segoe UI", 14, FontStyle.Bold), .ForeColor = MintPrimary,
+                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
                 .AutoSize = False, .Size = New Size(36, 36),
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
             })
         End If
 
         Dim titleLbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = title, .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(62, 18)
         }
         header.Controls.AddRange({iconBox, titleLbl})

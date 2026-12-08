@@ -29,7 +29,7 @@ Public Class AdminActivityLogPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -37,15 +37,15 @@ Public Class AdminActivityLogPanelBuilder
 
     ' Glyph tints — same families as the dashboard feed
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
     Private Shared ReadOnly TintRed As (fore As Color, back As Color) =
-        (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
+        (Theme.DangerText, Theme.DangerBg)
     Private Shared ReadOnly TintBlue As (fore As Color, back As Color) =
-        (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250))
+        (Theme.InfoText, Theme.InfoBg)
     Private Shared ReadOnly TintAmber As (fore As Color, back As Color) =
-        (Color.FromArgb(170, 105, 20), Color.FromArgb(255, 243, 224))
+        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly TintGrey As (fore As Color, back As Color) =
-        (Color.FromArgb(90, 114, 107), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
     Private Class LogEntry
@@ -283,7 +283,7 @@ Public Class AdminActivityLogPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -299,7 +299,7 @@ Public Class AdminActivityLogPanelBuilder
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom,
             .Height = PAD_BOTTOM,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Dock order matters: the LAST index is laid out first, so pagerBar must
@@ -345,12 +345,12 @@ Public Class AdminActivityLogPanelBuilder
 
         ' ── Zone 1: title bar ────────────────────────────────────────────────
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Activity Log",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -370,20 +370,20 @@ Public Class AdminActivityLogPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = searchWrap.ClientRectangle : rc.Inflate(-1, -1)
                 Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, 8)
+                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(searchFocused, MintPrimary, RowDivider),
                                    If(searchFocused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, 8)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.4F)
+                Using p As New Pen(Theme.N350, 1.4F)
                     e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txtSearch As New TextBox With {
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
             .ForeColor = SubText,
@@ -410,7 +410,7 @@ Public Class AdminActivityLogPanelBuilder
                 searchFocused = True
                 If txtSearch.Text = SEARCH_PLACEHOLDER Then
                     txtSearch.Text = ""
-                    txtSearch.ForeColor = Color.FromArgb(45, 45, 45)
+                    txtSearch.ForeColor = Theme.N800
                 End If
                 searchWrap.Invalidate()
             End Sub
@@ -444,12 +444,12 @@ Public Class AdminActivityLogPanelBuilder
 
         ' ── Zone 2: filter bar ───────────────────────────────────────────────
         Dim filterBar As New Panel With {
-            .Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblFrom As New Label With {
-            .Text = "From", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(SIDE_PAD, 19), .BackColor = Color.Transparent
+            .Text = "From", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(SIDE_PAD, 19), .BackColor = Theme.Clear
         }
         ' Declared first so each picker can nudge the other when the range
         ' inverts; assigned immediately below.
@@ -468,9 +468,9 @@ Public Class AdminActivityLogPanelBuilder
         boxFrom.Location = New Point(SIDE_PAD + 44, 11)
 
         Dim lblTo As New Label With {
-            .Text = "To", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Text = "To", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(boxFrom.Right + 16, 19),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         boxTo = FilterFields.MakeDateField(132, _toDate,
@@ -485,9 +485,9 @@ Public Class AdminActivityLogPanelBuilder
         boxTo.Location = New Point(boxFrom.Right + 44, 11)
 
         Dim lblAction As New Label With {
-            .Text = "Action", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Text = "Action", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(boxTo.Right + 24, 19),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         ' _actions holds the raw enum values (LOGIN, PAYMETHOD_DELETE). The rows
         ' show friendly labels, so the filter shows them too and the picked
@@ -520,7 +520,7 @@ Public Class AdminActivityLogPanelBuilder
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
         Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, 8)
+            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
         End Using
         TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
             TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -530,7 +530,7 @@ Public Class AdminActivityLogPanelBuilder
     '  COLUMN HEADER  —  44px, proportional (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
 
         Dim labels As Label() = {
             MakeColLabel("TIME", New Point(30, 13)),
@@ -562,11 +562,11 @@ Public Class AdminActivityLogPanelBuilder
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
         Return New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Font = Theme.Bold(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = loc,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
     End Function
 
@@ -634,7 +634,7 @@ Public Class AdminActivityLogPanelBuilder
 
     Private Shared Function BuildDataRow(r As LogEntry, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent
+            .Height = height, .BackColor = Theme.Clear
         }
 
         AddHandler p.Paint,
@@ -643,7 +643,7 @@ Public Class AdminActivityLogPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -666,34 +666,34 @@ Public Class AdminActivityLogPanelBuilder
         Dim lblWhen As New Label With {
             .Text = If(r.CreatedAt = DateTime.MinValue, "—",
                        r.CreatedAt.ToString("h:mm:ss tt")),
-            .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblUser As New Label With {
             .Text = If(Not r.HasUser, "System",
                        If(r.FullName = "", "—", r.FullName)),
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = If(r.HasUser, MintDark, FaintText),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblAction As New Label With {
             .Text = FriendlyAction(r.Action),
-            .Font = New Font("Segoe UI Semibold", 10.5F),
+            .Font = Theme.Semibold(10.5F),
             .ForeColor = SeverityOf(r.Action).fore,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         ' Details are empty on the great majority of rows (every login and
         ' logout), so an em-dash column of its own was mostly blank ink. It
         ' now sits beside the action and simply is not drawn when absent.
         Dim lblDetails As New Label With {
             .Text = r.Details,
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = Color.FromArgb(45, 60, 56),
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = Theme.N800,
             .AutoSize = False,
             .AutoEllipsis = True,
             .Height = 20,
             .Visible = (r.Details <> ""),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         p.Controls.AddRange({lblWhen, lblUser, lblAction, lblDetails})
@@ -718,7 +718,7 @@ Public Class AdminActivityLogPanelBuilder
     ' actually thinks about when it happened.
     Private Shared Function BuildDaySeparator(d As Date) As Panel
         Dim p As New BufferedPanel With {
-            .Height = DAY_SEP_H, .BackColor = Color.Transparent
+            .Height = DAY_SEP_H, .BackColor = Theme.Clear
         }
 
         Dim caption As String
@@ -732,11 +732,11 @@ Public Class AdminActivityLogPanelBuilder
 
         Dim lbl As New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .ForeColor = TintMint.fore,
             .AutoSize = True,
             .Location = New Point(30, DAY_SEP_H - 22),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         p.Controls.Add(lbl)
 
@@ -756,15 +756,15 @@ Public Class AdminActivityLogPanelBuilder
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
         Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -773,7 +773,7 @@ Public Class AdminActivityLogPanelBuilder
     '  PAGER  —  mirrors AccountantSalesHistoryPanelBuilder
     ' =========================================================================
     Private Shared Function BuildPagerBar() As Panel
-        Dim wrapper As New Panel With {.Height = 52, .BackColor = Color.Transparent}
+        Dim wrapper As New Panel With {.Height = 52, .BackColor = Theme.Clear}
 
         AddHandler wrapper.Paint,
             Sub(s, e)
@@ -784,23 +784,23 @@ Public Class AdminActivityLogPanelBuilder
 
         _btnPrev = New Button With {
             .Text = "‹", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Size = New Size(32, 32), .BackColor = Theme.N200,
+            .ForeColor = MintDark, .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnPrev.FlatAppearance.BorderSize = 0
 
         _btnNext = New Button With {
             .Text = "›", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Size = New Size(32, 32), .BackColor = Theme.N200,
+            .ForeColor = MintDark, .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnNext.FlatAppearance.BorderSize = 0
 
         _lblPageInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         AddHandler wrapper.Resize,

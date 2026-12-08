@@ -41,11 +41,11 @@ Imports MySql.Data.MySqlClient
 Public Module PurchaseRequestModal
 
     ' ── PALETTE ──────────────────────────────────────────────────────────────
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BodyClr As Color = Color.FromArgb(80, 100, 94)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
+    Private ReadOnly BodyClr As Color = Theme.N600
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly MintPrimary As Color = Theme.Primary
     Private ReadOnly MintDeep As Color = Theme.Deep
     Private ReadOnly MintDark As Color = Theme.Dark
@@ -59,7 +59,7 @@ Public Module PurchaseRequestModal
     Private ReadOnly WarnClr As Color = Theme.Warning
     Private ReadOnly Peso As String = ChrW(8369)
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const MAX_RESULTS As Integer = 40
 
     ' ── MODELS ───────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ Public Module PurchaseRequestModal
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, host.Width - 1, host.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
+                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
                     Using b As New SolidBrush(FieldBg)
                         ev.Graphics.FillPath(b, path)
                     End Using
@@ -146,10 +146,10 @@ Public Module PurchaseRequestModal
 
     Private Function MakeCaption(text As String, x As Integer, y As Integer, w As Integer) As Label
         Return New Label With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 8.5F),
+            .Text = text, .Font = Theme.Semibold(8.5F),
             .ForeColor = FaintClr, .AutoSize = False,
             .Location = New Point(x, y), .Size = New Size(w, 16),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
     End Function
 
@@ -158,12 +158,12 @@ Public Module PurchaseRequestModal
         Dim b As New Button With {
             .Text = text, .Location = loc, .Size = sz,
             .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .BackColor = If(primary, MintDeep, Theme.FieldBg),
-            .ForeColor = If(primary, Color.White, Color.FromArgb(70, 86, 80))
+            .ForeColor = If(primary, Theme.White, Theme.N700)
         }
         b.FlatAppearance.BorderSize = 0
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), 7)
+        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), Theme.RadiusSm)
             b.Region = New Region(gp)
         End Using
         Return b
@@ -227,19 +227,19 @@ Public Module PurchaseRequestModal
         Dim lblTitle As New Label With {
             .Text = If(isEdit, "Edit Purchase Request  " & RequestReviewModal.RequestNo(editRequestId),
                        "New Purchase Request"),
-            .Font = New Font("Segoe UI Semibold", 13.0F),
+            .Font = Theme.Semibold(13.0F),
             .ForeColor = TitleClr, .AutoSize = False,
             .Location = New Point(PAD, PAD), .Size = New Size(innerW, 24),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblBody As New Label With {
             .Text = If(isEdit,
                        "Change quantities, add or remove products. It stays waiting for the admin's approval.",
                        "Search products, add what you need, and send the whole list " &
                        "for approval as one request."),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = BodyClr,
+            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr,
             .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 4),
-            .Size = New Size(innerW, 20), .BackColor = Color.Transparent
+            .Size = New Size(innerW, 20), .BackColor = Theme.Clear
         }
 
         ' ── Request facts: number, date, who ─────────────────────────────────
@@ -251,7 +251,7 @@ Public Module PurchaseRequestModal
         AddHandler facts.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), 8)
+                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), Theme.RadiusMd)
                     Using b As New SolidBrush(Theme.TileBg)
                         ev.Graphics.FillPath(b, path)
                     End Using
@@ -265,15 +265,15 @@ Public Module PurchaseRequestModal
         Dim factW As Integer = innerW \ factList.Length
         For i As Integer = 0 To factList.Length - 1
             facts.Controls.Add(New Label With {
-                .Text = factList(i).Item1, .Font = New Font("Segoe UI Semibold", 8.0F),
+                .Text = factList(i).Item1, .Font = Theme.Semibold(8.0F),
                 .ForeColor = FaintClr, .AutoSize = True,
-                .Location = New Point(14 + i * factW, 8), .BackColor = Color.Transparent
+                .Location = New Point(14 + i * factW, 8), .BackColor = Theme.Clear
             })
             facts.Controls.Add(New Label With {
-                .Text = factList(i).Item2, .Font = New Font("Segoe UI Semibold", 10.0F),
+                .Text = factList(i).Item2, .Font = Theme.Semibold(10.0F),
                 .ForeColor = If(i = 0 AndAlso Not isEdit, FaintClr, TitleClr),
                 .AutoSize = False, .AutoEllipsis = True, .Size = New Size(factW - 24, 20),
-                .Location = New Point(14 + i * factW, 25), .BackColor = Color.Transparent
+                .Location = New Point(14 + i * factW, 25), .BackColor = Theme.Clear
             })
         Next
 
@@ -282,20 +282,20 @@ Public Module PurchaseRequestModal
         Dim purposeY As Integer = facts.Bottom + 12
         Dim capPurpose As Label = MakeCaption("PURPOSE  *", PAD, purposeY, innerW - 80)
         Dim lblPurposeCount As New Label With {
-            .Text = "0/" & PURPOSE_MAX, .Font = New Font("Segoe UI", 8.5F), .ForeColor = FaintClr,
+            .Text = "0/" & PURPOSE_MAX, .Font = Theme.Regular(8.5F), .ForeColor = FaintClr,
             .AutoSize = False, .Size = New Size(80, 16), .TextAlign = ContentAlignment.MiddleRight,
-            .Location = New Point(PAD + innerW - 80, purposeY), .BackColor = Color.Transparent
+            .Location = New Point(PAD + innerW - 80, purposeY), .BackColor = Theme.Clear
         }
         Dim txtPurpose As New TextBox With {
-            .Font = New Font("Segoe UI", 10.0F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr, .Multiline = True,
             .MaxLength = PURPOSE_MAX, .Location = New Point(12, 8), .Size = New Size(innerW - 24, 40)
         }
         Dim fldPurpose As Panel = MakeField(txtPurpose, PAD, purposeY + 18, innerW, 54)
         Dim lblPurposeHint As New Label With {
             .Text = "Why is this needed?  e.g. Restock low items, or a customer's repaint order",
-            .Font = New Font("Segoe UI", 10.0F), .ForeColor = FaintClr, .AutoSize = True,
-            .Location = New Point(13, 9), .BackColor = Color.Transparent, .Cursor = Cursors.IBeam
+            .Font = Theme.Regular(10.0F), .ForeColor = FaintClr, .AutoSize = True,
+            .Location = New Point(13, 9), .BackColor = Theme.Clear, .Cursor = Cursors.IBeam
         }
         fldPurpose.Controls.Add(lblPurposeHint)
         lblPurposeHint.BringToFront()
@@ -310,7 +310,7 @@ Public Module PurchaseRequestModal
         ' ── Search field ─────────────────────────────────────────────────────
         Dim searchY As Integer = fldPurpose.Bottom + 14
         Dim txtSearch As New TextBox With {
-            .Font = New Font("Segoe UI", 11.0F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(11.0F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr,
             .Location = New Point(34, 11), .Width = innerW - 48
         }
@@ -331,9 +331,9 @@ Public Module PurchaseRequestModal
         AddHandler txtSearch.LostFocus, Sub() fldSearch.Invalidate()
 
         Dim lblPlaceholder As New Label With {
-            .Text = "Search by product name or SKU", .Font = New Font("Segoe UI", 10.5F),
+            .Text = "Search by product name or SKU", .Font = Theme.Regular(10.5F),
             .ForeColor = FaintClr, .AutoSize = True,
-            .Location = New Point(36, 12), .BackColor = Color.Transparent
+            .Location = New Point(36, 12), .BackColor = Theme.Clear
         }
         fldSearch.Controls.Add(lblPlaceholder)
         lblPlaceholder.BringToFront()
@@ -348,7 +348,7 @@ Public Module PurchaseRequestModal
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, resultsHost.Width - 1, resultsHost.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
+                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
                     Using pen As New Pen(FieldBorder, 1.2F)
                         ev.Graphics.DrawPath(pen, path)
                     End Using
@@ -380,18 +380,18 @@ Public Module PurchaseRequestModal
             End Sub
 
         Dim lblTotals As New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.5F),
+            .Text = "", .Font = Theme.Regular(9.5F),
             .ForeColor = SubClr, .AutoSize = False,
             .Location = New Point(PAD + 2, linesHost.Bottom + 10),
             .Size = New Size(innerW - 230, 22),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         Dim lblGrand As New Label With {
-            .Text = "", .Font = New Font("Segoe UI Semibold", 12.0F),
+            .Text = "", .Font = Theme.Semibold(12.0F),
             .ForeColor = MintDark, .AutoSize = False,
             .Location = New Point(PAD + innerW - 228, linesHost.Bottom + 8),
             .Size = New Size(228, 24),
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
         }
 
         ' ── Declared ahead of the closures that use them ─────────────────────
@@ -424,10 +424,10 @@ Public Module PurchaseRequestModal
                 }
 
                 Dim lblName As New Label With {
-                    .Text = ln.Name, .Font = New Font("Segoe UI Semibold", 10.0F),
+                    .Text = ln.Name, .Font = Theme.Semibold(10.0F),
                     .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True,
                     .Location = New Point(8, 8), .Size = New Size(xQty - 16, 20),
-                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
                 }
 
                 ' Stock and reorder level travel with the line so the approver
@@ -438,17 +438,17 @@ Public Module PurchaseRequestModal
                     stockNote &= " / restock at " & ln.ReorderLevel
                 End If
                 Dim lblSku As New Label With {
-                    .Text = stockNote, .Font = New Font("Segoe UI", 8.5F),
+                    .Text = stockNote, .Font = Theme.Regular(8.5F),
                     .ForeColor = If(ln.ReorderLevel > 0 AndAlso ln.StockQty <= ln.ReorderLevel,
                                     WarnClr, FaintClr),
                     .AutoSize = False, .AutoEllipsis = True, .Location = New Point(8, 28),
                     .Size = New Size(xQty - 16, 18),
-                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
                 }
 
                 Dim numQty As New NumericUpDown With {
                     .Minimum = 1, .Maximum = 999999, .Value = Math.Max(ln.Qty, 1),
-                    .Font = New Font("Segoe UI", 10.0F), .BorderStyle = BorderStyle.None,
+                    .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
                     .BackColor = FieldBg, .ForeColor = TitleClr,
                     .Location = New Point(8, 8), .Width = 74, .TextAlign = HorizontalAlignment.Center
                 }
@@ -459,7 +459,7 @@ Public Module PurchaseRequestModal
                 Dim numCost As New NumericUpDown With {
                     .Minimum = 0D, .Maximum = 9999999D, .DecimalPlaces = 2,
                     .ThousandsSeparator = True, .Value = Math.Min(Math.Max(ln.UnitPrice, 0D), 9999999D),
-                    .Font = New Font("Segoe UI", 10.0F), .BorderStyle = BorderStyle.None,
+                    .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
                     .BackColor = FieldBg, .ForeColor = TitleClr,
                     .Location = New Point(8, 8), .Width = 100, .TextAlign = HorizontalAlignment.Right
                 }
@@ -467,10 +467,10 @@ Public Module PurchaseRequestModal
 
                 Dim lblValue As New Label With {
                     .Text = Peso & ln.LineValue.ToString("N2"),
-                    .Font = New Font("Segoe UI Semibold", 10.0F), .ForeColor = MintDark,
+                    .Font = Theme.Semibold(10.0F), .ForeColor = MintDark,
                     .AutoSize = False, .Location = New Point(xTotal, 18),
                     .Size = New Size(104, 20),
-                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
                 }
 
                 AddHandler numQty.ValueChanged,
@@ -487,11 +487,11 @@ Public Module PurchaseRequestModal
                     End Sub
 
                 Dim lnkRemove As New Label With {
-                    .Text = ChrW(10005), .Font = New Font("Segoe UI", 11.0F),
+                    .Text = ChrW(10005), .Font = Theme.Regular(11.0F),
                     .ForeColor = FaintClr, .AutoSize = False,
                     .Location = New Point(row.Width - 28, 18), .Size = New Size(22, 22),
                     .TextAlign = ContentAlignment.MiddleCenter, .Cursor = Cursors.Hand,
-                    .BackColor = Color.Transparent
+                    .BackColor = Theme.Clear
                 }
                 AddHandler lnkRemove.MouseEnter, Sub() lnkRemove.ForeColor = DangerClr
                 AddHandler lnkRemove.MouseLeave, Sub() lnkRemove.ForeColor = FaintClr
@@ -520,10 +520,10 @@ Public Module PurchaseRequestModal
                     Dim lblEmpty As New Label With {
                         .Text = "No products added yet." & Environment.NewLine &
                                 "Use the search box above to find what you need.",
-                        .Font = New Font("Segoe UI", 10.0F), .ForeColor = FaintClr,
+                        .Font = Theme.Regular(10.0F), .ForeColor = FaintClr,
                         .AutoSize = False, .Dock = DockStyle.Fill,
                         .TextAlign = ContentAlignment.MiddleCenter,
-                        .BackColor = Color.Transparent
+                        .BackColor = Theme.Clear
                     }
                     linesHost.Controls.Add(lblEmpty)
                 Else
@@ -569,10 +569,10 @@ Public Module PurchaseRequestModal
                 If hits.Count = 0 Then
                     Dim lblNone As New Label With {
                         .Text = "No products match that search.",
-                        .Font = New Font("Segoe UI", 10.0F), .ForeColor = FaintClr,
+                        .Font = Theme.Regular(10.0F), .ForeColor = FaintClr,
                         .AutoSize = False, .Location = New Point(14, 14),
                         .Size = New Size(resultsHost.Width - 28, 20),
-                        .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                        .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
                     }
                     resultsHost.Controls.Add(lblNone)
                 Else
@@ -585,11 +585,11 @@ Public Module PurchaseRequestModal
                         }
 
                         Dim lblName As New Label With {
-                            .Text = hit.Name, .Font = New Font("Segoe UI Semibold", 10.0F),
+                            .Text = hit.Name, .Font = Theme.Semibold(10.0F),
                             .ForeColor = MintDark, .AutoSize = False,
                             .Location = New Point(12, 5), .Size = New Size(320, 19),
                             .TextAlign = ContentAlignment.MiddleLeft,
-                            .BackColor = Color.Transparent
+                            .BackColor = Theme.Clear
                         }
 
                         Dim meta As String = hit.Sku & "   " & ChrW(8226) & "   stock " & hit.StockQty
@@ -597,12 +597,12 @@ Public Module PurchaseRequestModal
                         If hit.IsLow Then meta &= "   " & ChrW(8226) & "   LOW"
 
                         Dim lblMeta As New Label With {
-                            .Text = meta, .Font = New Font("Segoe UI", 8.5F),
+                            .Text = meta, .Font = Theme.Regular(8.5F),
                             .ForeColor = If(hit.IsLow, WarnClr, FaintClr),
                             .AutoSize = False, .Location = New Point(12, 24),
                             .Size = New Size(360, 17),
                             .TextAlign = ContentAlignment.MiddleLeft,
-                            .BackColor = Color.Transparent
+                            .BackColor = Theme.Clear
                         }
 
                         ' Already in the basket: say so instead of letting the
@@ -614,13 +614,13 @@ Public Module PurchaseRequestModal
 
                         Dim lblAdd As New Label With {
                             .Text = If(already, "in list", "+ Add"),
-                            .Font = New Font("Segoe UI Semibold", 9.5F),
+                            .Font = Theme.Semibold(9.5F),
                             .ForeColor = If(already, FaintClr, MintDeep),
                             .AutoSize = False,
                             .Location = New Point(row.Width - 86, 13),
                             .Size = New Size(74, 20),
                             .TextAlign = ContentAlignment.MiddleRight,
-                            .BackColor = Color.Transparent
+                            .BackColor = Theme.Clear
                         }
 
                         Dim div As New Panel With {

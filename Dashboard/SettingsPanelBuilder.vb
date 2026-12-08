@@ -29,7 +29,7 @@ Public Class SettingsPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -132,13 +132,13 @@ Public Class SettingsPanelBuilder
         Dim titleBar As New Panel With {.Dock = DockStyle.Top, .Height = 104, .BackColor = MintBg}
         titleBar.Controls.Add(New Label With {
             .Text = "Settings",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark, .AutoSize = True,
             .Location = New Point(SIDE_PAD, 12)
         })
         titleBar.Controls.Add(New Label With {
             .Text = "Logged in as " & Session.CurrentFullName & "  -  " & Session.CurrentRole,
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText, .AutoSize = True,
             .Location = New Point(SIDE_PAD + 3, 74)
         })
@@ -198,8 +198,8 @@ Public Class SettingsPanelBuilder
         _tab = t
         For Each kv In _tabButtons
             Dim active As Boolean = kv.Key = t
-            kv.Value.BackColor = If(active, MintPrimary, Color.FromArgb(220, 235, 232))
-            kv.Value.ForeColor = If(active, Color.White, MintDark)
+            kv.Value.BackColor = If(active, MintPrimary, Theme.N200)
+            kv.Value.ForeColor = If(active, Theme.White, MintDark)
             kv.Value.Invalidate()
         Next
 
@@ -268,9 +268,9 @@ Public Class SettingsPanelBuilder
             "then a 6-digit code we send to that email.",
             "Enter your current password, then choose a new one.")
         sec.Controls.Add(New Label With {
-            .Text = secText, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Text = secText, .Font = Theme.Regular(10), .ForeColor = SubText,
             .AutoSize = False, .Size = New Size(760, 40), .Location = New Point(24, 54),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Dim btnPw As Button = MakeButton("Change Password", True, 170)
         btnPw.Location = New Point(24, 98)
@@ -284,11 +284,11 @@ Public Class SettingsPanelBuilder
         Dim addRow As Action(Of String, String, Color) =
             Sub(label As String, value As String, clr As Color)
                 prof.Controls.Add(New Label With {
-                    .Text = label, .Font = New Font("Segoe UI", 10), .ForeColor = FaintText,
-                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Color.Transparent})
+                    .Text = label, .Font = Theme.Regular(10), .ForeColor = FaintText,
+                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Theme.Clear})
                 prof.Controls.Add(New Label With {
-                    .Text = value, .Font = New Font("Segoe UI Semibold", 11), .ForeColor = clr,
-                    .AutoSize = True, .Location = New Point(180, y - 1), .BackColor = Color.Transparent})
+                    .Text = value, .Font = Theme.Semibold(11), .ForeColor = clr,
+                    .AutoSize = True, .Location = New Point(180, y - 1), .BackColor = Theme.Clear})
                 y += 38
             End Sub
         addRow("Full name", fullName, MintDark)
@@ -348,7 +348,7 @@ Public Class SettingsPanelBuilder
         Dim wrap As Panel = FillCardWrap(card)
 
         Dim cbo As New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList, .Font = New Font("Segoe UI", 10),
+            .DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.Regular(10),
             .Width = 150, .FlatStyle = FlatStyle.Flat
         }
         cbo.Items.AddRange(ActivityRanges)
@@ -362,8 +362,8 @@ Public Class SettingsPanelBuilder
         Dim lblCount As New Label With {
             .Text = rows.Count.ToString("N0") & If(rows.Count = 1, " entry", " entries") &
                     If(rows.Count >= 500, " (latest 500)", ""),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblCount)
         AddHandler card.Resize,
@@ -395,15 +395,15 @@ Public Class SettingsPanelBuilder
             If(d = DateTime.Today, "Today",
                If(d = DateTime.Today.AddDays(-1), "Yesterday", d.ToString("dddd, MMMM d, yyyy")))
         Return New Label With {
-            .Text = caption.ToUpperInvariant(), .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
+            .Text = caption.ToUpperInvariant(), .Font = Theme.Bold(8.5F),
             .ForeColor = FaintText, .AutoSize = False, .Height = 30,
             .TextAlign = ContentAlignment.BottomLeft, .Padding = New Padding(14, 0, 0, 4),
-            .Margin = New Padding(0), .BackColor = Color.Transparent
+            .Margin = New Padding(0), .BackColor = Theme.Clear
         }
     End Function
 
     Private Shared Function ActivityRow(at As DateTime, action As String, details As String) As Control
-        Dim p As New BufferedPanel With {.Height = 44, .Margin = New Padding(0), .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = 44, .Margin = New Padding(0), .BackColor = Theme.Clear}
         AddHandler p.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -411,15 +411,15 @@ Public Class SettingsPanelBuilder
                 End Using
             End Sub
         Dim lblTime As New Label With {
-            .Text = at.ToString("h:mm tt"), .Font = New Font("Segoe UI", 10), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(14, 12), .BackColor = Color.Transparent}
+            .Text = at.ToString("h:mm tt"), .Font = Theme.Regular(10), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(14, 12), .BackColor = Theme.Clear}
         Dim lblAction As New Label With {
-            .Text = action, .Font = New Font("Segoe UI Semibold", 10.5F), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(110, 11), .BackColor = Color.Transparent}
+            .Text = action, .Font = Theme.Semibold(10.5F), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(110, 11), .BackColor = Theme.Clear}
         Dim lblDetails As New Label With {
-            .Text = details, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Text = details, .Font = Theme.Regular(10), .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Location = New Point(330, 12),
-            .Height = 22, .BackColor = Color.Transparent}
+            .Height = 22, .BackColor = Theme.Clear}
         p.Controls.AddRange({lblTime, lblAction, lblDetails})
         AddHandler p.Resize, Sub() lblDetails.Width = Math.Max(60, p.Width - lblDetails.Left - 16)
         Return p
@@ -620,12 +620,12 @@ Public Class SettingsPanelBuilder
     Private Shared Function StatusBadge(status As String) As Label
         Dim fore As Color, back As Color
         Select Case status
-            Case "Approved" : fore = Color.FromArgb(0, 120, 92) : back = Color.FromArgb(222, 246, 238)
-            Case "Rejected" : fore = Color.FromArgb(180, 40, 40) : back = Color.FromArgb(255, 233, 233)
-            Case Else : fore = Color.FromArgb(170, 105, 20) : back = Color.FromArgb(255, 243, 224)
+            Case "Approved" : fore = Theme.Brand700 : back = Theme.SuccessBg
+            Case "Rejected" : fore = Theme.DangerText : back = Theme.DangerBg
+            Case Else : fore = Theme.WarningText : back = Theme.WarningBg
         End Select
         Return New Label With {
-            .Text = status, .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold), .ForeColor = fore,
+            .Text = status, .Font = Theme.Bold(8.5F), .ForeColor = fore,
             .BackColor = back, .AutoSize = True, .Padding = New Padding(8, 3, 8, 3)}
     End Function
 
@@ -645,12 +645,12 @@ Public Class SettingsPanelBuilder
                        "current data is made automatically first.",
                        "To restore a backup, ask the Admin. Restoring replaces ALL current data, " &
                        "so only the Admin can do it."),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText, .AutoSize = False,
-            .Location = New Point(24, 52), .Size = New Size(800, 44), .BackColor = Color.Transparent}
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = False,
+            .Location = New Point(24, 52), .Size = New Size(800, 44), .BackColor = Theme.Clear}
         Dim lblFolder As New Label With {
-            .Text = "Folder:  " & _backupFolder, .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Text = "Folder:  " & _backupFolder, .Font = Theme.Semibold(9.5F),
             .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True,
-            .Location = New Point(24, 110), .Size = New Size(500, 22), .BackColor = Color.Transparent}
+            .Location = New Point(24, 110), .Size = New Size(500, 22), .BackColor = Theme.Clear}
         ' Admin: Back Up / Change Folder / Restore.  Inventory: Back Up only --
         ' restoring replaces all data, so it stays with the Admin (owner's
         ' decision, Sept 2026; button names from the Nov 2026 revision).
@@ -768,8 +768,8 @@ Public Class SettingsPanelBuilder
         Dim wrap As Panel = FillCardWrap(card)
         Dim hint As New Label With {
             .Text = "Everything deleted in the system lands here first. Restore puts it back.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Color.Transparent}
+            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
+            .BackColor = Theme.Clear}
         card.Controls.Add(hint)
         AddHandler card.Resize, Sub() hint.Location = New Point(Math.Max(200, card.Width - hint.Width - 24), 22)
 
@@ -840,23 +840,23 @@ Public Class SettingsPanelBuilder
             .Text = "These names are printed at the bottom of every report you print or save as " &
                     "PDF. Leave a name blank to get an empty line to sign by hand. " &
                     "(Inventory reports have no Checked by line.)",
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .AutoSize = False,
-            .Size = New Size(820, 40), .Location = New Point(24, 52), .BackColor = Color.Transparent})
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = False,
+            .Size = New Size(820, 40), .Location = New Point(24, 52), .BackColor = Theme.Clear})
 
         Dim y As Integer = 104
         Dim addCaption As Action(Of String) =
             Sub(text As String)
                 card.Controls.Add(New Label With {
-                    .Text = text, .Font = New Font("Segoe UI Semibold", 11), .ForeColor = MintDark,
-                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Color.Transparent})
+                    .Text = text, .Font = Theme.Semibold(11), .ForeColor = MintDark,
+                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Theme.Clear})
             End Sub
         Dim addField As Func(Of String, Integer, String, TextBox) =
             Function(label As String, x As Integer, value As String) As TextBox
                 card.Controls.Add(New Label With {
-                    .Text = label, .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText,
-                    .AutoSize = True, .Location = New Point(x, y + 30), .BackColor = Color.Transparent})
+                    .Text = label, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+                    .AutoSize = True, .Location = New Point(x, y + 30), .BackColor = Theme.Clear})
                 Dim tb As New TextBox With {
-                    .Text = value, .Font = New Font("Segoe UI", 11), .Width = 300,
+                    .Text = value, .Font = Theme.Regular(11), .Width = 300,
                     .Location = New Point(x, y + 52), .MaxLength = 100,
                     .BorderStyle = BorderStyle.FixedSingle, .Enabled = ready}
                 card.Controls.Add(tb)
@@ -869,8 +869,8 @@ Public Class SettingsPanelBuilder
             .Text = "Filled in automatically: " & Session.CurrentFullName & "  (" &
                     ReportSignatories.PositionTitle(Session.CurrentRole) & ")" &
                     " - or whoever is signed in when the report is made.",
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(24, y + 30), .BackColor = Color.Transparent})
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(24, y + 30), .BackColor = Theme.Clear})
         y += 70
 
         addCaption("Checked by")
@@ -891,8 +891,8 @@ Public Class SettingsPanelBuilder
         If Not ready Then
             card.Controls.Add(New Label With {
                 .Text = "Not set up in the database yet - run migrations.sql section 20 in phpMyAdmin.",
-                .Font = New Font("Segoe UI Semibold", 10), .ForeColor = Theme.Warning, .AutoSize = True,
-                .Location = New Point(210, y + 14), .BackColor = Color.Transparent})
+                .Font = Theme.Semibold(10), .ForeColor = Theme.Warning, .AutoSize = True,
+                .Location = New Point(210, y + 14), .BackColor = Theme.Clear})
         End If
 
         AddHandler btnSave.Click,
@@ -937,8 +937,8 @@ Public Class SettingsPanelBuilder
         End If
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         card.Controls.Add(New Label With {
-            .Text = title, .Font = New Font("Segoe UI Semibold", 13), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(24, 18), .BackColor = Color.Transparent})
+            .Text = title, .Font = Theme.Semibold(13), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(24, 18), .BackColor = Theme.Clear})
         Return card
     End Function
 
@@ -964,7 +964,7 @@ Public Class SettingsPanelBuilder
     Private Shared Function NewRowList(card As Panel) As FlowLayoutPanel
         Dim list As New FlowLayoutPanel With {
             .Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False,
-            .AutoScroll = True, .BackColor = Color.Transparent, .Margin = New Padding(0)}
+            .AutoScroll = True, .BackColor = Theme.Clear, .Margin = New Padding(0)}
         AddHandler list.ControlAdded, Sub(s, e) e.Control.Width = RowWidth(list)
         AddHandler list.Resize,
             Sub()
@@ -984,9 +984,9 @@ Public Class SettingsPanelBuilder
 
     Private Shared Function EmptyRow(message As String) As Control
         Return New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = FaintText,
+            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
             .AutoSize = False, .Height = 60, .TextAlign = ContentAlignment.MiddleLeft,
-            .Padding = New Padding(14, 0, 0, 0), .BackColor = Color.Transparent}
+            .Padding = New Padding(14, 0, 0, 0), .BackColor = Theme.Clear}
     End Function
 
     ' A Dock=Top card sized to its rows (no inner scrolling - the page scrolls).
@@ -995,8 +995,8 @@ Public Class SettingsPanelBuilder
         Dim rowsH As Integer = rows.Sum(Function(r) r.Height)
         Dim card As Panel = NewCard(title, 62 + rowsH + 16)
         Dim lblHint As New Label With {
-            .Text = hint, .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(26, 44), .BackColor = Color.Transparent}
+            .Text = hint, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(26, 44), .BackColor = Theme.Clear}
         card.Height += 18
         card.Controls.Add(lblHint)
         If headerButton IsNot Nothing Then card.Controls.Add(headerButton)
@@ -1020,7 +1020,7 @@ Public Class SettingsPanelBuilder
     ' optional buttons on the right.
     Private Shared Function ThreeLineRow(title As String, line2 As String, line3 As String,
                                          badge As Label, buttons As Button()) As Control
-        Dim p As New BufferedPanel With {.Height = 80, .Margin = New Padding(0), .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = 80, .Margin = New Padding(0), .BackColor = Theme.Clear}
         AddHandler p.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -1028,16 +1028,16 @@ Public Class SettingsPanelBuilder
                 End Using
             End Sub
         Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(14, 8), .BackColor = Color.Transparent, .UseMnemonic = False}
+            .Text = title, .Font = Theme.Bold(11), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(14, 8), .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim l2 As New Label With {
-            .Text = line2, .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText,
+            .Text = line2, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 33),
-            .BackColor = Color.Transparent, .UseMnemonic = False}
+            .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim l3 As New Label With {
-            .Text = line3, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Text = line3, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 54),
-            .BackColor = Color.Transparent, .UseMnemonic = False}
+            .BackColor = Theme.Clear, .UseMnemonic = False}
         p.Controls.AddRange({lblTitle, l2, l3})
         If badge IsNot Nothing Then p.Controls.Add(badge)
         If buttons IsNot Nothing Then p.Controls.AddRange(buttons)
@@ -1063,7 +1063,7 @@ Public Class SettingsPanelBuilder
 
     ' Bold title, grey sub-line, optional buttons on the right.
     Private Shared Function TwoLineRow(title As String, subLine As String, buttons As Button()) As Control
-        Dim p As New BufferedPanel With {.Height = 60, .Margin = New Padding(0), .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = 60, .Margin = New Padding(0), .BackColor = Theme.Clear}
         AddHandler p.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -1071,13 +1071,13 @@ Public Class SettingsPanelBuilder
                 End Using
             End Sub
         Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = MintDark,
+            .Text = title, .Font = Theme.Bold(11), .ForeColor = MintDark,
             .AutoSize = False, .AutoEllipsis = True, .Height = 22, .Location = New Point(14, 9),
-            .BackColor = Color.Transparent, .UseMnemonic = False}
+            .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim lblSub As New Label With {
-            .Text = subLine, .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText,
+            .Text = subLine, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 32),
-            .BackColor = Color.Transparent, .UseMnemonic = False}
+            .BackColor = Theme.Clear, .UseMnemonic = False}
         p.Controls.AddRange({lblTitle, lblSub})
         If buttons IsNot Nothing Then p.Controls.AddRange(buttons)
         AddHandler p.Resize,
@@ -1099,20 +1099,20 @@ Public Class SettingsPanelBuilder
     Private Shared Function MakeButton(text As String, primary As Boolean, width As Integer) As Button
         Dim b As New Button With {
             .Text = text, .Size = New Size(width, 36), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F), .Cursor = Cursors.Hand,
-            .BackColor = If(primary, MintPrimary, Color.FromArgb(220, 235, 232)),
-            .ForeColor = If(primary, Color.White, MintDark)}
+            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
+            .BackColor = If(primary, MintPrimary, Theme.N200),
+            .ForeColor = If(primary, Theme.White, MintDark)}
         b.FlatAppearance.BorderSize = 0
         Dim normal As Color = b.BackColor
-        Dim hover As Color = If(primary, MintDark, Color.FromArgb(205, 228, 223))
+        Dim hover As Color = If(primary, MintDark, Theme.Brand100)
         AddHandler b.Paint, AddressOf PaintPill
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hover
-                                     If primary Then b.ForeColor = Color.White
+                                     Motion.FadeBack(b, hover)
+                                     If primary Then b.ForeColor = Theme.White
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normal
+                                     Motion.FadeBack(b, normal)
                                      b.Invalidate()
                                  End Sub
         Return b
@@ -1128,7 +1128,7 @@ Public Class SettingsPanelBuilder
         End Using
         Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
         Using br As New SolidBrush(b.BackColor)
-            g.FillRoundedRectangle(br, rect, 8)
+            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
         End Using
         ' NoPrefix: "Store & Payments" must not turn the & into an underline.
         TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,

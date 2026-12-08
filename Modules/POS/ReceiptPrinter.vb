@@ -86,11 +86,11 @@ Public Module ReceiptPrinter
     Private Const PREVIEW_SCALE As Single = 1.4F
     Private Const DLG_RADIUS As Integer = 12
 
-    Private ReadOnly InkColor As Color = Color.Black
+    Private ReadOnly InkColor As Color = Theme.Black
     Private ReadOnly MintDark As Color = Theme.Dark
     Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly DeskBg As Color = Color.FromArgb(226, 232, 230)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(208, 220, 216)
+    Private ReadOnly DeskBg As Color = Theme.N150
+    Private ReadOnly BorderClr As Color = Theme.N200
     Private ReadOnly SubText As Color = Theme.SubText
 
     ' Placeholder names callers pass when they have no store name of their own.
@@ -144,7 +144,7 @@ Public Module ReceiptPrinter
         Dim bmpH As Integer = CInt(Math.Ceiling(slipH * PREVIEW_SCALE))
         Dim bmpSlip As New Bitmap(bmpW, bmpH)
         Using g As Graphics = Graphics.FromImage(bmpSlip)
-            g.Clear(Color.White)
+            g.Clear(Theme.White)
             g.ScaleTransform(PREVIEW_SCALE, PREVIEW_SCALE)
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit
             Render(g, doc, PAD_X, RECEIPT_W - PAD_X * 2, True, PREVIEW_SCALE)
@@ -156,7 +156,7 @@ Public Module ReceiptPrinter
         Dim DIALOG_W As Integer = 520
         Dim workH As Integer = Screen.PrimaryScreen.WorkingArea.Height
         Dim DIALOG_H As Integer = Math.Max(420, Math.Min(820, workH - 40))
-        Dim DialogBorder As Color = Color.FromArgb(120, 150, 142)
+        Dim DialogBorder As Color = Theme.N400
 
         Dim f As New Form With {
             .Text = documentName,
@@ -166,7 +166,7 @@ Public Module ReceiptPrinter
             .Padding = New Padding(1),
             .Width = DIALOG_W,
             .Height = DIALOG_H,
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .KeyPreview = True,
             .ShowInTaskbar = False
         }
@@ -197,13 +197,13 @@ Public Module ReceiptPrinter
                 End Using
             End Sub
         Dim lblDocName As New Label With {
-            .Text = documentName, .Font = New Font("Segoe UI Semibold", 12),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True,
+            .Text = documentName, .Font = Theme.Semibold(12),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True,
             .Location = New Point(16, 7), .UseMnemonic = False}
         Dim lblHint As New Label With {
             .Text = "This is exactly how it will print",
-            .Font = New Font("Segoe UI", 8.5F), .ForeColor = Color.FromArgb(160, 215, 200),
-            .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(16, 29)}
+            .Font = Theme.Regular(8.5F), .ForeColor = Theme.Brand200,
+            .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(16, 29)}
         Dim btnX As New Button With {
             .Size = New Size(28, 28), .FlatStyle = FlatStyle.Flat,
             .BackColor = MintDark, .Cursor = Cursors.Hand, .TabStop = False}
@@ -219,12 +219,12 @@ Public Module ReceiptPrinter
                 End Using
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = btnX.ClientRectangle : rc.Inflate(-1, -1)
-                Using br As New SolidBrush(If(xHover, Color.White, Color.FromArgb(48, 255, 255, 255)))
+                Using br As New SolidBrush(If(xHover, Theme.White, Theme.Alpha(Theme.N0, 48)))
                     g.FillEllipse(br, rc)
                 End Using
                 Dim cx As Single = rc.Left + rc.Width / 2.0F, cy As Single = rc.Top + rc.Height / 2.0F
                 Dim arm As Single = rc.Width * 0.22F
-                Using pen As New Pen(If(xHover, MintDark, Color.White), 2.0F) With {
+                Using pen As New Pen(If(xHover, MintDark, Theme.White), 2.0F) With {
                         .StartCap = LineCap.Round, .EndCap = LineCap.Round}
                     g.DrawLine(pen, cx - arm, cy - arm, cx + arm, cy + arm)
                     g.DrawLine(pen, cx - arm, cy + arm, cx + arm, cy - arm)
@@ -258,7 +258,7 @@ Public Module ReceiptPrinter
         AddHandler topBar.MouseUp, Sub(s, e) dragging = False
 
         ' ── Bottom bar ────────────────────────────────────────────────────────
-        Dim bottomBar As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = Color.White}
+        Dim bottomBar As New Panel With {.Dock = DockStyle.Bottom, .Height = 60, .BackColor = Theme.White}
         AddHandler bottomBar.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
@@ -275,7 +275,7 @@ Public Module ReceiptPrinter
                     path.AddLine(w - r, h, r, h)
                     path.AddArc(0, h - d, d, d, 90, 90)
                     path.CloseFigure()
-                    Using br As New SolidBrush(Color.White)
+                    Using br As New SolidBrush(Theme.White)
                         g.FillPath(br, path)
                     End Using
                 End Using
@@ -284,9 +284,9 @@ Public Module ReceiptPrinter
                 End Using
             End Sub
 
-        Dim btnPrint As Button = MakeBarButton("Print", 130, MintPrimary, MintDark, Color.White)
-        Dim btnClose As Button = MakeBarButton("Close", 96, Color.FromArgb(238, 243, 241),
-                                               Color.FromArgb(220, 232, 228), SubText)
+        Dim btnPrint As Button = MakeBarButton("Print", 130, MintPrimary, MintDark, Theme.White)
+        Dim btnClose As Button = MakeBarButton("Close", 96, Theme.N100,
+                                               Theme.N200, SubText)
         AddHandler btnClose.Click, Sub() f.Close()
         AddHandler bottomBar.Resize,
             Sub()
@@ -300,14 +300,14 @@ Public Module ReceiptPrinter
         Dim desk As New Panel With {.Dock = DockStyle.Fill, .BackColor = DeskBg, .AutoScroll = True}
         Dim paper As New Panel With {
             .Name = "receiptPaper",
-            .Width = bmpW + 20, .Height = bmpH + 24, .BackColor = Color.Transparent}
+            .Width = bmpW + 20, .Height = bmpH + 24, .BackColor = Theme.Clear}
         AddHandler paper.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
                 Const ox As Integer = 10, oy As Integer = 8
                 ' soft drop shadow
                 For i As Integer = 6 To 1 Step -1
-                    Using br As New SolidBrush(Color.FromArgb(10, 20, 40, 34))
+                    Using br As New SolidBrush(Theme.Alpha(Theme.Shadow, 10))
                         g.FillRectangle(br, ox - i + 2, oy - i + 5, bmpW + i * 2 - 4, bmpH + i * 2 - 4)
                     End Using
                 Next
@@ -365,7 +365,7 @@ Public Module ReceiptPrinter
     Private Function MakeBarButton(text As String, width As Integer, rest As Color,
                                    hover As Color, fore As Color) As Button
         Dim b As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 10), .FlatStyle = FlatStyle.Flat,
+            .Text = text, .Font = Theme.Semibold(10), .FlatStyle = FlatStyle.Flat,
             .BackColor = rest, .ForeColor = fore, .Cursor = Cursors.Hand, .Size = New Size(width, 38)}
         b.FlatAppearance.BorderSize = 0
         b.FlatAppearance.MouseOverBackColor = hover
@@ -464,12 +464,12 @@ Public Module ReceiptPrinter
     Private Function Render(g As Graphics, doc As SlipDoc, x0 As Single, w As Single,
                             draw As Boolean, devPerUnit As Single,
                             Optional topY As Single = PAD_Y) As Single
-        Using fBody As New Font("Consolas", 8.0F),
-              fBold As New Font("Consolas", 8.0F, FontStyle.Bold),
-              fSmall As New Font("Consolas", 7.0F),
-              fStore As New Font("Consolas", 12.0F, FontStyle.Bold),
-              fTotal As New Font("Consolas", 11.0F, FontStyle.Bold),
-              inkBr As New SolidBrush(InkColor)
+        Dim fBody As Font = Theme.Mono(8.0F)
+        Dim fBold As Font = Theme.Mono(8.0F, FontStyle.Bold)
+        Dim fSmall As Font = Theme.Mono(7.0F)
+        Dim fStore As Font = Theme.Mono(12.0F, FontStyle.Bold)
+        Dim fTotal As Font = Theme.Mono(11.0F, FontStyle.Bold)
+        Using inkBr As New SolidBrush(InkColor)
 
             Dim y As Single = topY
             Dim bodyH As Single = fBody.GetHeight(g)

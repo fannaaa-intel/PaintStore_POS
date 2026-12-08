@@ -99,17 +99,17 @@ Public NotInheritable Class AccountantPeriod
         Const FIELD_W As Integer = 140
 
         Dim host As New Panel With {
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Height = FilterFields.FIELD_H
         }
 
         Dim lblFrom As New Label With {
-            .Text = "From", .Font = New Font("Segoe UI Semibold", 10), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Text = "From", .Font = Theme.Semibold(10), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblTo As New Label With {
-            .Text = "To", .Font = New Font("Segoe UI Semibold", 10), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Text = "To", .Font = Theme.Semibold(10), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         ' Declared first so each picker can move the other when the range would

@@ -12,17 +12,17 @@ Public Class ReturnsPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
-    Private Shared ReadOnly CardBorder As Color = Color.FromArgb(220, 232, 228)
+    Private Shared ReadOnly CardBg As Color = Theme.White
+    Private Shared ReadOnly CardBorder As Color = Theme.N200
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
     Private Shared ReadOnly SoftBorder As Color = Theme.BorderMuted
     Private Shared ReadOnly TextDark As Color = Theme.TextDark
-    Private Shared ReadOnly HeaderBg As Color = Color.FromArgb(0, 100, 84)
-    Private Shared ReadOnly DangerBack As Color = Color.FromArgb(252, 235, 235)
-    Private Shared ReadOnly DangerFore As Color = Color.FromArgb(163, 45, 45)
-    Private Shared ReadOnly RefundGold As Color = Color.FromArgb(255, 196, 120)
-    Private Shared ReadOnly RefundAmber As Color = Color.FromArgb(196, 118, 22)
+    Private Shared ReadOnly HeaderBg As Color = Theme.Brand700
+    Private Shared ReadOnly DangerBack As Color = Theme.DangerBg
+    Private Shared ReadOnly DangerFore As Color = Theme.DangerText
+    Private Shared ReadOnly RefundGold As Color = Theme.WarningBorder
+    Private Shared ReadOnly RefundAmber As Color = Theme.Warning
 
     Private Shared ReadOnly IconBasePath As String = Application.StartupPath & "\"
     Private Shared ReadOnly IconCache As New Dictionary(Of String, Image)
@@ -129,7 +129,7 @@ Public Class ReturnsPanelBuilder
         _items = New List(Of ReturnItem)()   ' start empty — no fake data
 
         Dim outer As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
             .ColumnCount = 1, .RowCount = 4,
             .Padding = New Padding(20, 12, 16, 12), .Margin = New Padding(0)
         }
@@ -186,19 +186,19 @@ Public Class ReturnsPanelBuilder
             End Sub
 
         Dim lblTitle As New Label With {
-            .Text = "RETURNS / REFUND", .Font = New Font("Segoe UI Semibold", 13, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(18, 9)
+            .Text = "RETURNS / REFUND", .Font = Theme.SemiboldBold(13),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(18, 9)
         }
         Dim lblSub As New Label With {
             .Text = "CASHIER: " & Session.CurrentFullName.ToUpper(),
-            .Font = New Font("Segoe UI", 9), .ForeColor = Color.FromArgb(160, 215, 200),
-            .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(20, 36)
+            .Font = Theme.Regular(9), .ForeColor = Theme.Brand200,
+            .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(20, 36)
         }
 
         Dim lblDateTime As New Label With {
             .Text = DateTime.Now.ToString("MMM dd, yyyy  |  hh:mm tt"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .AutoSize = True
+            .Font = Theme.Regular(10), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .AutoSize = True
         }
         Dim timer As New Timer With {.Interval = 1000}
         AddHandler timer.Tick,
@@ -235,7 +235,7 @@ Public Class ReturnsPanelBuilder
     Private Shared Function BuildContentArea() As Control
         Dim split As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 68.0F))
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 32.0F))
@@ -267,7 +267,7 @@ Public Class ReturnsPanelBuilder
 
         ' ── Receipt lookup row ──
         Dim lookupRow As New Panel With {
-            .Top = 60, .Left = 0, .Height = 52, .BackColor = Color.Transparent,
+            .Top = 60, .Left = 0, .Height = 52, .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() lookupRow.Width = card.Width
@@ -281,18 +281,18 @@ Public Class ReturnsPanelBuilder
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r = searchWrap.ClientRectangle : r.Inflate(-1, -1)
-                Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, 8) : End Using
+                Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, Theme.RadiusMd) : End Using
                 Using p As New Pen(If(searchFocused, MintPrimary, SoftBorder), If(searchFocused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, r, 8)
+                    e.Graphics.DrawRoundedRectangle(p, r, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.5F)
+                Using p As New Pen(Theme.N350, 1.5F)
                     e.Graphics.DrawEllipse(p, 11, 11, 11, 11)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txtReceipt As New TextBox With {
-            .Font = New Font("Segoe UI", 10), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10), .BorderStyle = BorderStyle.None,
             .BackColor = TileBg, .ForeColor = SubText,
             .Text = "Enter receipt #  (e.g. TXN-0471)",
             .Location = New Point(34, 9), .Width = 232
@@ -324,7 +324,7 @@ Public Class ReturnsPanelBuilder
         ' Loaded-receipt badge
         _lblLoaded = New Label With {
             .Text = "Enter a receipt number and click Look up",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .Anchor = AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler lookupRow.Resize,
@@ -332,13 +332,13 @@ Public Class ReturnsPanelBuilder
 
         Dim btnLookup As New Button With {
             .Text = "Look up", .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F), .ForeColor = Color.White,
+            .Font = Theme.Semibold(9.5F), .ForeColor = Theme.White,
             .BackColor = MintPrimary, .Size = New Size(92, 34),
             .Location = New Point(306, 9), .Cursor = Cursors.Hand
         }
         btnLookup.FlatAppearance.BorderSize = 0
-        AddHandler btnLookup.MouseEnter, Sub() btnLookup.BackColor = MintDark
-        AddHandler btnLookup.MouseLeave, Sub() btnLookup.BackColor = MintPrimary
+        AddHandler btnLookup.MouseEnter, Sub() Motion.FadeBack(btnLookup, MintDark)
+        AddHandler btnLookup.MouseLeave, Sub() Motion.FadeBack(btnLookup, MintPrimary)
         AddHandler btnLookup.Click,
             Sub()
                 Dim raw = txtReceipt.Text.TrimStart("#"c).Trim()
@@ -354,7 +354,7 @@ Public Class ReturnsPanelBuilder
 
         ' ── Column headers ──
         Dim colHeader As New Panel With {
-            .Top = 116, .Left = 2, .Height = 36, .BackColor = Color.FromArgb(247, 250, 249),
+            .Top = 116, .Left = 2, .Height = 36, .BackColor = Theme.N25,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() colHeader.Width = card.Width - 4
@@ -372,7 +372,7 @@ Public Class ReturnsPanelBuilder
 
         Dim colGrid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 5, .RowCount = 1,
-            .BackColor = Color.Transparent, .Padding = New Padding(18, 0, 18, 0)
+            .BackColor = Theme.Clear, .Padding = New Padding(18, 0, 18, 0)
         }
         colGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         colGrid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 54))
@@ -389,8 +389,8 @@ Public Class ReturnsPanelBuilder
         For i = 0 To hdrTxt.Length - 1
             colGrid.Controls.Add(New Label With {
                 .Text = hdrTxt(i), .Dock = DockStyle.Fill, .TextAlign = hdrAl(i),
-                .Font = New Font("Segoe UI Semibold", 10),
-                .ForeColor = Color.FromArgb(122, 152, 144), .BackColor = Color.Transparent
+                .Font = Theme.Semibold(10),
+                .ForeColor = Theme.N400, .BackColor = Theme.Clear
             }, i, 0)
         Next
         colHeader.Controls.Add(colGrid)
@@ -425,7 +425,7 @@ Public Class ReturnsPanelBuilder
         ' ── Footer ──
         ' Inset 1px with a rounded bottom so the card's corner + border survive.
         Dim footer As New CardFooterPanel With {
-            .Height = 40, .Left = 2, .BackColor = Color.White,
+            .Height = 40, .Left = 2, .BackColor = Theme.White,
             .Padding = New Padding(18, 0, 18, 0),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
@@ -438,7 +438,7 @@ Public Class ReturnsPanelBuilder
         ' the footer's rounded corner.
         Dim lblHint As New Label With {
             .Text = "Tick an item and set the quantity to include it in the refund.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True
         }
         AddHandler footer.Resize,
@@ -451,11 +451,11 @@ Public Class ReturnsPanelBuilder
 
     ' ── Empty-state placeholder ───────────────────────────────────────────────
     Private Shared Function MakeEmptyPlaceholder(msg As String) As Panel
-        Dim ph As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.White}
+        Dim ph As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.White}
         ph.Controls.Add(New Label With {
-            .Text = msg, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Text = msg, .Font = Theme.Regular(10), .ForeColor = SubText,
             .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleCenter,
-            .BackColor = Color.White
+            .BackColor = Theme.White
         })
         Return ph
     End Function
@@ -463,18 +463,18 @@ Public Class ReturnsPanelBuilder
     ' ── Single returnable row ─────────────────────────────────────────────────
     Private Shared Function BuildReturnRow(it As ReturnItem) As Panel
         Dim row As New Panel With {
-            .Height = 52, .Dock = DockStyle.Top, .BackColor = Color.White,
+            .Height = 52, .Dock = DockStyle.Top, .BackColor = Theme.White,
             .Margin = New Padding(0), .Padding = New Padding(18, 0, 18, 0)
         }
         AddHandler row.Paint,
             Sub(s, e)
-                Using p As New Pen(Color.FromArgb(237, 243, 242), 1)
+                Using p As New Pen(Theme.N100, 1)
                     e.Graphics.DrawLine(p, 0, row.Height - 1, row.Width, row.Height - 1)
                 End Using
             End Sub
 
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
             .ColumnCount = 5, .RowCount = 1, .Margin = New Padding(0)
         }
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
@@ -485,21 +485,21 @@ Public Class ReturnsPanelBuilder
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 110))
 
         ' (0) Checkbox
-        Dim selWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
-        Dim chk As New Panel With {.Size = New Size(20, 20), .BackColor = Color.Transparent, .Cursor = Cursors.Hand}
+        Dim selWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
+        Dim chk As New Panel With {.Size = New Size(20, 20), .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
         Dim isChecked As Boolean = False
         AddHandler chk.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, 19, 19)
                 If isChecked Then
-                    Using b As New SolidBrush(MintPrimary) : e.Graphics.FillRoundedRectangle(b, r, 5) : End Using
-                    Using p As New Pen(Color.White, 2) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
+                    Using b As New SolidBrush(MintPrimary) : e.Graphics.FillRoundedRectangle(b, r, Theme.RadiusXs) : End Using
+                    Using p As New Pen(Theme.White, 2) With {.StartCap = LineCap.Round, .EndCap = LineCap.Round}
                         e.Graphics.DrawLines(p, {New Point(5, 10), New Point(8, 13), New Point(14, 6)})
                     End Using
                 Else
-                    Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, 5) : End Using
-                    Using p As New Pen(SoftBorder, 1.3F) : e.Graphics.DrawRoundedRectangle(p, r, 5) : End Using
+                    Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, Theme.RadiusXs) : End Using
+                    Using p As New Pen(SoftBorder, 1.3F) : e.Graphics.DrawRoundedRectangle(p, r, Theme.RadiusXs) : End Using
                 End If
             End Sub
         AddHandler selWrap.Resize, Sub() chk.Location = New Point(2, (selWrap.Height - chk.Height) \ 2)
@@ -507,19 +507,19 @@ Public Class ReturnsPanelBuilder
         grid.Controls.Add(selWrap, 0, 0)
 
         ' (1) Product + swatch
-        Dim prodCell As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim prodCell As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim dot As New Panel With {.Size = New Size(11, 11), .BackColor = it.Swatch}
         AddHandler dot.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Using br As New SolidBrush(it.Swatch) : e.Graphics.FillEllipse(br, dot.ClientRectangle) : End Using
-                Using pn As New Pen(Color.FromArgb(180, 200, 196), 0.8F) : e.Graphics.DrawEllipse(pn, dot.ClientRectangle) : End Using
+                Using pn As New Pen(Theme.N300, 0.8F) : e.Graphics.DrawEllipse(pn, dot.ClientRectangle) : End Using
             End Sub
         AddHandler prodCell.Resize, Sub() dot.Location = New Point(0, (prodCell.Height - 11) \ 2)
         Dim lblProd As New Label With {
             .Text = it.Name & "  ·  returnable " & it.Qty, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleLeft, .Font = New Font("Segoe UI", 10),
-            .ForeColor = TextDark, .BackColor = Color.Transparent, .Padding = New Padding(18, 0, 0, 0)
+            .TextAlign = ContentAlignment.MiddleLeft, .Font = Theme.Regular(10),
+            .ForeColor = TextDark, .BackColor = Theme.Clear, .Padding = New Padding(18, 0, 0, 0)
         }
         prodCell.Controls.Add(dot)
         prodCell.Controls.Add(lblProd)
@@ -528,34 +528,34 @@ Public Class ReturnsPanelBuilder
         ' (2) Unit price
         grid.Controls.Add(New Label With {
             .Text = "₱ " & it.UnitPrice.ToString("N2"), .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleRight, .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleRight, .Font = Theme.Regular(10),
+            .ForeColor = SubText, .BackColor = Theme.Clear
         }, 2, 0)
 
         ' (3) Qty stepper
-        Dim stepWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim stepWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim lblQty As New Label With {
             .Text = "0", .Size = New Size(34, 24), .TextAlign = ContentAlignment.MiddleCenter,
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = MintDark, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10), .ForeColor = MintDark, .BackColor = Theme.Clear
         }
         Dim btnMinus As New Button With {.Text = "−", .Size = New Size(26, 24), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = SubText, .BackColor = TileBg, .Cursor = Cursors.Hand}
+            .Font = Theme.Bold(11), .ForeColor = SubText, .BackColor = TileBg, .Cursor = Cursors.Hand}
         Dim btnPlus As New Button With {.Text = "+", .Size = New Size(26, 24), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold), .ForeColor = MintPrimary, .BackColor = TileBg, .Cursor = Cursors.Hand}
+            .Font = Theme.Bold(11), .ForeColor = MintPrimary, .BackColor = TileBg, .Cursor = Cursors.Hand}
         btnMinus.FlatAppearance.BorderColor = SoftBorder
         btnPlus.FlatAppearance.BorderColor = SoftBorder
 
         ' (4) Line refund
         Dim lblRefund As New Label With {
             .Text = "₱ 0", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = RefundAmber, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10), .ForeColor = RefundAmber, .BackColor = Theme.Clear
         }
 
         Dim SyncRow As Action =
             Sub()
                 lblQty.Text = it.SelectedQty.ToString()
                 lblRefund.Text = "₱ " & LinePaid(it).ToString("N2")
-                lblRefund.ForeColor = If(it.SelectedQty > 0, RefundAmber, Color.FromArgb(170, 178, 175))
+                lblRefund.ForeColor = If(it.SelectedQty > 0, RefundAmber, Theme.N350)
                 isChecked = (it.SelectedQty > 0)
                 chk.Invalidate()
             End Sub
@@ -605,20 +605,20 @@ Public Class ReturnsPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = card.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(CardBg) : g.FillRoundedRectangle(br, rect, 12) : End Using
-                Using p As New Pen(CardBorder, 1.2F) : g.DrawRoundedRectangle(p, rect, 12) : End Using
+                Using br As New SolidBrush(CardBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusLg) : End Using
+                Using p As New Pen(CardBorder, 1.2F) : g.DrawRoundedRectangle(p, rect, Theme.RadiusLg) : End Using
             End Sub
 
         Dim outer As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
-            .BackColor = Color.Transparent, .Padding = New Padding(0), .Margin = New Padding(0)
+            .BackColor = Theme.Clear, .Padding = New Padding(0), .Margin = New Padding(0)
         }
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, 100))
 
         ' Header
-        Dim head As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim head As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         AddHandler head.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Dim g = e.Graphics
@@ -634,11 +634,11 @@ Public Class ReturnsPanelBuilder
                 End Using
             End Sub
 
-        Dim iconCircle As New Panel With {.Size = New Size(28, 28), .BackColor = Color.Transparent}
+        Dim iconCircle As New Panel With {.Size = New Size(28, 28), .BackColor = Theme.Clear}
         AddHandler iconCircle.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(Color.FromArgb(45, 255, 255, 255)) : e.Graphics.FillEllipse(br, 0, 0, 27, 27) : End Using
+                Using br As New SolidBrush(Theme.Alpha(Theme.N0, 45)) : e.Graphics.FillEllipse(br, 0, 0, 27, 27) : End Using
             End Sub
 
         Dim retIcon As Image = GetIcon("return.png")
@@ -657,15 +657,15 @@ Public Class ReturnsPanelBuilder
             End Using
             Dim pbRet As New PictureBox With {
                 .Image = tinted, .SizeMode = PictureBoxSizeMode.Zoom,
-                .Size = New Size(18, 18), .BackColor = Color.Transparent
+                .Size = New Size(18, 18), .BackColor = Theme.Clear
             }
             iconCircle.Controls.Add(pbRet)
             pbRet.Location = New Point((iconCircle.Width - pbRet.Width) \ 2, (iconCircle.Height - pbRet.Height) \ 2)
         End If
 
         Dim lblHead As New Label With {
-            .Text = "REFUND SUMMARY", .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True
+            .Text = "REFUND SUMMARY", .Font = Theme.SemiboldBold(11),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True
         }
         head.Controls.AddRange({iconCircle, lblHead})
         AddHandler head.Resize,
@@ -677,7 +677,7 @@ Public Class ReturnsPanelBuilder
         ' Stats panel
         Dim stats As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 6,
-            .BackColor = Color.Transparent, .Padding = New Padding(16, 12, 16, 8)
+            .BackColor = Theme.Clear, .Padding = New Padding(16, 12, 16, 8)
         }
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 52.0F))
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 48.0F))
@@ -691,14 +691,14 @@ Public Class ReturnsPanelBuilder
         ' Reason dropdown — stored in shared field so ProcessRefund can read it
         Dim lblReason As New Label With {
             .Text = "REASON FOR RETURN", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI Semibold", 9), .ForeColor = SubText, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(9), .ForeColor = SubText, .BackColor = Theme.Clear
         }
         stats.SetColumnSpan(lblReason, 2)
         stats.Controls.Add(lblReason, 0, 0)
 
         _cmbReason = New ComboBox With {
             .Dock = DockStyle.Fill, .DropDownStyle = ComboBoxStyle.DropDownList,
-            .FlatStyle = FlatStyle.Flat, .Font = New Font("Segoe UI", 10),
+            .FlatStyle = FlatStyle.Flat, .Font = Theme.Regular(10),
             .BackColor = TileBg, .ForeColor = TextDark, .Margin = New Padding(0, 2, 0, 6)
         }
         _cmbReason.Items.AddRange(New Object() {
@@ -713,12 +713,12 @@ Public Class ReturnsPanelBuilder
             Function(rowIdx As Integer, labelText As String) As Label
                 Dim l As New Label With {
                     .Text = labelText, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-                    .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .BackColor = Color.Transparent
+                    .Font = Theme.Regular(10), .ForeColor = SubText, .BackColor = Theme.Clear
                 }
                 Dim v As New Label With {
                     .Text = "—", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-                    .Font = New Font("Segoe UI Semibold", 11), .ForeColor = Color.FromArgb(50, 70, 65),
-                    .BackColor = Color.Transparent
+                    .Font = Theme.Semibold(11), .ForeColor = Theme.N700,
+                    .BackColor = Theme.Clear
                 }
                 stats.Controls.Add(l, 0, rowIdx)
                 stats.Controls.Add(v, 1, rowIdx)
@@ -729,11 +729,11 @@ Public Class ReturnsPanelBuilder
         Dim lblFeePct As New Label With {
             .Text = "RESTOCKING FEE %", .Dock = DockStyle.Fill,
             .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI Semibold", 9), .ForeColor = SubText, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(9), .ForeColor = SubText, .BackColor = Theme.Clear
         }
         Dim nudFee As New NumericUpDown With {
             .Minimum = 0, .Maximum = 50, .Value = 0, .DecimalPlaces = 0,
-            .Font = New Font("Segoe UI", 10), .BackColor = TileBg, .ForeColor = TextDark,
+            .Font = Theme.Regular(10), .BackColor = TileBg, .ForeColor = TextDark,
             .Dock = DockStyle.Fill, .Margin = New Padding(0, 2, 0, 4),
             .TextAlign = HorizontalAlignment.Center
         }
@@ -765,7 +765,7 @@ Public Class ReturnsPanelBuilder
         _lblSubtotal = AddStat(5, "REFUND SUBTOTAL")
         _lblFee = AddStat(6, "RESTOCKING FEE")
 
-        Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         AddHandler div.Paint,
             Sub(s, e)
                 Using pen As New Pen(CardBorder, 1.5F)
@@ -777,7 +777,7 @@ Public Class ReturnsPanelBuilder
 
         ' Total block
         Dim totalBlock As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(12, 6, 12, 6)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(12, 6, 12, 6)
         }
         Dim totalCard As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintDark}
         AddHandler totalCard.Paint,
@@ -786,25 +786,25 @@ Public Class ReturnsPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = totalCard.ClientRectangle : rect.Inflate(-1, -1)
                 If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
-                Using br As New LinearGradientBrush(rect, MintDark, Color.FromArgb(0, 60, 50), 90.0F)
-                    g.FillRoundedRectangle(br, rect, 10)
+                Using br As New LinearGradientBrush(rect, MintDark, Theme.Brand900, 90.0F)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
             End Sub
         Dim tl As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .BackColor = Color.Transparent
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.Clear
         }
         tl.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 46.0F))
         tl.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 54.0F))
         tl.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         Dim lblTL As New Label With {
             .Text = "TOTAL REFUND", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .Padding = New Padding(14, 0, 0, 0)
+            .Font = Theme.Bold(12), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .Padding = New Padding(14, 0, 0, 0)
         }
         _lblTotal = New Label With {
             .Text = "₱ 0.00", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI", 22, FontStyle.Bold), .ForeColor = RefundGold,
-            .BackColor = Color.Transparent, .Padding = New Padding(0, 0, 14, 0)
+            .Font = Theme.Bold(22), .ForeColor = RefundGold,
+            .BackColor = Theme.Clear, .Padding = New Padding(0, 0, 14, 0)
         }
         tl.Controls.Add(lblTL, 0, 0)
         tl.Controls.Add(_lblTotal, 1, 0)
@@ -915,10 +915,10 @@ Public Class ReturnsPanelBuilder
     End Function
 
     Private Shared Function BuildMethodBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 10, 0, 4)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 10, 0, 4)}
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         ' Three methods: Store Credit was removed because nothing tracked a
         ' credit balance, so a "store credit" refund gave the customer nothing
@@ -938,14 +938,14 @@ Public Class ReturnsPanelBuilder
         ' accountant's reports (which match on the method text) could not
         ' classify them. Only "Cash" ever round-tripped, because it happens to
         ' be spelled the same either way.
-        Dim btnCash = MakePayBtn("💵  CASH", Color.FromArgb(0, 148, 74), Color.FromArgb(0, 100, 55), 0, "Cash")
-        Dim btnCard = MakePayBtn("💳  CARD REVERSAL", Color.FromArgb(30, 100, 190), Color.FromArgb(20, 70, 140), 4, "CardReversal")
-        Dim btnWallet = MakePayBtn("📱  E-WALLET", Color.FromArgb(100, 50, 180), Color.FromArgb(70, 30, 140), 4, "EWallet")
+        Dim btnCash = MakePayBtn("💵  CASH", Theme.Success, Theme.SuccessText, 0, "Cash")
+        Dim btnCard = MakePayBtn("💳  CARD REVERSAL", Theme.Info, Theme.InfoText, 4, "CardReversal")
+        Dim btnWallet = MakePayBtn("📱  E-WALLET", Theme.Violet, Theme.VioletText, 4, "EWallet")
 
         ' Default highlight CASH
         _activeMethodBtn = btnCash
         btnCash.FlatAppearance.BorderSize = 3
-        btnCash.FlatAppearance.BorderColor = Color.White
+        btnCash.FlatAppearance.BorderColor = Theme.White
 
         layout.Controls.Add(btnCash, 0, 0)
         layout.Controls.Add(btnCard, 1, 0)
@@ -958,8 +958,8 @@ Public Class ReturnsPanelBuilder
     Private Shared Function MakePayBtn(text As String, normalClr As Color, hoverClr As Color,
                                         leftMargin As Integer, methodName As String) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 11), .FlatStyle = FlatStyle.Flat,
-            .BackColor = normalClr, .ForeColor = Color.White, .Cursor = Cursors.Hand,
+            .Text = text, .Font = Theme.Semibold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = normalClr, .ForeColor = Theme.White, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
         btn.FlatAppearance.BorderSize = 0
@@ -981,7 +981,7 @@ Public Class ReturnsPanelBuilder
                         Using p As New Pen(b.FlatAppearance.BorderColor, 2.5F) : g.DrawPath(p, path) : End Using
                     End If
                 End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, rect, Color.White,
+                TextRenderer.DrawText(g, b.Text, b.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
 
@@ -1006,7 +1006,7 @@ Public Class ReturnsPanelBuilder
                 End If
                 ' Highlight new
                 btn.FlatAppearance.BorderSize = 3
-                btn.FlatAppearance.BorderColor = Color.White
+                btn.FlatAppearance.BorderColor = Theme.White
                 btn.Invalidate()
                 _activeMethodBtn = btn
             End Sub
@@ -1018,10 +1018,10 @@ Public Class ReturnsPanelBuilder
     '  4. ACTION BAR  (all buttons wired)
     ' =========================================================================
     Private Shared Function BuildActionBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 4, 0, 0)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 4, 0, 0)}
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 18.0F))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 18.0F))
@@ -1035,7 +1035,7 @@ Public Class ReturnsPanelBuilder
         layout.Controls.Add(btnCancel, 0, 0)
 
         ' CLEAR — reset all selections, keep the loaded receipt
-        Dim btnClear = MakeActionBtn("⟲  CLEAR", Color.FromArgb(232, 238, 237), SubText, 6)
+        Dim btnClear = MakeActionBtn("⟲  CLEAR", Theme.N150, SubText, 6)
         AddHandler btnClear.Click,
             Sub()
                 If _items Is Nothing OrElse _items.Count = 0 Then Return
@@ -1046,7 +1046,7 @@ Public Class ReturnsPanelBuilder
         layout.Controls.Add(btnClear, 1, 0)
 
         ' PRINT SLIP
-        Dim btnPrint = MakeActionBtn("🖨  PRINT SLIP", Color.FromArgb(220, 235, 245), Color.FromArgb(30, 80, 160), 6)
+        Dim btnPrint = MakeActionBtn("🖨  PRINT SLIP", Theme.InfoBg, Theme.InfoText, 6)
         AddHandler btnPrint.Click, Sub() PrintSlip()
         layout.Controls.Add(btnPrint, 2, 0)
 
@@ -1106,7 +1106,7 @@ Public Class ReturnsPanelBuilder
                                 foundSaleNo = rdr("sale_no").ToString()
                             End If
                             Dim colorHex As String = If(IsDBNull(rdr("color_hex")), "", rdr("color_hex").ToString().Trim())
-                            Dim swatch As Color = Color.FromArgb(180, 180, 185)
+                            Dim swatch As Color = Theme.N350
                             Try
                                 If colorHex.StartsWith("#") Then swatch = ColorTranslator.FromHtml(colorHex)
                             Catch : End Try
@@ -1516,10 +1516,10 @@ Public Class ReturnsPanelBuilder
     '  CARD HEADER FACTORY
     ' =========================================================================
     Private Shared Function MakeCardHeader(title As String, iconFile As String, fallbackIcon As String) As Panel
-        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Color.FromArgb(232, 246, 241), .Location = New Point(18, 12)
+            .Size = New Size(36, 36), .BackColor = Theme.Brand50, .Location = New Point(18, 12)
         }
         AddHandler iconBox.Paint,
             Sub(s As Object, e As PaintEventArgs)
@@ -1530,20 +1530,20 @@ Public Class ReturnsPanelBuilder
         Dim img As Image = GetIcon(iconFile)
         If img IsNot Nothing Then
             Dim pb As New PictureBox With {
-                .Image = img, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(22, 22), .BackColor = Color.Transparent
+                .Image = img, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(22, 22), .BackColor = Theme.Clear
             }
             iconBox.Controls.Add(pb)
             pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
         Else
             iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = New Font("Segoe UI", 14, FontStyle.Bold), .ForeColor = MintPrimary,
+                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
                 .AutoSize = False, .Size = New Size(36, 36),
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
             })
         End If
 
         Dim titleLbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = title, .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(62, 18)
         }
         header.Controls.AddRange({iconBox, titleLbl})
@@ -1561,7 +1561,7 @@ Public Class ReturnsPanelBuilder
     ' =========================================================================
     Private Shared Function MakeActionBtn(text As String, backClr As Color, foreClr As Color, leftMargin As Integer) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 9.5F), .FlatStyle = FlatStyle.Flat,
+            .Text = text, .Font = Theme.Semibold(9.5F), .FlatStyle = FlatStyle.Flat,
             .BackColor = backClr, .ForeColor = foreClr, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
@@ -1579,13 +1579,13 @@ Public Class ReturnsPanelBuilder
                     path.AddArc(0, rect.Height - r, r, r, 90, 90)
                     path.CloseFigure()
                     Using br As New SolidBrush(b.BackColor) : g.FillPath(br, path) : End Using
-                    Using p As New Pen(Color.FromArgb(30, foreClr.R, foreClr.G, foreClr.B), 1.0F) : g.DrawPath(p, path) : End Using
+                    Using p As New Pen(Theme.Alpha(foreClr, 30), 1.0F) : g.DrawPath(p, path) : End Using
                 End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, rect, b.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         Dim ob = backClr
-        Dim hb As Color = Color.FromArgb(Math.Max(0, ob.R - 18), Math.Max(0, ob.G - 18), Math.Max(0, ob.B - 18))
+        Dim hb As Color = Theme.Darken(ob, 18)
         AddHandler btn.MouseEnter,
             Sub()
                 btn.BackColor = hb
@@ -1601,8 +1601,8 @@ Public Class ReturnsPanelBuilder
 
     Private Shared Function MakePrimaryBtn(text As String, leftMargin As Integer) As Button
         Dim btn As New Button With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White, .Cursor = Cursors.Hand,
+            .Text = text, .Font = Theme.SemiboldBold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = MintPrimary, .ForeColor = Theme.White, .Cursor = Cursors.Hand,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
         btn.FlatAppearance.BorderSize = 0
@@ -1621,7 +1621,7 @@ Public Class ReturnsPanelBuilder
                     path.CloseFigure()
                     Using br As New LinearGradientBrush(rect, MintPrimary, MintDark, 90.0F) : g.FillPath(br, path) : End Using
                 End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, rect, Color.White,
+                TextRenderer.DrawText(g, b.Text, b.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter,

@@ -22,13 +22,13 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 Public Module RequestReviewModal
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly Peso As String = ChrW(8369)
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const CARD_W As Integer = 760
     Private Const PAD As Integer = 26
 
@@ -210,15 +210,15 @@ Public Module RequestReviewModal
 
         Dim lblTitle As New Label With {
             .Text = If(canDecide, "Review Purchase Request", "Purchase Request") & "  " & RequestNo(info.RequestId),
-            .Font = New Font("Segoe UI Semibold", 14.0F), .ForeColor = Theme.Dark,
-            .AutoSize = True, .Location = New Point(PAD, PAD - 4), .BackColor = Color.Transparent
+            .Font = Theme.Semibold(14.0F), .ForeColor = Theme.Dark,
+            .AutoSize = True, .Location = New Point(PAD, PAD - 4), .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
             .Text = "Requested by " & info.RequestedBy & "   " & ChrW(8226) & "   " &
                     info.CreatedAt.ToString("MMM d, yyyy  h:mm tt"),
-            .Font = New Font("Segoe UI", 10.0F), .ForeColor = Theme.SubText,
+            .Font = Theme.Regular(10.0F), .ForeColor = Theme.SubText,
             .AutoSize = True, .Location = New Point(PAD + 2, lblTitle.Bottom + 2),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblSub})
 
@@ -232,12 +232,12 @@ Public Module RequestReviewModal
         Dim typed As String = PurposeText(info)
         If typed <> "" Then
             Dim capPurpose As New Label With {
-                .Text = "PURPOSE", .Font = New Font("Segoe UI Semibold", 8.5F), .ForeColor = Theme.FaintText,
-                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Color.Transparent
+                .Text = "PURPOSE", .Font = Theme.Semibold(8.5F), .ForeColor = Theme.FaintText,
+                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Theme.Clear
             }
             f.Controls.Add(capPurpose)
             Dim noteBox As New Label With {
-                .Text = typed, .Font = New Font("Segoe UI", 10.0F),
+                .Text = typed, .Font = Theme.Regular(10.0F),
                 .ForeColor = Theme.TextDark, .BackColor = Theme.TileBg, .AutoSize = False,
                 .Size = New Size(innerW, 46), .Padding = New Padding(12, 4, 12, 4),
                 .TextAlign = ContentAlignment.MiddleLeft, .AutoEllipsis = True,
@@ -253,7 +253,7 @@ Public Module RequestReviewModal
         Dim xVal As Integer = innerW - 12
         Const NUM_W As Integer = 110
 
-        Dim head As New Panel With {.Location = New Point(PAD, y), .Size = New Size(innerW, 30), .BackColor = Color.Transparent}
+        Dim head As New Panel With {.Location = New Point(PAD, y), .Size = New Size(innerW, 30), .BackColor = Theme.Clear}
         AddHandler head.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Using pen As New Pen(Theme.Border, 1)
@@ -263,10 +263,10 @@ Public Module RequestReviewModal
         Dim addHead As Action(Of String, Integer, Boolean) =
             Sub(text As String, x As Integer, rightAlign As Boolean)
                 head.Controls.Add(New Label With {
-                    .Text = text, .Font = New Font("Segoe UI Semibold", 8.5F), .ForeColor = Theme.FaintText,
+                    .Text = text, .Font = Theme.Semibold(8.5F), .ForeColor = Theme.FaintText,
                     .AutoSize = False, .Size = New Size(If(rightAlign, NUM_W + 40, 300), 18),
                     .TextAlign = If(rightAlign, ContentAlignment.MiddleRight, ContentAlignment.MiddleLeft),
-                    .Location = New Point(If(rightAlign, x - NUM_W - 40, x), 6), .BackColor = Color.Transparent
+                    .Location = New Point(If(rightAlign, x - NUM_W - 40, x), 6), .BackColor = Theme.Clear
                 })
             End Sub
         addHead("PRODUCT  (" & info.Lines.Count & ")", 12, False)
@@ -287,22 +287,22 @@ Public Module RequestReviewModal
                     End Using
                 End Sub
             row.Controls.Add(New Label With {
-                .Text = ln.Name, .Font = New Font("Segoe UI Semibold", 10.5F), .ForeColor = Theme.Dark,
+                .Text = ln.Name, .Font = Theme.Semibold(10.5F), .ForeColor = Theme.Dark,
                 .AutoSize = False, .AutoEllipsis = True, .Size = New Size(xStock - NUM_W \ 2 - 20, 20),
-                .Location = New Point(12, 6), .BackColor = Color.Transparent, .UseMnemonic = False
+                .Location = New Point(12, 6), .BackColor = Theme.Clear, .UseMnemonic = False
             })
             row.Controls.Add(New Label With {
-                .Text = ln.Sku, .Font = New Font("Segoe UI", 8.5F), .ForeColor = Theme.FaintText,
-                .AutoSize = True, .Location = New Point(12, 26), .BackColor = Color.Transparent
+                .Text = ln.Sku, .Font = Theme.Regular(8.5F), .ForeColor = Theme.FaintText,
+                .AutoSize = True, .Location = New Point(12, 26), .BackColor = Theme.Clear
             })
             Dim low As Boolean = ln.ReorderLevel > 0 AndAlso ln.StockQty <= ln.ReorderLevel
             Dim addNum As Action(Of String, Integer, Color, Boolean) =
                 Sub(text As String, rightEdge As Integer, clr As Color, bold As Boolean)
                     row.Controls.Add(New Label With {
-                        .Text = text, .Font = New Font(If(bold, "Segoe UI Semibold", "Segoe UI"), 10.0F),
+                        .Text = text, .Font = Theme.GetFont(If(bold, "Segoe UI Semibold", "Segoe UI"), 10.0F),
                         .ForeColor = clr, .AutoSize = False, .Size = New Size(NUM_W, 20),
                         .TextAlign = ContentAlignment.MiddleRight,
-                        .Location = New Point(rightEdge - NUM_W, 14), .BackColor = Color.Transparent
+                        .Location = New Point(rightEdge - NUM_W, 14), .BackColor = Theme.Clear
                     })
                 End Sub
             addNum(ln.StockQty.ToString("N0") & " / " & ln.ReorderLevel.ToString("N0"), xStock + NUM_W \ 2,
@@ -318,9 +318,9 @@ Public Module RequestReviewModal
         Dim lblTotals As New Label With {
             .Text = info.Lines.Count & If(info.Lines.Count = 1, " product", " products") & "   " & ChrW(8226) & "   " &
                     info.TotalUnits.ToString("N0") & If(info.TotalUnits = 1, " unit   ", " units   ") & ChrW(8226) & "   est. total " & Peso & info.EstValue.ToString("N2"),
-            .Font = New Font("Segoe UI Semibold", 10.0F), .ForeColor = Theme.Dark,
+            .Font = Theme.Semibold(10.0F), .ForeColor = Theme.Dark,
             .AutoSize = False, .Size = New Size(innerW, 22), .TextAlign = ContentAlignment.MiddleRight,
-            .Location = New Point(PAD, body.Bottom + 8), .BackColor = Color.Transparent
+            .Location = New Point(PAD, body.Bottom + 8), .BackColor = Theme.Clear
         }
         f.Controls.Add(lblTotals)
         y = lblTotals.Bottom + 12
@@ -331,21 +331,21 @@ Public Module RequestReviewModal
         If canDecide Then
             Dim capReason As New Label With {
                 .Text = "REASON  (required to reject, optional to approve)",
-                .Font = New Font("Segoe UI Semibold", 8.5F), .ForeColor = Theme.FaintText,
-                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Color.Transparent
+                .Font = Theme.Semibold(8.5F), .ForeColor = Theme.FaintText,
+                .AutoSize = True, .Location = New Point(PAD, y), .BackColor = Theme.Clear
             }
             f.Controls.Add(capReason)
             txtReason = New TextBox With {
-                .Font = New Font("Segoe UI", 10.0F), .BorderStyle = BorderStyle.None,
+                .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
                 .BackColor = Theme.PageBg, .ForeColor = TitleClr,
                 .Location = New Point(12, 10), .Width = innerW - 24, .MaxLength = 255
             }
             Dim fld As Panel = MakeField(txtReason, PAD, capReason.Bottom + 4, innerW, 40)
             f.Controls.Add(fld)
             lblErr = New Label With {
-                .Text = "", .Font = New Font("Segoe UI", 9.0F), .ForeColor = Theme.Danger,
+                .Text = "", .Font = Theme.Regular(9.0F), .ForeColor = Theme.Danger,
                 .AutoSize = False, .Size = New Size(innerW, 20),
-                .Location = New Point(PAD, fld.Bottom + 4), .BackColor = Color.Transparent
+                .Location = New Point(PAD, fld.Bottom + 4), .BackColor = Theme.Clear
             }
             f.Controls.Add(lblErr)
             y = lblErr.Bottom + 4
@@ -355,10 +355,10 @@ Public Module RequestReviewModal
                 If(info.ReviewedAt.HasValue, " on " & info.ReviewedAt.Value.ToString("MMM d, yyyy"), "") &
                 If(info.ReviewNote = "", "", ":  " & info.ReviewNote)
             Dim lblDecided As New Label With {
-                .Text = decided, .Font = New Font("Segoe UI", 10.0F),
+                .Text = decided, .Font = Theme.Regular(10.0F),
                 .ForeColor = If(info.Status = "Rejected", Theme.Danger, Theme.SubText),
                 .AutoSize = False, .Size = New Size(innerW, 40),
-                .Location = New Point(PAD, y), .BackColor = Color.Transparent, .UseMnemonic = False
+                .Location = New Point(PAD, y), .BackColor = Theme.Clear, .UseMnemonic = False
             }
             f.Controls.Add(lblDecided)
             y = lblDecided.Bottom + 4
@@ -489,24 +489,24 @@ Public Module RequestReviewModal
     ' =========================================================================
     Public Function BadgeColors(status As String) As (fore As Color, back As Color)
         Select Case status
-            Case "Approved", "Converted" : Return (Theme.Forest, Color.FromArgb(220, 248, 240))
-            Case "Pending" : Return (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
-            Case "Quoted" : Return (Color.FromArgb(30, 100, 160), Color.FromArgb(226, 240, 252))
-            Case "Rejected" : Return (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
-            Case Else : Return (Theme.SubText, Color.FromArgb(238, 242, 240))
+            Case "Approved", "Converted" : Return (Theme.Forest, Theme.Brand100)
+            Case "Pending" : Return (Theme.WarningText, Theme.WarningBg)
+            Case "Quoted" : Return (Theme.InfoText, Theme.InfoBg)
+            Case "Rejected" : Return (Theme.DangerText, Theme.DangerBg)
+            Case Else : Return (Theme.SubText, Theme.N100)
         End Select
     End Function
 
     Private Function MakeBadge(text As String, clr As (fore As Color, back As Color)) As Label
         Dim b As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold),
+            .Text = text, .Font = Theme.Bold(9.0F),
             .ForeColor = clr.fore, .BackColor = clr.back,
             .AutoSize = True, .Padding = New Padding(12, 5, 12, 5)
         }
         AddHandler b.Resize,
             Sub()
                 If b.Width < 12 OrElse b.Height < 12 Then Return
-                Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, b.Width, b.Height), 10)
+                Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, b.Width, b.Height), Theme.RadiusMd)
                     b.Region = New Region(gp)
                 End Using
             End Sub
@@ -518,7 +518,7 @@ Public Module RequestReviewModal
         AddHandler host.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, host.Width - 1, host.Height - 1), 8)
+                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, host.Width - 1, host.Height - 1), Theme.RadiusMd)
                     Using b As New SolidBrush(Theme.PageBg)
                         ev.Graphics.FillPath(b, path)
                     End Using
@@ -539,14 +539,14 @@ Public Module RequestReviewModal
         Dim isDanger As Boolean = (kind = "danger")
         Dim b As New Button With {
             .Text = caption, .Size = size, .Location = loc,
-            .FlatStyle = FlatStyle.Flat, .Font = New Font("Segoe UI Semibold", 9.5F),
+            .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(9.5F),
             .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, Theme.Primary, If(isDanger, Color.FromArgb(253, 238, 238), Color.FromArgb(243, 246, 244))),
-            .ForeColor = If(isPrimary, Color.White, If(isDanger, Theme.Danger, Color.FromArgb(70, 86, 80)))
+            .BackColor = If(isPrimary, Theme.Primary, If(isDanger, Theme.DangerBg, Theme.N50)),
+            .ForeColor = If(isPrimary, Theme.White, If(isDanger, Theme.Danger, Theme.N700))
         }
         b.FlatAppearance.BorderSize = 0
         Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, Theme.Deep, If(isDanger, Color.FromArgb(248, 220, 220), Color.FromArgb(231, 234, 232)))
+        Dim hoverClr As Color = If(isPrimary, Theme.Deep, If(isDanger, Theme.DangerBg, Theme.N150))
         AddHandler b.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Dim g = e.Graphics
@@ -556,12 +556,12 @@ Public Module RequestReviewModal
                 End Using
                 Dim rect = b.ClientRectangle
                 rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, 7)
+                Using path As GraphicsPath = RoundedPath(rect, Theme.RadiusSm)
                     Using br As New SolidBrush(b.BackColor)
                         g.FillPath(br, path)
                     End Using
                     If Not isPrimary Then
-                        Using pen As New Pen(If(isDanger, Color.FromArgb(235, 190, 190), Color.FromArgb(200, 215, 210)), 1.0F)
+                        Using pen As New Pen(If(isDanger, Theme.DangerBorder, Theme.N300), 1.0F)
                             g.DrawPath(pen, path)
                         End Using
                     End If
@@ -570,11 +570,11 @@ Public Module RequestReviewModal
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

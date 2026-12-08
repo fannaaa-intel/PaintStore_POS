@@ -94,17 +94,17 @@ Public NotInheritable Class InventoryMovements
     Public Shared Function BadgeColors(label As String) As (fore As Color, back As Color)
         Select Case label
             Case "Sale"
-                Return (Color.FromArgb(45, 80, 150), Color.FromArgb(228, 236, 250))
+                Return (Theme.InfoText, Theme.InfoBg)
             Case "Damage / loss"
-                Return (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
+                Return (Theme.DangerText, Theme.DangerBg)
             Case "Stocked in", "Received stock", "Opening stock"
-                Return (Color.FromArgb(0, 120, 92), Color.FromArgb(220, 248, 240))
+                Return (Theme.Brand700, Theme.Brand100)
             Case "Customer return", "Sale voided"
-                Return (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
+                Return (Theme.WarningText, Theme.WarningBg)
             Case "Received (dock)"
-                Return (Color.FromArgb(110, 120, 118), Color.FromArgb(236, 240, 239))
+                Return (Theme.N500, Theme.N100)
             Case Else
-                Return (Color.FromArgb(95, 70, 150), Color.FromArgb(240, 234, 250))
+                Return (Theme.VioletText, Theme.VioletBg)
         End Select
     End Function
 

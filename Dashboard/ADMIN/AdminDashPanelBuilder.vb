@@ -29,23 +29,23 @@ Public Class AdminDashPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
-    Private Shared ReadOnly AccentAmber As Color = Color.FromArgb(210, 140, 40)
-    Private Shared ReadOnly GridLine As Color = Color.FromArgb(228, 236, 233)
+    Private Shared ReadOnly AccentAmber As Color = Theme.Warning
+    Private Shared ReadOnly GridLine As Color = Theme.N150
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     ' Health tile tints
     Private Shared ReadOnly TintRed As (fore As Color, back As Color) =
-        (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
+        (Theme.DangerText, Theme.DangerBg)
     Private Shared ReadOnly TintAmber As (fore As Color, back As Color) =
-        (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
+        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
 
     ' Navigation hook — ADMIN_STAFF assigns this. Nothing => tiles are inert.
     Public Shared NavigateTo As Action(Of String)
@@ -355,19 +355,19 @@ Public Class AdminDashPanelBuilder
 
         Dim lblGreet As New Label With {
             .Text = "Good " & partOfDay & ", " & who,
-            .Font = New Font("Segoe UI", 24, FontStyle.Bold),
+            .Font = Theme.Bold(24),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(0, 8),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblDate As New Label With {
             .Text = DateTime.Now.ToString("dddd, MMMM d, yyyy"),
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(2, 54),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' "N staff on shift" pill
@@ -376,14 +376,14 @@ Public Class AdminDashPanelBuilder
                _openShifts.ToString() & If(_openShifts = 1, " staff on shift", " staff on shift"))
         Dim pill As New Label With {
             .Text = pillText,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .ForeColor = If(_healthFailed, FaintText, TintMint.fore),
-            .BackColor = If(_healthFailed, Color.FromArgb(240, 242, 241), TintMint.back),
+            .BackColor = If(_healthFailed, Theme.N100, TintMint.back),
             .AutoSize = True,
             .Padding = New Padding(12, 6, 12, 6),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(pill, 12)
+        RoundLabel(pill, Theme.RadiusLg)
 
         AddHandler row.Resize,
             Sub()
@@ -403,7 +403,7 @@ Public Class AdminDashPanelBuilder
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
         Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, 8)
+            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
         End Using
         TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
             TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -421,7 +421,7 @@ Public Class AdminDashPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
@@ -467,33 +467,33 @@ Public Class AdminDashPanelBuilder
 
         Dim lblCap As New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(22, 16),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblCap)
 
         If _kpiFailed Then
             card.Controls.Add(New Label With {
                 .Text = "Couldn't load",
-                .Font = New Font("Segoe UI", 12),
+                .Font = Theme.Regular(12),
                 .ForeColor = FaintText,
                 .AutoSize = True,
                 .Location = New Point(22, 52),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
             Return card
         End If
 
         Dim lblVal As New Label With {
             .Text = value,
-            .Font = New Font("Segoe UI", 24, FontStyle.Bold),
+            .Font = Theme.Bold(24),
             .ForeColor = valueClr,
             .AutoSize = True,
             .Location = New Point(20, 42),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblVal)
         TextFit.FitWidth(lblVal, card)
@@ -502,31 +502,31 @@ Public Class AdminDashPanelBuilder
         If deltaText <> "" Then
             Dim lblDelta As New Label With {
                 .Text = deltaText,
-                .Font = New Font("Segoe UI Semibold", 10),
+                .Font = Theme.Semibold(10),
                 .ForeColor = deltaClr,
                 .AutoSize = True,
                 .Location = New Point(22, y),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             card.Controls.Add(lblDelta)
 
             Dim lblSub As New Label With {
                 .Text = subLabel,
-                .Font = New Font("Segoe UI", 9.5F),
+                .Font = Theme.Regular(9.5F),
                 .ForeColor = FaintText,
                 .AutoSize = True,
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             card.Controls.Add(lblSub)
             lblSub.Location = New Point(22 + lblDelta.PreferredWidth + 6, y + 1)
         Else
             card.Controls.Add(New Label With {
                 .Text = subLabel,
-                .Font = New Font("Segoe UI", 9.5F),
+                .Font = Theme.Regular(9.5F),
                 .ForeColor = FaintText,
                 .AutoSize = True,
                 .Location = New Point(22, y),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
         End If
 
@@ -562,22 +562,22 @@ Public Class AdminDashPanelBuilder
 
         Dim lblTitle As New Label With {
             .Text = "Sales · Last 30 days",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(22, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblTitle)
 
         If _trendFailed Then
             card.Controls.Add(New Label With {
                 .Text = "Couldn't load the sales trend.",
-                .Font = New Font("Segoe UI", 10.5F),
+                .Font = Theme.Regular(10.5F),
                 .ForeColor = FaintText,
                 .AutoSize = True,
                 .Location = New Point(22, 60),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
             AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         Else
@@ -621,7 +621,7 @@ Public Class AdminDashPanelBuilder
         ' Gridlines + y labels (4 steps)
         Using gridPen As New Pen(GridLine, 1)
             Using lblBrush As New SolidBrush(FaintText)
-                Using lblFont As New Font("Segoe UI", 9)
+                Dim lblFont As Font = Theme.Regular(9)
                     For i As Integer = 4 To 1 Step -1
                         Dim stepVal As Decimal = maxVal * i / 4D
                         Dim y As Single = topMargin + gh - CSng(stepVal / maxVal) * gh
@@ -631,7 +631,6 @@ Public Class AdminDashPanelBuilder
                     ' Baseline
                     g.DrawLine(gridPen, CSng(leftMargin), CSng(topMargin + gh),
                                CSng(leftMargin + gw), CSng(topMargin + gh))
-                End Using
             End Using
         End Using
 
@@ -647,7 +646,7 @@ Public Class AdminDashPanelBuilder
         Dim area As New List(Of PointF)(pts)
         area.Add(New PointF(pts(pts.Length - 1).X, topMargin + gh))
         area.Add(New PointF(pts(0).X, topMargin + gh))
-        Using areaBrush As New SolidBrush(Color.FromArgb(38, MintPrimary))
+        Using areaBrush As New SolidBrush(Theme.Alpha(MintPrimary, 38))
             g.FillPolygon(areaBrush, area.ToArray())
         End Using
 
@@ -660,7 +659,7 @@ Public Class AdminDashPanelBuilder
         ' Dots + x labels every 5th day (30 points is too dense for every one)
         Using dotBrush As New SolidBrush(MintPrimary)
             Using lblBrush As New SolidBrush(FaintText)
-                Using lblFont As New Font("Segoe UI", 8.5F)
+                Dim lblFont As Font = Theme.Regular(8.5F)
                     For i As Integer = 0 To _trend.Count - 1
                         If i Mod 5 <> 0 AndAlso i <> _trend.Count - 1 Then Continue For
                         g.FillEllipse(dotBrush, pts(i).X - 3.5F, pts(i).Y - 3.5F, 7, 7)
@@ -669,7 +668,6 @@ Public Class AdminDashPanelBuilder
                         g.DrawString(lbl, lblFont, lblBrush,
                                      pts(i).X - tw / 2, topMargin + gh + 10)
                     Next
-                End Using
             End Using
         End Using
     End Sub
@@ -702,7 +700,7 @@ Public Class AdminDashPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
@@ -750,50 +748,50 @@ Public Class AdminDashPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = tile.ClientRectangle : rc.Inflate(-1, -1)
                 Using br As New SolidBrush(tile.BackColor)
-                    g.FillRoundedRectangle(br, rc, 14)
+                    g.FillRoundedRectangle(br, rc, Theme.RadiusLg)
                 End Using
-                Using pen As New Pen(Color.FromArgb(60, tint.fore), If(hovering, 1.8F, 1.0F))
-                    g.DrawRoundedRectangle(pen, rc, 14)
+                Using pen As New Pen(Theme.Alpha(tint.fore, 60), If(hovering, 1.8F, 1.0F))
+                    g.DrawRoundedRectangle(pen, rc, Theme.RadiusLg)
                 End Using
             End Sub
 
         Dim lblCap As New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI Semibold", 11),
+            .Font = Theme.Semibold(11),
             .ForeColor = tint.fore,
             .AutoSize = True,
             .Location = New Point(22, 16),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         tile.Controls.Add(lblCap)
 
         If _healthFailed Then
             tile.Controls.Add(New Label With {
                 .Text = "Couldn't load",
-                .Font = New Font("Segoe UI", 11),
+                .Font = Theme.Regular(11),
                 .ForeColor = FaintText,
                 .AutoSize = True,
                 .Location = New Point(22, 48),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
             Return tile
         End If
 
         Dim lblCount As New Label With {
             .Text = count.ToString("N0"),
-            .Font = New Font("Segoe UI", 26, FontStyle.Bold),
+            .Font = Theme.Bold(26),
             .ForeColor = tint.fore,
             .AutoSize = True,
             .Location = New Point(20, 40),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
             .Text = subLabel,
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = Color.FromArgb(180, tint.fore),
+            .Font = Theme.Regular(9.5F),
+            .ForeColor = Theme.Alpha(tint.fore, 180),
             .AutoSize = True,
             .Location = New Point(22, 90),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         tile.Controls.AddRange({lblCount, lblSub})
 
@@ -854,15 +852,15 @@ Public Class AdminDashPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = ACT_HEADER_H, .BackColor = Color.Transparent
+            .Dock = DockStyle.Top, .Height = ACT_HEADER_H, .BackColor = Theme.Clear
         }
         header.Controls.Add(New Label With {
             .Text = "Recent Activity",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(22, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         AddHandler header.Paint,
             Sub(s, e)
@@ -876,12 +874,12 @@ Public Class AdminDashPanelBuilder
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom,
             .Height = ACT_PAD_BOTTOM,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim list As New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -921,22 +919,22 @@ Public Class AdminDashPanelBuilder
 
     Private Shared Function MessageRow(text As String) As Panel
         Dim p As New Panel With {
-            .Height = 80, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 80, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 26),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
 
     Private Shared Function BuildActivityRow(entry As ActivityEntry, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent
+            .Height = height, .BackColor = Theme.Clear
         }
 
         AddHandler p.Paint,
@@ -945,7 +943,7 @@ Public Class AdminDashPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rc As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rc, 10)
+                        e.Graphics.FillRoundedRectangle(br, rc, Theme.RadiusMd)
                     End Using
                 End If
                 ' Inset to the padded content width — the row itself is already
@@ -959,28 +957,28 @@ Public Class AdminDashPanelBuilder
         Dim gl = GlyphFor(entry.Action)
         Dim glyph As New Label With {
             .Text = gl.ch,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = gl.tint.fore,
             .BackColor = gl.tint.back,
             .Size = New Size(30, 30),
             .TextAlign = ContentAlignment.MiddleCenter,
             .Location = New Point(10, (height - 30) \ 2)
         }
-        RoundLabel(glyph, 15)
+        RoundLabel(glyph, Theme.RadiusXl)
 
         Dim lblText As New Label With {
             .Text = SentenceFor(entry),
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = Color.FromArgb(45, 60, 56),
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = Theme.N800,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblTime As New Label With {
             .Text = RelativeTime(entry.CreatedAt),
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
@@ -1002,15 +1000,15 @@ Public Class AdminDashPanelBuilder
     Private Shared Function GlyphFor(action As String) As (ch As String, tint As (fore As Color, back As Color))
         Select Case action.ToUpper()
             Case "LOGIN" : Return ("→", TintMint)
-            Case "LOGOUT" : Return ("←", (SubText, Color.FromArgb(238, 242, 240)))
+            Case "LOGOUT" : Return ("←", (SubText, Theme.N100))
             Case "USER_CREATE" : Return ("+", TintMint)
-            Case "USER_EDIT" : Return ("✎", (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250)))
+            Case "USER_EDIT" : Return ("✎", (Theme.InfoText, Theme.InfoBg))
             Case "USER_ENABLE" : Return ("✓", TintMint)
             Case "USER_DISABLE" : Return ("✕", TintRed)
-            Case "USER_RESET_PW" : Return ("⟳", (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250)))
+            Case "USER_RESET_PW" : Return ("⟳", (Theme.InfoText, Theme.InfoBg))
             Case Else
                 If action.ToUpper().StartsWith("SALE") Then Return (Peso, TintMint)
-                Return ("•", (SubText, Color.FromArgb(238, 242, 240)))
+                Return ("•", (SubText, Theme.N100))
         End Select
     End Function
 

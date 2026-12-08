@@ -125,39 +125,39 @@ Public Module IdleLock
             .FormBorderStyle = FormBorderStyle.None,
             .StartPosition = FormStartPosition.Manual,
             .Bounds = Screen.FromControl(_owner).Bounds,
-            .BackColor = Color.FromArgb(22, 38, 34),
+            .BackColor = Theme.N900,
             .ShowInTaskbar = False, .TopMost = True, .KeyPreview = True
         }
 
         Const CARD_W As Integer = 420
         Const PAD As Integer = 28
-        Dim card As New Panel With {.BackColor = Color.White, .Width = CARD_W}
+        Dim card As New Panel With {.BackColor = Theme.White, .Width = CARD_W}
         cover.Controls.Add(card)
 
         ' Positions are worked out in relayout from each label's measured
         ' height. Placing them from .Bottom at creation time made the second
         ' line overlap the title (AutoSize had not measured the big font yet).
         Dim lblTitle As New Label With {
-            .Text = "Screen locked", .Font = New Font("Segoe UI Semibold", 16.0F),
-            .ForeColor = Color.FromArgb(25, 40, 35), .AutoSize = True}
+            .Text = "Screen locked", .Font = Theme.Semibold(16.0F),
+            .ForeColor = Theme.N900, .AutoSize = True}
         Dim lblWho As New Label With {
             .Text = "Signed in as " & Session.CurrentFullName & "  (" & Session.CurrentRole & ")",
-            .Font = New Font("Segoe UI", 10.0F), .ForeColor = Theme.SubText, .AutoSize = True}
+            .Font = Theme.Regular(10.0F), .ForeColor = Theme.SubText, .AutoSize = True}
         Dim lblHint As New Label With {
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = Theme.SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = Theme.SubText,
             .AutoSize = False, .Width = CARD_W - PAD * 2}
         card.Controls.AddRange({lblTitle, lblWho, lblHint})
 
         Dim mkLabel = Function(text As String) As Label
                           Dim l As New Label With {
-                              .Text = text, .Font = New Font("Segoe UI Semibold", 9.0F),
+                              .Text = text, .Font = Theme.Semibold(9.0F),
                               .ForeColor = Theme.SubText, .AutoSize = True}
                           card.Controls.Add(l)
                           Return l
                       End Function
         Dim mkBox = Function(isPass As Boolean) As TextBox
                         Dim t As New TextBox With {
-                            .Font = New Font("Segoe UI", 11.0F),
+                            .Font = Theme.Regular(11.0F),
                             .Width = CARD_W - PAD * 2, .UseSystemPasswordChar = isPass}
                         card.Controls.Add(t)
                         Return t
@@ -171,13 +171,13 @@ Public Module IdleLock
         Dim txtPass = mkBox(True)
 
         Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.0F), .ForeColor = Color.FromArgb(200, 65, 65),
+            .Text = "", .Font = Theme.Regular(9.0F), .ForeColor = Theme.Danger,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 36)}
         card.Controls.Add(lblErr)
 
         Dim btnOk As Button = PaymentMethodModal.MakeButton("Unlock", True, Point.Empty, New Size(130, 40))
         Dim lnkMode As New LinkLabel With {
-            .Text = "Not you? Admin sign-out", .Font = New Font("Segoe UI", 9.0F),
+            .Text = "Not you? Admin sign-out", .Font = Theme.Regular(9.0F),
             .AutoSize = True, .LinkColor = Theme.SubText, .ActiveLinkColor = Theme.SubText}
         card.Controls.AddRange({btnOk, lnkMode})
 
@@ -289,7 +289,7 @@ Public Module IdleLock
         AddHandler card.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(Color.FromArgb(160, 195, 185), 1.2F)
+                Using pen As New Pen(Theme.N350, 1.2F)
                     e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1)
                 End Using
             End Sub

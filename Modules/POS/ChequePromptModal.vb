@@ -17,12 +17,12 @@ Public Module ChequePromptModal
         Public ChequeNo As String = ""
     End Class
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
     Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
+    Private ReadOnly ErrClr As Color = Theme.Danger
 
     Private Const CARD_W As Integer = 420
     Private Const PAD As Integer = 24
@@ -42,22 +42,22 @@ Public Module ChequePromptModal
 
         Dim lblTitle As New Label With {
             .Text = methodName & " Payment",
-            .Font = New Font("Segoe UI Semibold", 13.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Color.Transparent
+            .Font = Theme.Semibold(13.0F), .ForeColor = TitleClr,
+            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Theme.Clear
         }
         Dim lblTotal As New Label With {
             .Text = "Grand Total:  P " & grandTotal.ToString("N2") &
                     "   -   the cheque must be for this amount.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(PAD, lblTitle.Bottom + 6),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim lblAcct As New Label With {
             .Text = "Account name (as printed on the cheque)",
-            .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
+            .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(PAD, lblTotal.Bottom + 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblTotal, lblAcct})
         Dim txtAcct As TextBox = PaymentMethodModal.MakeField(PAD, lblAcct.Bottom + 4, CARD_W - PAD * 2, f, "")
@@ -65,18 +65,18 @@ Public Module ChequePromptModal
 
         Dim lblNo As New Label With {
             .Text = "Check number",
-            .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
+            .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(PAD, txtAcct.Parent.Bottom + 12),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lblNo)
         Dim txtNo As TextBox = PaymentMethodModal.MakeField(PAD, lblNo.Bottom + 4, CARD_W - PAD * 2, f, "")
         txtNo.MaxLength = 40
 
         Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.0F), .ForeColor = ErrClr,
+            .Text = "", .Font = Theme.Regular(9.0F), .ForeColor = ErrClr,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 20),
-            .Location = New Point(PAD, txtNo.Parent.Bottom + 8), .BackColor = Color.Transparent
+            .Location = New Point(PAD, txtNo.Parent.Bottom + 8), .BackColor = Theme.Clear
         }
         f.Controls.Add(lblErr)
 
@@ -116,13 +116,13 @@ Public Module ChequePromptModal
                 Using pen As New Pen(DividerClr, 1.0F)
                     g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
                 End Using
-                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), 10)
+                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), Theme.RadiusMd)
                     Using pen As New Pen(BorderClr, 1.2F)
                         g.DrawPath(pen, path)
                     End Using
                 End Using
             End Sub
-        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), 10)
+        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), Theme.RadiusMd)
             f.Region = New Region(gp)
         End Using
 

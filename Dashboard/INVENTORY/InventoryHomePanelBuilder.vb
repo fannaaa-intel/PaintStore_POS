@@ -31,12 +31,12 @@ Public Class InventoryHomePanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
-    Private Shared ReadOnly MintGreen As Color = Color.FromArgb(0, 160, 106)
-    Private Shared ReadOnly AccentYellow As Color = Color.FromArgb(200, 140, 0)
+    Private Shared ReadOnly MintGreen As Color = Theme.Success
+    Private Shared ReadOnly AccentYellow As Color = Theme.Caution
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
 
     Private Const MOVE_DAYS As Integer = 14
@@ -180,7 +180,7 @@ Public Class InventoryHomePanelBuilder
         }
         container.Controls.Add(scroll)
 
-        Dim wrap As New Panel With {.BackColor = Color.Transparent, .Left = 18, .Top = 0}
+        Dim wrap As New Panel With {.BackColor = Theme.Clear, .Left = 18, .Top = 0}
         scroll.Controls.Add(wrap)
 
         Dim data As DashData = LoadData()
@@ -189,30 +189,30 @@ Public Class InventoryHomePanelBuilder
         Const CARD_INSET As Integer = 3
 
         ' ── 1. TOP BAR ───────────────────────────────────────────────────────
-        Dim topBar As New Panel With {.Height = 100, .Top = 0, .Left = 0, .BackColor = Color.Transparent}
+        Dim topBar As New Panel With {.Height = 100, .Top = 0, .Left = 0, .BackColor = Theme.Clear}
 
         Dim firstName As String = If(Session.CurrentFullName, "")
         If firstName.Contains(" ") Then firstName = firstName.Split(" "c)(0)
 
         Dim lblGreet As New Label With {
             .Text = GetGreeting() & If(firstName <> "", ", " & firstName, "") & "!",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(0, 4), .UseMnemonic = False
         }
         Dim lblDate As New Label With {
             .Text = DateTime.Now.ToString("MMMM dd, yyyy — dddd") & "   •   Inventory",
-            .Font = New Font("Segoe UI", 12), .ForeColor = SubText,
+            .Font = Theme.Regular(12), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(2, 60)
         }
 
         Dim clockChip As New BufferedPanel With {.Size = New Size(190, 64), .BackColor = CardBg}
         AddHandler clockChip.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         Dim lblClockTag As New Label With {
-            .Text = "CURRENT TIME", .Font = New Font("Segoe UI", 8, FontStyle.Bold),
+            .Text = "CURRENT TIME", .Font = Theme.Bold(8),
             .ForeColor = SubText, .AutoSize = True, .Location = New Point(58, 12)
         }
         lblClock = New Label With {
-            .Text = DateTime.Now.ToString("hh:mm tt"), .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .Text = DateTime.Now.ToString("hh:mm tt"), .Font = Theme.Bold(16),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(58, 30)
         }
         Dim clockImg As Image = GetIcon(IconClock)
@@ -220,12 +220,12 @@ Public Class InventoryHomePanelBuilder
         If clockImg IsNot Nothing Then
             clockIcon = New PictureBox With {
                 .Image = clockImg, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(20, 20),
-                .BackColor = Color.Transparent, .Location = New Point(25, 22)
+                .BackColor = Theme.Clear, .Location = New Point(25, 22)
             }
         Else
             clockIcon = New Label With {
-                .Text = "🕐", .Font = New Font("Segoe UI", 15), .ForeColor = MintDark,
-                .BackColor = Color.Transparent, .AutoSize = False,
+                .Text = "🕐", .Font = Theme.Regular(15), .ForeColor = MintDark,
+                .BackColor = Theme.Clear, .AutoSize = False,
                 .Size = New Size(38, 38), .TextAlign = ContentAlignment.MiddleCenter,
                 .Location = New Point(14, 14)
             }
@@ -246,7 +246,7 @@ Public Class InventoryHomePanelBuilder
         ' ── 2. STAT ROW ──────────────────────────────────────────────────────
         Dim statRow As New TableLayoutPanel With {
             .Top = topBar.Bottom + GAP, .Left = 0, .Height = Theme.KpiH,
-            .ColumnCount = 4, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i = 0 To 3
@@ -273,20 +273,20 @@ Public Class InventoryHomePanelBuilder
             AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
             Dim lTitle As New Label With {
-                .Text = sd.title, .Font = New Font("Segoe UI", 11),
+                .Text = sd.title, .Font = Theme.Regular(11),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop)
             }
             Dim lValue As New Label With {
                 .Text = If(data.Failed, "—", sd.value.ToString("N0")),
-                .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+                .Font = Theme.Bold(Theme.KpiValueSize),
                 .ForeColor = sd.valColor, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop)
             }
             Dim lSub As New Label With {
-                .Text = sd.subtitle, .Font = New Font("Segoe UI", 10),
+                .Text = sd.subtitle, .Font = Theme.Regular(10),
                 .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop)
             }
             Dim badge As New Label With {
-                .Text = sd.badge, .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+                .Text = sd.badge, .Font = Theme.Bold(9),
                 .ForeColor = sd.valColor, .BackColor = TileBg,
                 .AutoSize = True, .Padding = New Padding(6, 3, 6, 3)
             }
@@ -312,7 +312,7 @@ Public Class InventoryHomePanelBuilder
         ' ── 3. CHART ROW ─────────────────────────────────────────────────────
         Dim chartRow As New TableLayoutPanel With {
             .Top = statRow.Bottom + GAP, .Left = 0, .Height = CHART_MIN_H,
-            .ColumnCount = 2, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         chartRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
@@ -391,9 +391,9 @@ Public Class InventoryHomePanelBuilder
         Dim header As Panel = MakeCardHeader(title, iconPath, fallbackIcon, subtitle)
         If linkText <> "" Then
             Dim lnk As New Label With {
-                .Text = linkText & "  ›", .Font = New Font("Segoe UI Semibold", 10),
+                .Text = linkText & "  ›", .Font = Theme.Semibold(10),
                 .ForeColor = MintPrimary, .AutoSize = True, .Cursor = Cursors.Hand,
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             AddHandler lnk.Click, Sub() onLink()
             AddHandler lnk.MouseEnter, Sub() lnk.ForeColor = Theme.Deep
@@ -461,11 +461,11 @@ Public Class InventoryHomePanelBuilder
     Private Shared Function MakeCardHeader(title As String, iconPath As String, fallbackIcon As String,
                                            Optional subtitle As String = "") As Panel
         Dim header As New BufferedPanel With {
-            .Height = If(subtitle = "", 60, 70), .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = If(subtitle = "", 60, 70), .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Color.FromArgb(232, 246, 241),
+            .Size = New Size(36, 36), .BackColor = Theme.Brand50,
             .Location = New Point(20, 14)
         }
         AddHandler iconBox.Paint,
@@ -479,29 +479,29 @@ Public Class InventoryHomePanelBuilder
         If img IsNot Nothing Then
             Dim pb As New PictureBox With {
                 .Image = img, .SizeMode = PictureBoxSizeMode.Zoom,
-                .Size = New Size(22, 22), .BackColor = Color.Transparent
+                .Size = New Size(22, 22), .BackColor = Theme.Clear
             }
             iconBox.Controls.Add(pb)
             pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
         Else
             iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = New Font("Segoe UI", 14, FontStyle.Bold), .ForeColor = MintPrimary,
+                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
                 .AutoSize = False, .Size = iconBox.Size, .TextAlign = ContentAlignment.MiddleCenter,
-                .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .BackColor = Theme.Clear, .Location = New Point(0, 0)
             })
         End If
 
         Dim titleLbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = title, .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True, .UseMnemonic = False,
             .Location = New Point(64, If(subtitle = "", 18, 10))
         }
         header.Controls.AddRange({iconBox, titleLbl})
         If subtitle <> "" Then
             header.Controls.Add(New Label With {
-                .Text = subtitle, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+                .Text = subtitle, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
                 .AutoSize = True, .UseMnemonic = False, .Location = New Point(65, 40),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
         End If
 

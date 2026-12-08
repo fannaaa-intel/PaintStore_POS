@@ -31,7 +31,7 @@ Public Class AdminCategoriesPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -39,9 +39,9 @@ Public Class AdminCategoriesPanelBuilder
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
 
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
     Private Shared ReadOnly TintGrey As (fore As Color, back As Color) =
-        (Color.FromArgb(90, 114, 107), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
     Private Class CategoryRecord
@@ -189,7 +189,7 @@ Public Class AdminCategoriesPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -200,7 +200,7 @@ Public Class AdminCategoriesPanelBuilder
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom,
             .Height = PAD_BOTTOM,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         listArea.Controls.Add(bottomPad)
@@ -251,7 +251,7 @@ Public Class AdminCategoriesPanelBuilder
         }
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 2
@@ -290,18 +290,18 @@ Public Class AdminCategoriesPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         card.Controls.Add(New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent})
+            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear})
         card.Controls.Add(New Label With {
-            .Text = value, .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent})
+            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
+            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear})
         card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent})
+            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
+            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear})
         If badgeText <> "" Then
             Dim badge As New Label With {
-                .Text = badgeText, .Font = New Font("Segoe UI", 9, FontStyle.Bold),
-                .ForeColor = MintPrimary, .BackColor = Color.FromArgb(236, 248, 244),
+                .Text = badgeText, .Font = Theme.Bold(9),
+                .ForeColor = MintPrimary, .BackColor = Theme.Brand50,
                 .AutoSize = True, .Padding = New Padding(6, 3, 6, 3),
                 .Anchor = AnchorStyles.Right Or AnchorStyles.Top}
             card.Controls.Add(badge)
@@ -322,12 +322,12 @@ Public Class AdminCategoriesPanelBuilder
         }
 
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Categories",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -338,19 +338,19 @@ Public Class AdminCategoriesPanelBuilder
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
             .Size = New Size(150, 34),
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .BackColor = MintPrimary,
-            .ForeColor = Color.White,
+            .ForeColor = Theme.White,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         btnNew.FlatAppearance.BorderSize = 0
         AddHandler btnNew.Paint, AddressOf PaintPillButton
         AddHandler btnNew.MouseEnter, Sub()
-                                          btnNew.BackColor = MintDark
+                                          Motion.FadeBack(btnNew, MintDark)
                                           btnNew.Invalidate()
                                       End Sub
         AddHandler btnNew.MouseLeave, Sub()
-                                          btnNew.BackColor = MintPrimary
+                                          Motion.FadeBack(btnNew, MintPrimary)
                                           btnNew.Invalidate()
                                       End Sub
         AddHandler btnNew.Click, Sub() AddCategory()
@@ -374,7 +374,7 @@ Public Class AdminCategoriesPanelBuilder
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
         Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, 8)
+            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
         End Using
         TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
             TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -384,7 +384,7 @@ Public Class AdminCategoriesPanelBuilder
     '  COLUMN HEADER  —  44px (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
 
         Dim labels As Label() = {
             MakeColLabel("CATEGORY", New Point(24, 13)),
@@ -414,11 +414,11 @@ Public Class AdminCategoriesPanelBuilder
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
         Return New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Font = Theme.Bold(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = loc,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
     End Function
 
@@ -470,7 +470,7 @@ Public Class AdminCategoriesPanelBuilder
 
     Private Shared Function BuildDataRow(r As CategoryRecord, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent
+            .Height = height, .BackColor = Theme.Clear
         }
 
         Dim inUse As Boolean = (r.ProductCount > 0)
@@ -481,7 +481,7 @@ Public Class AdminCategoriesPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -491,44 +491,44 @@ Public Class AdminCategoriesPanelBuilder
 
         Dim lblName As New Label With {
             .Text = If(r.Name = "", "—", r.Name),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = MintDark,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim tint = If(inUse, TintMint, TintGrey)
         Dim countPill As New Label With {
             .Text = r.ProductCount.ToString("N0") &
                     If(r.ProductCount = 1, " product", " products"),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = tint.fore,
             .BackColor = tint.back,
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4)
         }
-        RoundLabel(countPill, 10)
+        RoundLabel(countPill, Theme.RadiusMd)
 
         ' Merge folds this category's products into another, then deletes it -
         ' the way to clear an in-use category that Remove refuses to touch.
         Dim canMerge As Boolean = (_rows.Count > 1)
         Dim btnMerge As Button
         If canMerge Then
-            btnMerge = MakeActionButton("Merge", Color.FromArgb(232, 238, 250), Color.FromArgb(45, 80, 150))
+            btnMerge = MakeActionButton("Merge", Theme.InfoBg, Theme.InfoText)
         Else
-            btnMerge = MakeActionButton("Merge", Color.FromArgb(240, 242, 241), FaintText)
+            btnMerge = MakeActionButton("Merge", Theme.N100, FaintText)
         End If
         AddHandler btnMerge.Click, Sub() If canMerge Then MergeCategory(r)
 
-        Dim btnRename As Button = MakeActionButton("Rename", Color.FromArgb(220, 235, 232), MintDark)
+        Dim btnRename As Button = MakeActionButton("Rename", Theme.N200, MintDark)
         AddHandler btnRename.Click, Sub() RenameCategory(r)
 
         ' Deleting an in-use category would orphan products, so the button is
         ' visibly inert there and explains itself on click.
         Dim btnRemove As Button
         If inUse Then
-            btnRemove = MakeActionButton("Remove", Color.FromArgb(240, 242, 241), FaintText)
+            btnRemove = MakeActionButton("Remove", Theme.N100, FaintText)
         Else
-            btnRemove = MakeActionButton("Remove", Color.FromArgb(255, 232, 232), AccentRed)
+            btnRemove = MakeActionButton("Remove", Theme.DangerBg, AccentRed)
         End If
         AddHandler btnRemove.Click, Sub() RemoveCategory(r)
 
@@ -554,15 +554,15 @@ Public Class AdminCategoriesPanelBuilder
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
         Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -761,27 +761,27 @@ Public Class AdminCategoriesPanelBuilder
 
         Dim lblTitle As New Label With {
             .Text = "Merge " & source.Name,
-            .Font = New Font("Segoe UI Semibold", 12.0F), .ForeColor = MintDark,
+            .Font = Theme.Semibold(12.0F), .ForeColor = MintDark,
             .AutoSize = False, .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22), .BackColor = Color.Transparent
+            .Size = New Size(CARD_W - PAD * 2, 22), .BackColor = Theme.Clear
         }
         Dim lblBody As New Label With {
             .Text = "Its products will move into the category you pick, and """ &
                     source.Name & """ will be deleted.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 8),
-            .Size = New Size(CARD_W - PAD * 2, 40), .BackColor = Color.Transparent
+            .Size = New Size(CARD_W - PAD * 2, 40), .BackColor = Theme.Clear
         }
         Dim lblPick As New Label With {
-            .Text = "Merge into", .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(PAD, lblBody.Bottom + 10), .BackColor = Color.Transparent
+            .Text = "Merge into", .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(PAD, lblBody.Bottom + 10), .BackColor = Theme.Clear
         }
         ' Owner-drawn so the dropdown list uses the app's mint highlight instead
         ' of the harsh Windows-blue selection bar, and each row gets comfortable
         ' padding. The 34px item height matches the field's own height.
         Dim cbo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .Location = New Point(PAD, lblPick.Bottom + 4),
             .Width = CARD_W - PAD * 2,
             .FlatStyle = FlatStyle.Flat,
@@ -813,15 +813,15 @@ Public Class AdminCategoriesPanelBuilder
         Dim btnOk As New Button With {
             .Text = "Merge", .Size = New Size(110, 36),
             .Location = New Point(CARD_W - PAD - 110, btnY),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 9.5F), .Cursor = Cursors.Hand
+            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand
         }
         btnOk.FlatAppearance.BorderSize = 0
         Dim btnCancel As New Button With {
             .Text = "Cancel", .Size = New Size(96, 36),
             .Location = New Point(CARD_W - PAD - 110 - 8 - 96, btnY),
-            .FlatStyle = FlatStyle.Flat, .BackColor = Color.FromArgb(243, 246, 244),
-            .ForeColor = Color.FromArgb(70, 86, 80), .Font = New Font("Segoe UI Semibold", 9.5F),
+            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N50,
+            .ForeColor = Theme.N700, .Font = Theme.Semibold(9.5F),
             .Cursor = Cursors.Hand
         }
         btnCancel.FlatAppearance.BorderSize = 0
@@ -842,7 +842,7 @@ Public Class AdminCategoriesPanelBuilder
             Sub(s As Object, e As PaintEventArgs)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using pen As New Pen(Color.FromArgb(160, 195, 185), 1.2F)
+                Using pen As New Pen(Theme.N350, 1.2F)
                     Using path As New Drawing2D.GraphicsPath()
                         Dim d As Integer = 20
                         path.AddArc(rc.X, rc.Y, d, d, 180, 90)
@@ -941,16 +941,14 @@ Public Class AdminCategoriesPanelBuilder
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
             .Size = New Size(84, 30),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .BackColor = backClr,
             .ForeColor = foreClr
         }
         b.FlatAppearance.BorderSize = 0
 
         Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Color.FromArgb(Math.Max(0, backClr.R - 14),
-                                               Math.Max(0, backClr.G - 14),
-                                               Math.Max(0, backClr.B - 14))
+        Dim hoverClr As Color = Theme.Darken(backClr, 14)
 
         AddHandler b.Paint,
             Sub(s, e)
@@ -959,17 +957,17 @@ Public Class AdminCategoriesPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 7)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

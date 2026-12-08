@@ -38,11 +38,11 @@ Imports MySql.Data.MySqlClient
 Public Module SupplierPaymentModal
 
     ' ── PALETTE (matches AppModal) ───────────────────────────────────────────
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BodyClr As Color = Color.FromArgb(80, 100, 94)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
+    Private ReadOnly BodyClr As Color = Theme.N600
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly MintPrimary As Color = Theme.Primary
     Private ReadOnly MintDeep As Color = Theme.Deep
     Private ReadOnly FieldBg As Color = Theme.PageBg
@@ -50,10 +50,10 @@ Public Module SupplierPaymentModal
     Private ReadOnly FaintClr As Color = Theme.FaintText
     Private ReadOnly WarnClr As Color = Theme.Warning
     Private ReadOnly DangerClr As Color = Theme.Danger
-    Private ReadOnly OkClr As Color = Color.FromArgb(0, 120, 92)
+    Private ReadOnly OkClr As Color = Theme.Brand700
     Private ReadOnly Peso As String = ChrW(8369)
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
 
     ' The store pays its suppliers in cash only (owner's decision, Sept 2026),
     ' so the method is fixed rather than picked. Older payments recorded under
@@ -81,7 +81,7 @@ Public Module SupplierPaymentModal
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, host.Width - 1, host.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
+                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
                     Using b As New SolidBrush(FieldBg)
                         ev.Graphics.FillPath(b, path)
                     End Using
@@ -98,10 +98,10 @@ Public Module SupplierPaymentModal
 
     Private Function MakeCaption(text As String, x As Integer, y As Integer, w As Integer) As Label
         Return New Label With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 8.5F),
+            .Text = text, .Font = Theme.Semibold(8.5F),
             .ForeColor = FaintClr, .AutoSize = False,
             .Location = New Point(x, y), .Size = New Size(w, 16),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
     End Function
 
@@ -110,12 +110,12 @@ Public Module SupplierPaymentModal
         Dim b As New Button With {
             .Text = text, .Location = loc, .Size = sz,
             .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .BackColor = If(primary, MintDeep, Theme.FieldBg),
-            .ForeColor = If(primary, Color.White, Color.FromArgb(70, 86, 80))
+            .ForeColor = If(primary, Theme.White, Theme.N700)
         }
         b.FlatAppearance.BorderSize = 0
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), 7)
+        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), Theme.RadiusSm)
             b.Region = New Region(gp)
         End Using
         Return b
@@ -190,17 +190,17 @@ Public Module SupplierPaymentModal
         }
 
         Dim lblTitle As New Label With {
-            .Text = "Record Payment", .Font = New Font("Segoe UI Semibold", 13.0F),
+            .Text = "Record Payment", .Font = Theme.Semibold(13.0F),
             .ForeColor = TitleClr, .AutoSize = False,
             .Location = New Point(PAD, PAD), .Size = New Size(innerW, 24),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblBody As New Label With {
             .Text = "Money paid to a supplier for a purchase order. " & PAY_METHOD &
                     " only; the payment number is given when you save.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = BodyClr,
+            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr,
             .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 4),
-            .Size = New Size(innerW, 20), .BackColor = Color.Transparent
+            .Size = New Size(innerW, 20), .BackColor = Theme.Clear
         }
         Dim y As Integer = lblBody.Bottom + 14
 
@@ -209,7 +209,7 @@ Public Module SupplierPaymentModal
         y += 18
         Dim cboPo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 10.5F), .BackColor = FieldBg, .ForeColor = TitleClr,
+            .Font = Theme.Regular(10.5F), .BackColor = FieldBg, .ForeColor = TitleClr,
             .Location = New Point(8, 7), .Width = innerW - 16, .IntegralHeight = False,
             .MaxDropDownItems = 12, .Enabled = (presetPoId = 0)
         }
@@ -243,7 +243,7 @@ Public Module SupplierPaymentModal
         AddHandler facts.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
                 ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), 8)
+                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), Theme.RadiusMd)
                     Using b As New SolidBrush(Theme.TileBg)
                         ev.Graphics.FillPath(b, path)
                     End Using
@@ -254,14 +254,14 @@ Public Module SupplierPaymentModal
         Dim factW As Integer = innerW \ 4
         For i As Integer = 0 To 3
             facts.Controls.Add(New Label With {
-                .Text = factCaps(i), .Font = New Font("Segoe UI Semibold", 8.0F),
+                .Text = factCaps(i), .Font = Theme.Semibold(8.0F),
                 .ForeColor = FaintClr, .AutoSize = True,
-                .Location = New Point(14 + i * factW, 8), .BackColor = Color.Transparent
+                .Location = New Point(14 + i * factW, 8), .BackColor = Theme.Clear
             })
             factVals(i) = New Label With {
-                .Font = New Font("Segoe UI Semibold", 10.5F), .ForeColor = TitleClr,
+                .Font = Theme.Semibold(10.5F), .ForeColor = TitleClr,
                 .AutoSize = False, .AutoEllipsis = True, .Size = New Size(factW - 20, 20),
-                .Location = New Point(14 + i * factW, 25), .BackColor = Color.Transparent
+                .Location = New Point(14 + i * factW, 25), .BackColor = Theme.Clear
             }
             facts.Controls.Add(factVals(i))
         Next
@@ -287,13 +287,13 @@ Public Module SupplierPaymentModal
         Dim capInvDate As Label = MakeCaption("INVOICE DATE  *", col2X, y, colW)
         y += 18
         Dim txtInvoice As New TextBox With {
-            .Font = New Font("Segoe UI", 10.5F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 60,
             .Location = New Point(12, 11), .Width = colW - 24
         }
         Dim fldInvoice As Panel = MakeField(txtInvoice, PAD, y, colW, 40)
         Dim dtInvoice As New DateTimePicker With {
-            .Font = New Font("Segoe UI", 10.5F), .Format = DateTimePickerFormat.Custom,
+            .Font = Theme.Regular(10.5F), .Format = DateTimePickerFormat.Custom,
             .CustomFormat = "MMM d, yyyy", .Location = New Point(10, 9),
             .Width = colW - 20, .Value = DateTime.Today, .MaxDate = DateTime.Today
         }
@@ -305,19 +305,19 @@ Public Module SupplierPaymentModal
         Dim capDate As Label = MakeCaption("PAYMENT DATE  *", col2X, y, colW)
         y += 18
         Dim txtAmount As New TextBox With {
-            .Font = New Font("Segoe UI", 11.0F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(11.0F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr,
             .Location = New Point(30, 10), .Width = colW - 42
         }
         Dim fldAmount As Panel = MakeField(txtAmount, PAD, y, colW, 40)
         fldAmount.Controls.Add(New Label With {
-            .Text = Peso, .Font = New Font("Segoe UI", 11.0F), .ForeColor = FaintClr,
-            .AutoSize = True, .Location = New Point(12, 10), .BackColor = Color.Transparent
+            .Text = Peso, .Font = Theme.Regular(11.0F), .ForeColor = FaintClr,
+            .AutoSize = True, .Location = New Point(12, 10), .BackColor = Theme.Clear
         })
         ' Money can be handed over on Friday and typed in on Monday, so the date
         ' is editable rather than pinned to today. Future dates are refused.
         Dim dtPaid As New DateTimePicker With {
-            .Font = New Font("Segoe UI", 10.5F), .Format = DateTimePickerFormat.Custom,
+            .Font = Theme.Regular(10.5F), .Format = DateTimePickerFormat.Custom,
             .CustomFormat = "MMM d, yyyy", .Location = New Point(10, 9),
             .Width = colW - 20, .Value = DateTime.Today, .MaxDate = DateTime.Today
         }
@@ -328,19 +328,19 @@ Public Module SupplierPaymentModal
         Dim capRef As Label = MakeCaption("REFERENCE NO.  (OPTIONAL)", PAD, y, colW)
         Dim capRemarks As Label = MakeCaption("REMARKS", col2X, y, colW - 60)
         Dim lblRemCount As New Label With {
-            .Text = "0/200", .Font = New Font("Segoe UI", 8.5F), .ForeColor = FaintClr,
+            .Text = "0/200", .Font = Theme.Regular(8.5F), .ForeColor = FaintClr,
             .AutoSize = False, .Size = New Size(60, 16), .TextAlign = ContentAlignment.MiddleRight,
-            .Location = New Point(col2X + colW - 60, y), .BackColor = Color.Transparent
+            .Location = New Point(col2X + colW - 60, y), .BackColor = Theme.Clear
         }
         y += 18
         Dim txtRef As New TextBox With {
-            .Font = New Font("Segoe UI", 10.5F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 60,
             .Location = New Point(12, 11), .Width = colW - 24
         }
         Dim fldRef As Panel = MakeField(txtRef, PAD, y, colW, 40)
         Dim txtRemarks As New TextBox With {
-            .Font = New Font("Segoe UI", 10.0F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 200,
             .Location = New Point(12, 8), .Size = New Size(colW - 24, 24)
         }
@@ -350,18 +350,18 @@ Public Module SupplierPaymentModal
 
         ' Live result of this payment: what the order's status will become.
         Dim lblResult As New Label With {
-            .Text = "", .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Text = "", .Font = Theme.Semibold(9.5F),
             .ForeColor = FaintClr, .AutoSize = False,
             .Location = New Point(PAD + 2, y), .Size = New Size(innerW - 4, 20),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         y += 22
         ' A short payment is normally Partial. When the supplier has agreed to
         ' take less (discount, short delivery) this closes the order instead.
         Dim chkFinal As New CheckBox With {
             .Text = "Final payment: the supplier accepted less, so mark this order as Paid",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = BodyClr, .AutoSize = True,
-            .Location = New Point(PAD, y), .BackColor = Color.Transparent, .Visible = False,
+            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr, .AutoSize = True,
+            .Location = New Point(PAD, y), .BackColor = Theme.Clear, .Visible = False,
             .Cursor = Cursors.Hand
         }
         y += 26
@@ -429,9 +429,9 @@ Public Module SupplierPaymentModal
                 End Try
                 If items.Count = 0 Then
                     itemsHost.Controls.Add(New Label With {
-                        .Text = "No items on this order.", .Font = New Font("Segoe UI", 9.5F),
+                        .Text = "No items on this order.", .Font = Theme.Regular(9.5F),
                         .ForeColor = FaintClr, .AutoSize = True, .Location = New Point(12, 10),
-                        .BackColor = Color.Transparent
+                        .BackColor = Theme.Clear
                     })
                 End If
                 Dim rowW As Integer = innerW - 22
@@ -439,21 +439,21 @@ Public Module SupplierPaymentModal
                     Dim it As ItemLine = items(i)
                     Dim top As Integer = 4 + i * 24
                     itemsHost.Controls.Add(New Label With {
-                        .Text = it.Name, .Font = New Font("Segoe UI Semibold", 9.5F), .ForeColor = TitleClr,
+                        .Text = it.Name, .Font = Theme.Semibold(9.5F), .ForeColor = TitleClr,
                         .AutoSize = False, .AutoEllipsis = True, .Size = New Size(rowW - 300, 20),
-                        .Location = New Point(10, top), .BackColor = Color.Transparent
+                        .Location = New Point(10, top), .BackColor = Theme.Clear
                     })
                     itemsHost.Controls.Add(New Label With {
                         .Text = it.Qty.ToString("N0") & " " & ChrW(215) & " " & Peso & it.UnitCost.ToString("N2"),
-                        .Font = New Font("Segoe UI", 9.5F), .ForeColor = BodyClr,
+                        .Font = Theme.Regular(9.5F), .ForeColor = BodyClr,
                         .AutoSize = False, .Size = New Size(170, 20), .TextAlign = ContentAlignment.MiddleRight,
-                        .Location = New Point(rowW - 290, top), .BackColor = Color.Transparent
+                        .Location = New Point(rowW - 290, top), .BackColor = Theme.Clear
                     })
                     itemsHost.Controls.Add(New Label With {
                         .Text = Peso & it.LineCost.ToString("N2"),
-                        .Font = New Font("Segoe UI Semibold", 9.5F), .ForeColor = TitleClr,
+                        .Font = Theme.Semibold(9.5F), .ForeColor = TitleClr,
                         .AutoSize = False, .Size = New Size(110, 20), .TextAlign = ContentAlignment.MiddleRight,
-                        .Location = New Point(rowW - 112, top), .BackColor = Color.Transparent
+                        .Location = New Point(rowW - 112, top), .BackColor = Theme.Clear
                     })
                 Next
                 itemsHost.ResumeLayout()

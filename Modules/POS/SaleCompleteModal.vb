@@ -4,13 +4,13 @@ Imports System.Windows.Forms
 
 Public Module SaleCompleteModal
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly SubText As Color = Color.FromArgb(120, 140, 134)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly SubText As Color = Theme.N400
     Private ReadOnly TextDark As Color = Theme.DeepInk
-    Private ReadOnly RowDivider As Color = Color.FromArgb(232, 238, 236)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
+    Private ReadOnly RowDivider As Color = Theme.N150
+    Private ReadOnly BorderClr As Color = Theme.N350
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const CARD_W As Integer = 380
     Private Const PAD As Integer = 24
 
@@ -19,11 +19,11 @@ Public Module SaleCompleteModal
         Dim normalClr As Color, darkClr As Color
         Select Case methodName
             Case "Cash"
-                normalClr = Color.FromArgb(0, 148, 74) : darkClr = Color.FromArgb(0, 90, 50)
+                normalClr = Theme.Success : darkClr = Theme.SuccessText
             Case "Card"
-                normalClr = Color.FromArgb(30, 100, 190) : darkClr = Color.FromArgb(15, 60, 130)
+                normalClr = Theme.Info : darkClr = Theme.InfoText
             Case Else
-                normalClr = Color.FromArgb(100, 50, 180) : darkClr = Color.FromArgb(60, 25, 120)
+                normalClr = Theme.Violet : darkClr = Theme.VioletText
         End Select
 
         Dim f As New Form With {
@@ -37,7 +37,7 @@ Public Module SaleCompleteModal
 
         ' === Header ===
         Dim headerH As Integer = 78
-        Dim header As New Panel With {.Size = New Size(CARD_W, headerH), .Location = New Point(0, 0), .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Size = New Size(CARD_W, headerH), .Location = New Point(0, 0), .BackColor = Theme.Clear}
         AddHandler header.Paint,
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
@@ -55,13 +55,13 @@ Public Module SaleCompleteModal
                 DrawSuccessIcon(g, New Rectangle(PAD, headerH \ 2 - 14, 28, 28))
             End Sub
         Dim lblTitle As New Label With {
-            .Text = "Sale Complete", .Font = New Font("Segoe UI Semibold", 13.0F),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = False,
+            .Text = "Sale Complete", .Font = Theme.Semibold(13.0F),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = False,
             .Location = New Point(PAD + 38, 16), .Size = New Size(CARD_W - PAD * 2 - 38, 22)
         }
         Dim lblSub As New Label With {
-            .Text = "Sale posted successfully", .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = Color.FromArgb(225, 240, 235), .BackColor = Color.Transparent, .AutoSize = False,
+            .Text = "Sale posted successfully", .Font = Theme.Regular(9.5F),
+            .ForeColor = Theme.Brand50, .BackColor = Theme.Clear, .AutoSize = False,
             .Location = New Point(PAD + 38, 40), .Size = New Size(CARD_W - PAD * 2 - 38, 18)
         }
         header.Controls.AddRange({lblTitle, lblSub})
@@ -77,15 +77,15 @@ Public Module SaleCompleteModal
         Dim rowH As Integer = 34
         For Each rw In rows
             Dim lbl As New Label With {
-                .Text = rw.label, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+                .Text = rw.label, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
                 .AutoSize = False, .Location = New Point(PAD, y), .Size = New Size(150, rowH),
-                .BackColor = Color.Transparent, .TextAlign = ContentAlignment.MiddleLeft
+                .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleLeft
             }
             Dim valLbl As New Label With {
-                .Text = rw.val, .Font = New Font("Segoe UI Semibold", If(rw.emphasize, 12.0F, 10.5F)),
+                .Text = rw.val, .Font = Theme.Semibold(If(rw.emphasize, 12.0F, 10.5F)),
                 .ForeColor = If(rw.emphasize, normalClr, TextDark),
                 .AutoSize = False, .Location = New Point(PAD + 140, y), .Size = New Size(CARD_W - PAD * 2 - 140, rowH),
-                .BackColor = Color.Transparent, .TextAlign = ContentAlignment.MiddleRight
+                .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleRight
             }
             f.Controls.AddRange({lbl, valLbl})
             y += rowH
@@ -101,8 +101,8 @@ Public Module SaleCompleteModal
 
         Dim btnDone As New Button With {
             .Text = "Done", .Size = New Size(btnW, btnH), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 10.0F), .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.OK, .ForeColor = Color.White,
+            .Font = Theme.Semibold(10.0F), .Cursor = Cursors.Hand,
+            .DialogResult = DialogResult.OK, .ForeColor = Theme.White,
             .Location = New Point(PAD, btnTop)
         }
         btnDone.FlatAppearance.BorderSize = 0
@@ -110,8 +110,8 @@ Public Module SaleCompleteModal
             Sub(s, e)
                 Dim b = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New LinearGradientBrush(rect, normalClr, darkClr, 90.0F) : g.FillRoundedRectangle(br, rect, 7) : End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                Using br As New LinearGradientBrush(rect, normalClr, darkClr, 90.0F) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
+                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, Theme.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
 
         f.Controls.Add(header)
@@ -162,10 +162,10 @@ Public Module SaleCompleteModal
 
     Private Sub DrawSuccessIcon(g As Graphics, r As Rectangle)
         g.SmoothingMode = SmoothingMode.AntiAlias
-        Using penCircle As New Pen(Color.White, 1.8F)
+        Using penCircle As New Pen(Theme.White, 1.8F)
             g.DrawEllipse(penCircle, r)
         End Using
-        Using pen As New Pen(Color.White, 2.2F)
+        Using pen As New Pen(Theme.White, 2.2F)
             pen.StartCap = Drawing2D.LineCap.Round
             pen.EndCap = Drawing2D.LineCap.Round
             pen.LineJoin = Drawing2D.LineJoin.Round

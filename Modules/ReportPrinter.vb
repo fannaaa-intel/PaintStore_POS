@@ -140,12 +140,12 @@ Public Class ReportPrinter
     ' ── PALETTE — formal, grayscale only; no color accents ─────────────────
     ' (This grayscale palette is used for the printed/drawn report page itself —
     '  it stays grayscale intentionally for a formal printed-document look.)
-    Private Shared ReadOnly Ink As Color = Color.FromArgb(20, 20, 20)            ' headings, rules, totals
-    Private Shared ReadOnly InkBody As Color = Color.FromArgb(40, 40, 40)        ' standard figures
-    Private Shared ReadOnly InkMuted As Color = Color.FromArgb(95, 95, 95)       ' line-item labels
-    Private Shared ReadOnly InkFaint As Color = Color.FromArgb(150, 150, 150)    ' meta text (generated, page no.)
-    Private Shared ReadOnly RuleMedium As Color = Color.FromArgb(60, 60, 60)     ' subtotal / section rules
-    Private Shared ReadOnly RuleLight As Color = Color.FromArgb(195, 195, 195)   ' minor separators
+    Private Shared ReadOnly Ink As Color = Theme.PrintInk            ' headings, rules, totals
+    Private Shared ReadOnly InkBody As Color = Theme.PrintInkBody        ' standard figures
+    Private Shared ReadOnly InkMuted As Color = Theme.PrintInkMuted       ' line-item labels
+    Private Shared ReadOnly InkFaint As Color = Theme.PrintInkFaint    ' meta text (generated, page no.)
+    Private Shared ReadOnly RuleMedium As Color = Theme.PrintRuleMedium     ' subtotal / section rules
+    Private Shared ReadOnly RuleLight As Color = Theme.PrintRuleLight   ' minor separators
     Private Shared ReadOnly ReportFont As String = "Times New Roman"
 
     ' ── BRAND PALETTE — used only for the Preview window chrome (title bar,
@@ -198,7 +198,7 @@ Public Class ReportPrinter
             Dim bmp As New Bitmap(PAGE_W * dpi \ 100, PAGE_H * dpi \ 100)
             bmp.SetResolution(dpi, dpi)
             Using g As Graphics = Graphics.FromImage(bmp)
-                g.Clear(Color.White)
+                g.Clear(Theme.White)
                 ' World units of 1/100 inch, the same units a printer page uses,
                 ' so every coordinate in OnPrintPage lands where it prints.
                 g.PageUnit = GraphicsUnit.Inch
@@ -311,35 +311,31 @@ Public Class ReportPrinter
 
             Dim genText As String = "Generated " & DateTime.Now.ToString("MMM d, yyyy h:mm tt")
             If _preparedBy <> "" Then genText &= " by " & _preparedBy
-            Using f As New Font(ReportFont, 8.5F, FontStyle.Italic)
-                Dim sz = g.MeasureString(genText, f)
-                g.DrawString(genText, f, New SolidBrush(InkFaint), bounds.Right - sz.Width, y)
-            End Using
+            Dim fGen As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Italic)
+            Dim szGen = g.MeasureString(genText, fGen)
+            DrawInk(g, genText, fGen, InkFaint, bounds.Right - szGen.Width, y)
             ' Its own line: sharing one with a long store name made them overlap.
             y += 18
 
             ' Company name — centered, bold, formal letterhead style
-            Using f As New Font(ReportFont, 18, FontStyle.Bold)
-                Dim sz = g.MeasureString(_company, f)
-                g.DrawString(_company, f, New SolidBrush(Ink), centerX - sz.Width / 2, y)
-            End Using
+            Dim fCompany As Font = Theme.GetFont(ReportFont, 18, FontStyle.Bold)
+            Dim szCompany = g.MeasureString(_company, fCompany)
+            DrawInk(g, _company, fCompany, Ink, centerX - szCompany.Width / 2, y)
             y += 36
 
             ' Report title — centered
-            Using f As New Font(ReportFont, 13, FontStyle.Bold)
-                Dim titleText As String = _doc.Title.ToUpper()
-                Dim sz = g.MeasureString(titleText, f)
-                g.DrawString(titleText, f, New SolidBrush(Ink), centerX - sz.Width / 2, y)
-            End Using
+            Dim fTitle As Font = Theme.GetFont(ReportFont, 13, FontStyle.Bold)
+            Dim titleText As String = _doc.Title.ToUpper()
+            Dim szTitle = g.MeasureString(titleText, fTitle)
+            DrawInk(g, titleText, fTitle, Ink, centerX - szTitle.Width / 2, y)
             y += 26
 
             ' Period — centered, italic
             If _doc.PeriodValue <> "" Then
                 Dim periodText As String = _doc.PeriodLabel & ":  " & _doc.PeriodValue
-                Using f As New Font(ReportFont, 10, FontStyle.Italic)
-                    Dim sz = g.MeasureString(periodText, f)
-                    g.DrawString(periodText, f, New SolidBrush(InkMuted), centerX - sz.Width / 2, y)
-                End Using
+                Dim fPeriod As Font = Theme.GetFont(ReportFont, 10, FontStyle.Italic)
+                Dim szPeriod = g.MeasureString(periodText, fPeriod)
+                DrawInk(g, periodText, fPeriod, InkMuted, centerX - szPeriod.Width / 2, y)
                 y += 26
             End If
 
@@ -348,9 +344,8 @@ Public Class ReportPrinter
 
         Private Function DrawContinuationHeader(g As Graphics, bounds As Rectangle, startY As Integer) As Integer
             Dim y As Integer = startY
-            Using f As New Font(ReportFont, 11, FontStyle.Bold Or FontStyle.Italic)
-                g.DrawString(_doc.Title & "  (continued)", f, New SolidBrush(Ink), bounds.Left, y)
-            End Using
+            Dim f As Font = Theme.GetFont(ReportFont, 11, FontStyle.Bold Or FontStyle.Italic)
+                DrawInk(g, _doc.Title & "  (continued)", f, Ink, bounds.Left, y)
             y += 28
             Return y
         End Function
@@ -360,11 +355,10 @@ Public Class ReportPrinter
                 g.DrawLine(rule, bounds.Left, bounds.Bottom + 4, bounds.Right, bounds.Bottom + 4)
             End Using
             Dim footerText As String = "Page " & pageNo.ToString()
-            Using f As New Font(ReportFont, 8.5F, FontStyle.Italic)
+            Dim f As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Italic)
                 Dim sz = g.MeasureString(footerText, f)
-                g.DrawString(footerText, f, New SolidBrush(InkFaint),
+                DrawInk(g, footerText, f, InkFaint,
                     bounds.Left + (bounds.Width - sz.Width) / 2, bounds.Bottom + 12)
-            End Using
         End Sub
 
         Private Function MeasureRowHeight(row As Row) As Integer
@@ -393,9 +387,8 @@ Public Class ReportPrinter
                     ' nothing to draw
 
                 Case RowKind.SectionHeader
-                    Using f As New Font(ReportFont, 10.5F, FontStyle.Bold)
-                        g.DrawString(row.Label.ToUpper(), f, New SolidBrush(Ink), left, y)
-                    End Using
+                    Dim f As Font = Theme.GetFont(ReportFont, 10.5F, FontStyle.Bold)
+                        DrawInk(g, row.Label.ToUpper(), f, Ink, left, y)
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y + 22, right, y + 22)
                     End Using
@@ -404,67 +397,59 @@ Public Class ReportPrinter
                     ' Label / Col1 / Col2 must sit on the same three positions as
                     ' TwoColRow and TwoColTotalRow below, or the captions do not
                     ' line up with the figures they head.
-                    Using f As New Font(ReportFont, 9.5F, FontStyle.Bold)
-                        g.DrawString(row.Label, f, New SolidBrush(InkMuted), left, y)
-                        g.DrawString(row.Col1, f, New SolidBrush(InkMuted), col2X, y)
+                    Dim f As Font = Theme.GetFont(ReportFont, 9.5F, FontStyle.Bold)
+                        DrawInk(g, row.Label, f, InkMuted, left, y)
+                        DrawInk(g, row.Col1, f, InkMuted, col2X, y)
                         Dim sz = g.MeasureString(row.Col2, f)
-                        g.DrawString(row.Col2, f, New SolidBrush(InkMuted), right - sz.Width, y)
-                    End Using
+                        DrawInk(g, row.Col2, f, InkMuted, right - sz.Width, y)
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y + 24, right, y + 24)
                     End Using
 
                 Case RowKind.DataRow
                     Dim valStyle As FontStyle = If(row.IsNegative, FontStyle.Italic, FontStyle.Regular)
-                    Using lf As New Font(ReportFont, 10.5F)
-                        g.DrawString(row.Label, lf, New SolidBrush(InkMuted), left, y)
-                    End Using
-                    Using vf As New Font(ReportFont, 10.5F, valStyle)
+                    Dim lf As Font = Theme.GetFont(ReportFont, 10.5F)
+                        DrawInk(g, row.Label, lf, InkMuted, left, y)
+                    Dim vf As Font = Theme.GetFont(ReportFont, 10.5F, valStyle)
                         Dim sz = g.MeasureString(row.Col1, vf)
-                        g.DrawString(row.Col1, vf, New SolidBrush(InkBody), right - sz.Width, y)
-                    End Using
+                        DrawInk(g, row.Col1, vf, InkBody, right - sz.Width, y)
 
                 Case RowKind.TwoColRow
-                    Using lf As New Font(ReportFont, 10.5F)
-                        g.DrawString(row.Label, lf, New SolidBrush(InkBody), left, y)
-                        g.DrawString(row.Col1, lf, New SolidBrush(InkBody), col2X, y)
+                    Dim lf As Font = Theme.GetFont(ReportFont, 10.5F)
+                        DrawInk(g, row.Label, lf, InkBody, left, y)
+                        DrawInk(g, row.Col1, lf, InkBody, col2X, y)
                         Dim sz = g.MeasureString(row.Col2, lf)
-                        g.DrawString(row.Col2, lf, New SolidBrush(InkBody), right - sz.Width, y)
-                    End Using
+                        DrawInk(g, row.Col2, lf, InkBody, right - sz.Width, y)
 
                 Case RowKind.TotalRow
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y - 8, right, y - 8)
                     End Using
-                    Using f As New Font(ReportFont, 10.5F, FontStyle.Bold)
-                        g.DrawString(row.Label, f, New SolidBrush(Ink), left, y)
+                    Dim f As Font = Theme.GetFont(ReportFont, 10.5F, FontStyle.Bold)
+                        DrawInk(g, row.Label, f, Ink, left, y)
                         Dim sz = g.MeasureString(row.Col1, f)
-                        g.DrawString(row.Col1, f, New SolidBrush(Ink), right - sz.Width, y)
-                    End Using
+                        DrawInk(g, row.Col1, f, Ink, right - sz.Width, y)
 
                 Case RowKind.TwoColTotalRow
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y - 8, right, y - 8)
                     End Using
-                    Using f As New Font(ReportFont, 10.5F, FontStyle.Bold)
-                        g.DrawString(row.Label, f, New SolidBrush(Ink), left, y)
-                        g.DrawString(row.Col1, f, New SolidBrush(Ink), col2X, y)
+                    Dim f As Font = Theme.GetFont(ReportFont, 10.5F, FontStyle.Bold)
+                        DrawInk(g, row.Label, f, Ink, left, y)
+                        DrawInk(g, row.Col1, f, Ink, col2X, y)
                         Dim sz = g.MeasureString(row.Col2, f)
-                        g.DrawString(row.Col2, f, New SolidBrush(Ink), right - sz.Width, y)
-                    End Using
+                        DrawInk(g, row.Col2, f, Ink, right - sz.Width, y)
 
                 Case RowKind.HighlightRow
                     Dim valStyle As FontStyle = If(row.IsNegative, FontStyle.Bold Or FontStyle.Italic, FontStyle.Bold)
                     Using rule As New Pen(Ink, 1.0F)
                         g.DrawLine(rule, left, y - 10, right, y - 10)
                     End Using
-                    Using f As New Font(ReportFont, 12.5F, FontStyle.Bold)
-                        g.DrawString(row.Label, f, New SolidBrush(Ink), left, y)
-                    End Using
-                    Using f As New Font(ReportFont, 13.5F, valStyle)
-                        Dim sz = g.MeasureString(row.Col1, f)
-                        g.DrawString(row.Col1, f, New SolidBrush(Ink), right - sz.Width, y - 2)
-                    End Using
+                    Dim fLabel As Font = Theme.GetFont(ReportFont, 12.5F, FontStyle.Bold)
+                    DrawInk(g, row.Label, fLabel, Ink, left, y)
+                    Dim fValue As Font = Theme.GetFont(ReportFont, 13.5F, valStyle)
+                    Dim szValue = g.MeasureString(row.Col1, fValue)
+                    DrawInk(g, row.Col1, fValue, Ink, right - szValue.Width, y - 2)
                     ' classic accounting double-rule beneath a grand total
                     Using rule As New Pen(Ink, 1.0F)
                         g.DrawLine(rule, left, y + 28, right, y + 28)
@@ -473,7 +458,7 @@ Public Class ReportPrinter
 
                 Case RowKind.StatusRow
                     Dim labelText As String = row.Label.ToUpper()
-                    Using f As New Font(ReportFont, 9.5F, FontStyle.Bold)
+                    Dim f As Font = Theme.GetFont(ReportFont, 9.5F, FontStyle.Bold)
                         Dim sz = g.MeasureString(labelText, f)
                         Dim boxW As Single = sz.Width + 28
                         Dim bx As Single = left + (w - boxW) / 2
@@ -481,8 +466,7 @@ Public Class ReportPrinter
                             If Not row.IsGood Then pen.DashStyle = Drawing2D.DashStyle.Dash
                             g.DrawRectangle(pen, bx, y, boxW, 28)
                         End Using
-                        g.DrawString(labelText, f, New SolidBrush(Ink), bx + 14, y + 6)
-                    End Using
+                        DrawInk(g, labelText, f, Ink, bx + 14, y + 6)
 
                 Case RowKind.Signatures
                     DrawSignatures(g, left, y + 36, w)
@@ -491,7 +475,7 @@ Public Class ReportPrinter
                     DrawTableHeader(g, left, y, w)
 
                 Case RowKind.TableRow
-                    Using f As New Font(ReportFont, 9.5F)
+                    Dim f As Font = Theme.GetFont(ReportFont, 9.5F)
                         Dim filled = If(row.Cells, {}).Select(Function(c, i) (c, i)).
                                      Where(Function(t) Not String.IsNullOrEmpty(t.c)).ToList()
                         If filled.Count = 1 AndAlso _doc.Columns IsNot Nothing AndAlso
@@ -502,13 +486,13 @@ Public Class ReportPrinter
                             ' to "Nothing needs restoc..." inside one of them.
                             Dim totalW As Single = Math.Max(0.01F, _doc.Columns.Sum(Function(c) c.Weight))
                             Dim x0 As Single = left + w * _doc.Columns.Take(filled(0).i).Sum(Function(c) c.Weight) / totalW
-                            Using br As New SolidBrush(InkMuted), fi As New Font(ReportFont, 9.5F, FontStyle.Italic)
+                            Dim fi As Font = Theme.GetFont(ReportFont, 9.5F, FontStyle.Italic)
+                            Using br As New SolidBrush(InkMuted)
                                 g.DrawString(filled(0).c, fi, br, x0 + 2, y)
                             End Using
                         Else
                             DrawCells(g, row.Cells, f, InkBody, left, y, w)
                         End If
-                    End Using
                     Using rule As New Pen(RuleLight, 0.5F)
                         g.DrawLine(rule, left, y + 19, right, y + 19)
                     End Using
@@ -517,9 +501,8 @@ Public Class ReportPrinter
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y + 2, right, y + 2)
                     End Using
-                    Using f As New Font(ReportFont, 10, FontStyle.Bold)
+                    Dim f As Font = Theme.GetFont(ReportFont, 10, FontStyle.Bold)
                         DrawCells(g, row.Cells, f, Ink, left, y + 8, w)
-                    End Using
             End Select
         End Sub
 
@@ -530,15 +513,13 @@ Public Class ReportPrinter
             ' ever cut to "OPENI..." -- a heading that cannot be read is no heading.
             Dim totalW As Single = Math.Max(0.01F, _doc.Columns.Sum(Function(c) c.Weight))
             Dim size As Single = 8.5F
-            Using probe As New Font(ReportFont, 8.5F, FontStyle.Bold)
+            Dim probe As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Bold)
                 For i As Integer = 0 To captions.Length - 1
                     Dim colW As Single = w * _doc.Columns(i).Weight / totalW - 6
                     If g.MeasureString(captions(i), probe).Width > colW Then size = 7.5F : Exit For
                 Next
-            End Using
-            Using f As New Font(ReportFont, size, FontStyle.Bold)
+            Dim f As Font = Theme.GetFont(ReportFont, size, FontStyle.Bold)
                 DrawCells(g, captions, f, InkMuted, left, y + 4, w)
-            End Using
             Using rule As New Pen(RuleMedium, 0.75F)
                 g.DrawLine(rule, left, y + 22, left + w, y + 22)
             End Using
@@ -578,11 +559,10 @@ Public Class ReportPrinter
             Dim signers = _doc.Signers
             If signers Is Nothing OrElse signers.Count = 0 Then Return
             Dim colW As Single = w / CSng(signers.Count)
-            Using fCap As New Font(ReportFont, 9.5F, FontStyle.Italic),
-                  fName As New Font(ReportFont, 10.5F, FontStyle.Bold),
-                  fPos As New Font(ReportFont, 9.5F),
-                  inkBr As New SolidBrush(Ink), mutedBr As New SolidBrush(InkMuted),
-                  rule As New Pen(Ink, 0.75F)
+            Dim fCap As Font = Theme.GetFont(ReportFont, 9.5F, FontStyle.Italic)
+            Dim fName As Font = Theme.GetFont(ReportFont, 10.5F, FontStyle.Bold)
+            Dim fPos As Font = Theme.GetFont(ReportFont, 9.5F)
+            Using inkBr As New SolidBrush(Ink), mutedBr As New SolidBrush(InkMuted), rule As New Pen(Ink, 0.75F)
                 Dim center As New StringFormat With {.Alignment = StringAlignment.Center}
                 For i As Integer = 0 To signers.Count - 1
                     Dim s = signers(i)
@@ -623,16 +603,16 @@ Public Class ReportPrinter
             Me.StartPosition = FormStartPosition.CenterScreen
             Me.MinimizeBox = False
             Me.MaximizeBox = True
-            Me.BackColor = Color.FromArgb(245, 245, 245)
+            Me.BackColor = Theme.N50
             Me.ShowIcon = False  ' suppress the default multi-color WinForms icon in the OS title bar
 
             Dim titleBar As New Panel With {
                 .Dock = DockStyle.Top, .Height = 56, .BackColor = BrandDark
             }
             Dim lblTitle As New Label With {
-                .Text = title, .Font = New Font("Segoe UI Semibold", 13, FontStyle.Bold),
-                .ForeColor = Color.White, .AutoSize = True,
-                .Location = New Point(20, 16), .BackColor = Color.Transparent,
+                .Text = title, .Font = Theme.SemiboldBold(13),
+                .ForeColor = Theme.White, .AutoSize = True,
+                .Location = New Point(20, 16), .BackColor = Theme.Clear,
                 .UseMnemonic = False
             }
             titleBar.Controls.Add(lblTitle)
@@ -642,7 +622,7 @@ Public Class ReportPrinter
                 .Document = doc,
                 .Zoom = 1.0,
                 .Columns = 1,
-                .BackColor = Color.FromArgb(225, 225, 225)
+                .BackColor = Theme.N200
             }
             ' Fit the page to the window's width; the page scrolls vertically.
             AddHandler ppc.Resize,
@@ -652,16 +632,16 @@ Public Class ReportPrinter
                 End Sub
 
             Dim btnBar As New Panel With {
-                .Dock = DockStyle.Bottom, .Height = 64, .BackColor = Color.White
+                .Dock = DockStyle.Bottom, .Height = 64, .BackColor = Theme.White
             }
             Dim btnClose As New Button With {
                 .Text = "Close", .Size = New Size(100, 36), .FlatStyle = FlatStyle.Flat,
-                .BackColor = Color.FromArgb(235, 235, 235), .ForeColor = InkMuted,
-                .Font = New Font("Segoe UI", 9.5F)
+                .BackColor = Theme.N150, .ForeColor = InkMuted,
+                .Font = Theme.Regular(9.5F)
             }
             btnClose.FlatAppearance.BorderSize = 0
-            btnClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(220, 220, 220)
-            btnClose.FlatAppearance.MouseDownBackColor = Color.FromArgb(205, 205, 205)
+            btnClose.FlatAppearance.MouseOverBackColor = Theme.N200
+            btnClose.FlatAppearance.MouseDownBackColor = Theme.N300
             AddHandler btnClose.Click, Sub() Me.Close()
 
             ' The one action this preview was opened for.
@@ -669,8 +649,8 @@ Public Class ReportPrinter
             Dim btnGo As New Button With {
                 .Text = If(isPdf, "Save as PDF", "Print"), .Size = New Size(140, 36),
                 .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-                .BackColor = BrandDark, .ForeColor = Color.White,
-                .Font = New Font("Segoe UI Semibold", 9.5F)
+                .BackColor = BrandDark, .ForeColor = Theme.White,
+                .Font = Theme.Semibold(9.5F)
             }
             btnGo.FlatAppearance.BorderSize = 0
             btnGo.FlatAppearance.MouseOverBackColor = BrandDeep
@@ -713,8 +693,8 @@ Public Class ReportPrinter
             Dim lblHint As New Label With {
                 .Text = If(isPdf, "Check the report, then save it as a PDF file.",
                                   "Check the report, then send it to the printer."),
-                .Font = New Font("Segoe UI", 9.5F), .ForeColor = InkMuted,
-                .AutoSize = True, .BackColor = Color.Transparent
+                .Font = Theme.Regular(9.5F), .ForeColor = InkMuted,
+                .AutoSize = True, .BackColor = Theme.Clear
             }
 
             AddHandler btnBar.Resize,
@@ -732,5 +712,13 @@ Public Class ReportPrinter
             Me.Controls.Add(titleBar)
         End Sub
     End Class
+
+    ' Draws text in a solid ink and disposes the brush (the printed output is
+    ' identical to g.DrawString with a New SolidBrush).
+    Private Shared Sub DrawInk(g As Graphics, s As String, f As Font, ink As Color, x As Single, y As Single)
+        Using br As New SolidBrush(ink)
+            g.DrawString(s, f, br, x, y)
+        End Using
+    End Sub
 
 End Class

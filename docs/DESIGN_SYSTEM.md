@@ -128,7 +128,7 @@ and sidebar section labels.
 
 ### 4.2 Radii
 
-`RadiusSm 6` (badges, chips, checkboxes) · `RadiusMd 8` (buttons, inputs, menu items) ·
+`RadiusXs 4` (progress bars, swatches) · `RadiusSm 6` (badges, chips, checkboxes) · `RadiusMd 8` (buttons, inputs, menu items) ·
 `RadiusLg 12` (cards, table containers, popovers) · `RadiusXl 16` (modals, login card) · `RadiusPill 999`
 
 ### 4.3 Elevation (soft shadows, drawn with the layered recipe already in `PanelRenderer`)
@@ -142,11 +142,24 @@ and sidebar section labels.
 
 Shadow colour is `#16302A` (a green-black), never pure black. Elevated cards keep a hairline `N200` border.
 
-### 4.4 Motion
+### 4.4 Motion — minimalist, but alive
 
-Kept minimal (GDI repaint): hover and press are instant colour changes; toast slides 120 ms and fades after
-3.5 s (errors stay until closed); spinner 60 fps, 1 s/turn; skeleton shimmer 1.2 s. No motion on screen
-switches: they swap in one paint with layout suspended, to avoid flicker.
+Updated Dec 2026 (owner + adviser): the UI stays minimalist (no decoration, gradients or extra widgets) but
+must not feel "dead". Motion is used only as feedback, through one shared engine (`UI/Motion.vb`):
+
+- hover / press colour fades 120 ms; clickable cards lift Elev1 → Elev2 over 150 ms
+- sidebar active indicator slides 150 ms; collapse to the icon rail animates its width 250 ms
+- KPI figures count up from 0 when a dashboard opens (400 ms, the one longer tween), trend arrows fade in after
+- toasts slide 24 px + fade in 150 ms, fade out 250 ms; success check pops and draws in
+- skeleton shimmer 1.2 s while a read-only list loads, then rows fade in 150 ms; spinner 1 s/turn
+- charts grow in once (400 ms); hover tooltips and point highlights
+- live signals: clock, pulsing dot on "open shift" / "pending" badges, the low-stock bell counts up and shakes
+  once when new alerts appear
+
+Rules: ease-out, 120–250 ms; one ~60 fps WinForms timer for everything; double-buffered; never on
+data-entry fields; never blocks the cashier (POS stays instant); no motion on screen switches (they swap in
+one paint with layout suspended). Off with `PAINTPOS_MOTION=off`, and automatically when Windows
+"Animation effects" is off. When unsure whether something is too much, it is left out.
 
 ## 5. Icons
 

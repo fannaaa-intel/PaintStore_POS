@@ -13,15 +13,15 @@ Public Class AccountantReportsPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
-    Private Shared ReadOnly RowDivider As Color = Color.FromArgb(220, 230, 226)
-    Private Shared ReadOnly CardBorder As Color = Color.FromArgb(180, 210, 200)
-    Private Shared ReadOnly AccentRed As Color = Color.FromArgb(220, 80, 80)
-    Private Shared ReadOnly HighlightBg As Color = Color.FromArgb(210, 245, 238)
-    Private Shared ReadOnly SectionBg As Color = Color.FromArgb(240, 248, 245)
-    Private Shared ReadOnly TotalBg As Color = Color.FromArgb(245, 250, 248)
+    Private Shared ReadOnly RowDivider As Color = Theme.N200
+    Private Shared ReadOnly CardBorder As Color = Theme.N300
+    Private Shared ReadOnly AccentRed As Color = Theme.Danger
+    Private Shared ReadOnly HighlightBg As Color = Theme.Brand100
+    Private Shared ReadOnly SectionBg As Color = Theme.N75
+    Private Shared ReadOnly TotalBg As Color = Theme.N50
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     Private Const TAB_INCOME As String = "income"
@@ -199,10 +199,10 @@ Public Class AccountantReportsPanelBuilder
 
         Dim lblTitle As New Label With {
             .Text = "Reports",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(SIDE_PAD - 4, 14)
         }
 
@@ -229,8 +229,8 @@ Public Class AccountantReportsPanelBuilder
         Dim b As New Button With {
             .Text = text,
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 10),
-            .ForeColor = Color.White,
+            .Font = Theme.Semibold(10),
+            .ForeColor = Theme.White,
             .BackColor = rest,
             .Size = New Size(width, 40),
             .Cursor = Cursors.Hand,
@@ -246,17 +246,17 @@ Public Class AccountantReportsPanelBuilder
                 End Using
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    e.Graphics.FillRoundedRectangle(br, rect, 8)
+                    e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle,
                     bb.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hover
+                                     Motion.FadeBack(b, hover)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = rest
+                                     Motion.FadeBack(b, rest)
                                      b.Invalidate()
                                  End Sub
         Return b
@@ -283,7 +283,7 @@ Public Class AccountantReportsPanelBuilder
         Dim host As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .WrapContents = False,
             .Location = New Point(SIDE_PAD, 11)
         }
@@ -307,10 +307,10 @@ Public Class AccountantReportsPanelBuilder
                 Sub(active As Boolean)
                     If active Then
                         b.BackColor = MintPrimary
-                        b.ForeColor = Color.White
+                        b.ForeColor = Theme.White
                         b.Font = Theme.Semibold(10)
                     Else
-                        b.BackColor = Color.FromArgb(220, 235, 232)
+                        b.BackColor = Theme.N200
                         b.ForeColor = SubText
                         b.Font = Theme.Regular(10)
                     End If
@@ -324,7 +324,7 @@ Public Class AccountantReportsPanelBuilder
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                     Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                     Using br As New SolidBrush(bb.BackColor)
-                        e.Graphics.FillRoundedRectangle(br, rect, 8)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                     TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font,
                         bb.ClientRectangle, bb.ForeColor,
@@ -334,7 +334,7 @@ Public Class AccountantReportsPanelBuilder
             AddHandler b.MouseEnter,
                 Sub()
                     If capKey <> _activeTab Then
-                        b.BackColor = Color.FromArgb(210, 240, 235)
+                        b.BackColor = Theme.Brand100
                         b.ForeColor = MintDark
                         b.Invalidate()
                     End If
@@ -342,7 +342,7 @@ Public Class AccountantReportsPanelBuilder
             AddHandler b.MouseLeave,
                 Sub()
                     If capKey <> _activeTab Then
-                        b.BackColor = Color.FromArgb(220, 235, 232)
+                        b.BackColor = Theme.N200
                         b.ForeColor = SubText
                         b.Invalidate()
                     End If
@@ -358,10 +358,10 @@ Public Class AccountantReportsPanelBuilder
                             Dim isNowActive As Boolean = (CStr(btn.Tag) = _activeTab)
                             If isNowActive Then
                                 btn.BackColor = MintPrimary
-                                btn.ForeColor = Color.White
+                                btn.ForeColor = Theme.White
                                 btn.Font = Theme.Semibold(10)
                             Else
-                                btn.BackColor = Color.FromArgb(220, 235, 232)
+                                btn.BackColor = Theme.N200
                                 btn.ForeColor = SubText
                                 btn.Font = Theme.Regular(10)
                             End If
@@ -429,7 +429,7 @@ Public Class AccountantReportsPanelBuilder
     ' =========================================================================
     Private Shared Function MakeCard(dividerYs As List(Of Integer),
                               sectionYs As List(Of Integer)) As Panel
-        Dim card As New BufferedPanel With {.BackColor = Color.Transparent}
+        Dim card As New BufferedPanel With {.BackColor = Theme.Clear}
 
         AddHandler card.Paint,
     Sub(s, e)
@@ -447,7 +447,7 @@ Public Class AccountantReportsPanelBuilder
         End Using
 
         ' Section header bottom borders
-        Using pen As New Pen(Color.FromArgb(200, 230, 222), 1)
+        Using pen As New Pen(Theme.Brand100, 1)
             For Each y In sectionYs
                 g.DrawLine(pen, 0, y, card.Width, y)
             Next
@@ -539,21 +539,21 @@ Public Class AccountantReportsPanelBuilder
         Dim row As New Panel With {.Height = h, .BackColor = bg}
 
         Dim labelFont As Font = If(bold,
-            New Font("Segoe UI Semibold", If(highlight, 15.0F, 12.5F), FontStyle.Bold),
-            New Font("Segoe UI", 12.5F))
+            Theme.SemiboldBold(If(highlight, 15.0F, 12.5F)),
+            Theme.Regular(12.5F))
         Dim valueFont As Font = If(bold,
-            New Font("Segoe UI", If(highlight, 19.0F, 13.0F), FontStyle.Bold),
-            New Font("Segoe UI", 12.5F))
+            Theme.Bold(If(highlight, 19.0F, 13.0F)),
+            Theme.Regular(12.5F))
 
         Dim labelColor As Color = If(highlight, MintDark,
-                                     If(bold, Color.FromArgb(45, 45, 45), SubText))
+                                     If(bold, Theme.N800, SubText))
         Dim valueColor As Color
         If highlight Then
             valueColor = If(value >= 0, MintPrimary, AccentRed)
         ElseIf subtracted Then
             valueColor = AccentRed
         Else
-            valueColor = If(bold, MintDeep, Color.FromArgb(45, 45, 45))
+            valueColor = If(bold, MintDeep, Theme.N800)
         End If
 
         Dim valueStr As String = If(subtracted AndAlso value > 0,
@@ -562,11 +562,11 @@ Public Class AccountantReportsPanelBuilder
 
         Dim lblLabel As New Label With {
             .Text = label, .Font = labelFont, .ForeColor = labelColor,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblValue As New Label With {
             .Text = valueStr, .Font = valueFont, .ForeColor = valueColor,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         row.Controls.AddRange({lblLabel, lblValue})
@@ -654,10 +654,10 @@ Public Class AccountantReportsPanelBuilder
         Dim mk = Function(txt As String) As Label
                      Return New Label With {
                          .Text = txt,
-                         .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-                         .ForeColor = Color.FromArgb(100, 140, 130),
+                         .Font = Theme.SemiboldBold(11),
+                         .ForeColor = Theme.N400,
                          .AutoSize = True,
-                         .BackColor = Color.Transparent
+                         .BackColor = Theme.Clear
                      }
                  End Function
 
@@ -681,25 +681,25 @@ Public Class AccountantReportsPanelBuilder
                                               h As Integer, bg As Color) As Panel
         Dim row As New Panel With {.Height = h, .BackColor = bg}
         Dim fnt As Font = If(isTotals,
-            New Font("Segoe UI Semibold", 14.0F, FontStyle.Bold),
-            New Font("Segoe UI", 12.5F))
+            Theme.SemiboldBold(14.0F),
+            Theme.Regular(12.5F))
 
         Dim lblAccount As New Label With {
             .Text = account, .Font = fnt,
-            .ForeColor = If(isTotals, MintDark, Color.FromArgb(45, 45, 45)),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .ForeColor = If(isTotals, MintDark, Theme.N800),
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblDebit As New Label With {
             .Text = If(debit = 0, "—", Peso & debit.ToString("N2")),
             .Font = fnt,
-            .ForeColor = If(isTotals, MintDark, If(debit > 0, Color.FromArgb(45, 45, 45), FaintText)),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .ForeColor = If(isTotals, MintDark, If(debit > 0, Theme.N800, FaintText)),
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblCredit As New Label With {
             .Text = If(credit = 0, "—", Peso & credit.ToString("N2")),
             .Font = fnt,
             .ForeColor = If(isTotals, MintDeep, If(credit > 0, MintDeep, FaintText)),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         row.Controls.AddRange({lblAccount, lblDebit, lblCredit})
@@ -718,14 +718,14 @@ Public Class AccountantReportsPanelBuilder
 
         Dim badge As New Label With {
             .Text = If(balanced, "✓  Balanced", "⚠  Out of Balance"),
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            .ForeColor = Color.White,
+            .Font = Theme.SemiboldBold(11),
+            .ForeColor = Theme.White,
             .BackColor = If(balanced, MintPrimary, AccentRed),
             .AutoSize = True,
             .Padding = New Padding(14, 6, 14, 6),
             .Cursor = Cursors.Default
         }
-        RoundLabel(badge, 12)
+        RoundLabel(badge, Theme.RadiusLg)
 
         row.Controls.Add(badge)
         AddHandler row.Resize, Sub() badge.Location = New Point(28, (h - badge.Height) \ 2)
@@ -781,7 +781,7 @@ Public Class AccountantReportsPanelBuilder
             Dim isTot As Boolean = r.Item3
             Dim rH As Integer = If(isTot, TOTAL_H, ROW_H)
             Dim rBg As Color = If(isTot, TotalBg, CardBg)
-            Dim valClr As Color = If(isTot, MintDeep, Color.FromArgb(45, 45, 45))
+            Dim valClr As Color = If(isTot, MintDeep, Theme.N800)
             Dim row As Panel = MakeSheetDataRow(r.Item1, r.Item2, isTot, rH, rBg, valClr)
             row.Top = y : row.Left = 0
             row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
@@ -811,7 +811,7 @@ Public Class AccountantReportsPanelBuilder
             Dim isTot As Boolean = r.Item3
             Dim rH As Integer = If(isTot, TOTAL_H, ROW_H)
             Dim rBg As Color = If(isTot, TotalBg, CardBg)
-            Dim valClr As Color = If(isTot, MintDeep, Color.FromArgb(45, 45, 45))
+            Dim valClr As Color = If(isTot, MintDeep, Theme.N800)
             Dim row As Panel = MakeSheetDataRow(r.Item1, r.Item2, isTot, rH, rBg, valClr)
             row.Top = y : row.Left = 0
             row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
@@ -873,10 +873,10 @@ Public Class AccountantReportsPanelBuilder
 
         Dim lbl As New Label With {
             .Text = title.ToUpper(),
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(11),
             .ForeColor = MintDeep,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         lbl.Location = New Point(28, (h - lbl.PreferredHeight) \ 2)
         hdr.Controls.Add(lbl)
@@ -889,19 +889,19 @@ Public Class AccountantReportsPanelBuilder
         Dim row As New Panel With {.Height = h, .BackColor = bg}
 
         Dim fnt As Font = If(bold,
-            New Font("Segoe UI Semibold", If(bg.Equals(HighlightBg), 16.0F, 12.5F), FontStyle.Bold),
-            New Font("Segoe UI", 12.5F))
+            Theme.SemiboldBold(If(bg.Equals(HighlightBg), 16.0F, 12.5F)),
+            Theme.Regular(12.5F))
 
         Dim lblLabel As New Label With {
             .Text = label, .Font = fnt,
             .ForeColor = If(bg.Equals(HighlightBg), MintDark,
-                            If(bold, Color.FromArgb(45, 45, 45), SubText)),
-            .AutoSize = True, .BackColor = Color.Transparent
+                            If(bold, Theme.N800, SubText)),
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblVal As New Label With {
             .Text = Peso & value.ToString("N2"),
             .Font = fnt, .ForeColor = valClr,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         row.Controls.AddRange({lblLabel, lblVal})
@@ -920,22 +920,22 @@ Public Class AccountantReportsPanelBuilder
     Private Shared Function MakeSectionHeading(title As String,
                                             subtitle As String,
                                             h As Integer) As Panel
-        Dim hdr As New Panel With {.Height = h - 2, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = h - 2, .BackColor = Theme.Clear}
 
         Dim lblTitle As New Label With {
             .Text = title,
-            .Font = New Font("Segoe UI Semibold", 17, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(17),
             .ForeColor = MintDark,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         lblTitle.Location = New Point(26, (h - lblTitle.PreferredHeight) \ 2)
         Dim lblSub As New Label With {
             .Text = subtitle,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         hdr.Controls.AddRange({lblTitle, lblSub})

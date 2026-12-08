@@ -36,19 +36,19 @@ Imports System.Windows.Forms
 ' =============================================================================
 Public Module ChangePasswordModal
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BodyClr As Color = Color.FromArgb(80, 100, 94)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
+    Private ReadOnly BodyClr As Color = Theme.N600
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly MintPrimary As Color = Theme.Primary
     Private ReadOnly MintDark As Color = Theme.Dark
     Private ReadOnly SubText As Color = Theme.SubText
     Private ReadOnly FieldBg As Color = Theme.PageBg
     Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
+    Private ReadOnly ErrClr As Color = Theme.Danger
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const CARD_W As Integer = 430
     Private Const PAD As Integer = 24
     Private Const FIELD_H As Integer = 40
@@ -203,12 +203,12 @@ Public Module ChangePasswordModal
         ' impatient double-click does not fire off a pile of emails.
         Dim lnkResend As New LinkLabel With {
             .Text = "Resend code",
-            .Font = New Font("Segoe UI", 9.0F),
+            .Font = Theme.Regular(9.0F),
             .AutoSize = True,
             .LinkColor = MintPrimary,
             .ActiveLinkColor = MintDark,
-            .DisabledLinkColor = Color.FromArgb(160, 175, 170),
-            .BackColor = Color.Transparent
+            .DisabledLinkColor = Theme.N350,
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lnkResend)
         lnkResend.Location = New Point(CARD_W - PAD - lnkResend.PreferredWidth, y)
@@ -408,14 +408,14 @@ Public Module ChangePasswordModal
     Private Function AddHeader(f As Form, title As String, intro As String) As Integer
         Dim lblTitle As New Label With {
             .Text = title,
-            .Font = New Font("Segoe UI Semibold", 12.0F),
+            .Font = Theme.Semibold(12.0F),
             .ForeColor = TitleClr,
             .AutoSize = False,
             .Location = New Point(PAD, PAD),
             .Size = New Size(CARD_W - PAD * 2, 22),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
-        Dim bodyFont As New Font("Segoe UI", 9.5F)
+        Dim bodyFont As Font = Theme.Regular(9.5F)
         Dim measured As Size = TextRenderer.MeasureText(
             intro, bodyFont, New Size(CARD_W - PAD * 2, 0),
             TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
@@ -426,7 +426,7 @@ Public Module ChangePasswordModal
             .AutoSize = False,
             .Location = New Point(PAD, lblTitle.Bottom + 8),
             .Size = New Size(CARD_W - PAD * 2, Math.Max(20, measured.Height + 4)),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblBody})
         Return lblBody.Bottom
@@ -436,11 +436,11 @@ Public Module ChangePasswordModal
     Private Function AddLabel(f As Form, text As String, y As Integer) As Integer
         Dim lbl As New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(PAD, y),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lbl)
         Return lbl.Bottom
@@ -450,12 +450,12 @@ Public Module ChangePasswordModal
     Private Function AddError(f As Form, y As Integer) As Label
         Dim lblErr As New Label With {
             .Text = "",
-            .Font = New Font("Segoe UI", 9.0F),
+            .Font = Theme.Regular(9.0F),
             .ForeColor = ErrClr,
             .AutoSize = False,
             .Location = New Point(PAD, y),
             .Size = New Size(CARD_W - PAD * 2, 32),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lblErr)
         Return lblErr
@@ -527,7 +527,7 @@ Public Module ChangePasswordModal
 
         Dim txt As New TextBox With {
             .BorderStyle = BorderStyle.None,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .BackColor = FieldBg,
             .ForeColor = TitleClr,
             .Location = New Point(12, (FIELD_H - 20) \ 2),
@@ -538,10 +538,10 @@ Public Module ChangePasswordModal
         ' Show/hide toggle, the same affordance the login screen offers.
         Dim btnEye As New Label With {
             .Text = "SHOW",
-            .Font = New Font("Segoe UI", 7.5F, FontStyle.Bold),
+            .Font = Theme.Bold(7.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
         btnEye.Location = New Point(w - btnEye.PreferredWidth - 12,
@@ -557,7 +557,7 @@ Public Module ChangePasswordModal
             Sub(s As Object, e As PaintEventArgs)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
+                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
                     Using b As New SolidBrush(FieldBg)
                         e.Graphics.FillPath(b, path)
                     End Using
@@ -583,15 +583,15 @@ Public Module ChangePasswordModal
             .Size = size,
             .Location = loc,
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, MintPrimary, Color.FromArgb(243, 246, 244)),
-            .ForeColor = If(isPrimary, Color.White, Color.FromArgb(70, 86, 80))
+            .BackColor = If(isPrimary, MintPrimary, Theme.N50),
+            .ForeColor = If(isPrimary, Theme.White, Theme.N700)
         }
         b.FlatAppearance.BorderSize = 0
 
         Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, MintDark, Color.FromArgb(231, 234, 232))
+        Dim hoverClr As Color = If(isPrimary, MintDark, Theme.N150)
 
         AddHandler b.Paint,
             Sub(s As Object, e As PaintEventArgs)
@@ -603,12 +603,12 @@ Public Module ChangePasswordModal
                 End Using
                 Dim rect = b.ClientRectangle
                 rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, 7)
+                Using path As GraphicsPath = RoundedPath(rect, Theme.RadiusSm)
                     Using br As New SolidBrush(b.BackColor)
                         g.FillPath(br, path)
                     End Using
                     If Not isPrimary Then
-                        Using pen As New Pen(Color.FromArgb(200, 215, 210), 1.0F)
+                        Using pen As New Pen(Theme.N300, 1.0F)
                             g.DrawPath(pen, path)
                         End Using
                     End If
@@ -617,11 +617,11 @@ Public Module ChangePasswordModal
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

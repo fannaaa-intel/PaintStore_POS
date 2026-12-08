@@ -42,12 +42,12 @@ Public Class InventoryReportsPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
-    Private Shared ReadOnly TotalBg As Color = Color.FromArgb(240, 248, 245)
-    Private Shared ReadOnly TabIdle As Color = Color.FromArgb(220, 235, 232)
+    Private Shared ReadOnly TotalBg As Color = Theme.N75
+    Private Shared ReadOnly TabIdle As Color = Theme.N200
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     Private Const SIDE_PAD As Integer = 24
@@ -132,8 +132,8 @@ Public Class InventoryReportsPanelBuilder
     Private Shared Function BuildTitleBar() As Panel
         Dim bar As New Panel With {.BackColor = MintBg, .Height = 76}
         bar.Controls.Add(New Label With {
-            .Text = "Reports", .Font = New Font("Segoe UI", 28, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = "Reports", .Font = Theme.Bold(28),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(SIDE_PAD - 4, 14)
         })
 
@@ -157,14 +157,14 @@ Public Class InventoryReportsPanelBuilder
         Dim bar As New Panel With {.BackColor = MintBg, .Height = 52}
         _tabHost = New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight, .AutoSize = True, .WrapContents = False,
-            .BackColor = Color.Transparent, .Location = New Point(SIDE_PAD, 6)
+            .BackColor = Theme.Clear, .Location = New Point(SIDE_PAD, 6)
         }
         For Each t In Tabs
             Dim key As String = t.key
             Dim b As New Button With {
                 .Text = t.label, .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
                 .Height = 38, .Margin = New Padding(0, 0, 8, 0), .Tag = key,
-                .Font = New Font("Segoe UI Semibold", 10)
+                .Font = Theme.Semibold(10)
             }
             ' NoPrefix: without it "Damage & Adjustments" draws as "Damage _Adjustments".
             b.Width = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPrefix).Width + 40
@@ -178,7 +178,7 @@ Public Class InventoryReportsPanelBuilder
                     End Using
                     Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                     Using br As New SolidBrush(bb.BackColor)
-                        e.Graphics.FillRoundedRectangle(br, rect, 8)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                     TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                         TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
@@ -211,7 +211,7 @@ Public Class InventoryReportsPanelBuilder
         For Each c As Control In _tabHost.Controls
             Dim active As Boolean = CStr(c.Tag) = _activeTab
             c.BackColor = If(active, MintPrimary, TabIdle)
-            c.ForeColor = If(active, Color.White, SubText)
+            c.ForeColor = If(active, Theme.White, SubText)
             c.Invalidate()
         Next
     End Sub
@@ -229,8 +229,8 @@ Public Class InventoryReportsPanelBuilder
         Dim addLabel As Action(Of String) =
             Sub(text As String)
                 Dim l As New Label With {
-                    .Text = text, .Font = New Font("Segoe UI Semibold", 10), .ForeColor = SubText,
-                    .AutoSize = True, .BackColor = Color.Transparent
+                    .Text = text, .Font = Theme.Semibold(10), .ForeColor = SubText,
+                    .AutoSize = True, .BackColor = Theme.Clear
                 }
                 l.Location = New Point(x, TOP_Y + (FilterFields.FIELD_H - l.PreferredHeight) \ 2)
                 _filterBar.Controls.Add(l)
@@ -617,16 +617,16 @@ Public Class InventoryReportsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         ' Heading: report title left, period / as-of right.
-        Dim heading As New Panel With {.Dock = DockStyle.Top, .Height = 64, .BackColor = Color.Transparent}
+        Dim heading As New Panel With {.Dock = DockStyle.Top, .Height = 64, .BackColor = Theme.Clear}
         Dim lblTitle As New Label With {
-            .Text = doc.Title, .Font = New Font("Segoe UI Semibold", 16, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = doc.Title, .Font = Theme.SemiboldBold(16),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(22, 18), .UseMnemonic = False
         }
         Dim lblPeriod As New Label With {
             .Text = If(doc.PeriodValue = "", "", doc.PeriodLabel & ":  " & doc.PeriodValue),
-            .Font = New Font("Segoe UI", 10.5F), .ForeColor = FaintText,
-            .AutoSize = True, .BackColor = Color.Transparent, .UseMnemonic = False
+            .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False
         }
         heading.Controls.AddRange({lblTitle, lblPeriod})
         AddHandler heading.Resize,
@@ -638,14 +638,13 @@ Public Class InventoryReportsPanelBuilder
         AddHandler capStrip.Paint,
             Sub(s, e)
                 Dim caps As String() = cols.Select(Function(c) c.Header.ToUpperInvariant()).ToArray()
-                Using f As New Font("Segoe UI", 9, FontStyle.Bold)
+                Dim f As Font = Theme.Bold(9)
                     DrawCells(e.Graphics, cols, caps, f, SubText, capStrip.Width, 0, capStrip.Height)
-                End Using
             End Sub
 
         ' Rows: one tall canvas inside a scrolling host; only the rows in view
         ' are painted, so a long movement report stays quick to scroll.
-        Dim scrollHost As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = Color.Transparent}
+        Dim scrollHost As New Panel With {.Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = Theme.Clear}
         Dim canvas As New BufferedPanel With {
             .Location = New Point(0, 0), .Height = Math.Max(1, lines.Count * PREVIEW_ROW_H + 8),
             .BackColor = CardBg
@@ -655,8 +654,9 @@ Public Class InventoryReportsPanelBuilder
                 Dim g = e.Graphics
                 Dim first As Integer = Math.Max(0, e.ClipRectangle.Top \ PREVIEW_ROW_H)
                 Dim last As Integer = Math.Min(lines.Count - 1, e.ClipRectangle.Bottom \ PREVIEW_ROW_H)
-                Using fRow As New Font("Segoe UI", 10), fTot As New Font("Segoe UI", 10, FontStyle.Bold),
-                      pen As New Pen(RowDivider, 1), totBg As New SolidBrush(TotalBg)
+                Dim fRow As Font = Theme.Regular(10)
+                Dim fTot As Font = Theme.Bold(10)
+                Using pen As New Pen(RowDivider, 1), totBg As New SolidBrush(TotalBg)
                     For i As Integer = first To last
                         Dim y As Integer = i * PREVIEW_ROW_H
                         Dim isTotal As Boolean = lines(i).Kind = ReportPrinter.RowKind.TableTotal
@@ -682,13 +682,13 @@ Public Class InventoryReportsPanelBuilder
 
         ' Row count under the table.
         Dim dataRows As Integer = lines.Where(Function(r) r.Kind = ReportPrinter.RowKind.TableRow).Count()
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 40, .BackColor = Color.Transparent}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 40, .BackColor = Theme.Clear}
         footer.Controls.Add(New Label With {
             .Text = If(_loadFailed, "Nothing to show.",
                        Num(Math.Max(0, dataRows - If(IsEmptyReport(doc), 1, 0))) & " row(s)   " & ChrW(8226) &
                        "   PDF or Print shows the full report with signatures"),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .Location = New Point(22, 11), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
+            .Location = New Point(22, 11), .BackColor = Theme.Clear
         })
 
         card.Controls.Add(scrollHost)
@@ -750,8 +750,8 @@ Public Class InventoryReportsPanelBuilder
     Private Shared Function MakeActionButton(text As String, width As Integer,
                                              rest As Color, hover As Color) As Button
         Dim b As New Button With {
-            .Text = text, .FlatStyle = FlatStyle.Flat, .Font = New Font("Segoe UI Semibold", 10),
-            .ForeColor = Color.White, .BackColor = rest, .Size = New Size(width, 40),
+            .Text = text, .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(10),
+            .ForeColor = Theme.White, .BackColor = rest, .Size = New Size(width, 40),
             .Cursor = Cursors.Hand, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         b.FlatAppearance.BorderSize = 0
@@ -764,17 +764,17 @@ Public Class InventoryReportsPanelBuilder
                 End Using
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    e.Graphics.FillRoundedRectangle(br, rect, 8)
+                    e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle,
                     bb.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hover
+                                     Motion.FadeBack(b, hover)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = rest
+                                     Motion.FadeBack(b, rest)
                                      b.Invalidate()
                                  End Sub
         Return b

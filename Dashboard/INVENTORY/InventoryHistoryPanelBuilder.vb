@@ -27,7 +27,7 @@ Public Class InventoryHistoryPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -151,14 +151,14 @@ Public Class InventoryHistoryPanelBuilder
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         _scrollHost = New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
 
         Dim colHdr As Panel = BuildColHeader()
         colHdr.Dock = DockStyle.Top
         Dim pagerBar As Panel = BuildPagerBar()
         pagerBar.Dock = DockStyle.Bottom
-        Dim bottomPad As New Panel With {.Dock = DockStyle.Bottom, .Height = 12, .BackColor = Color.Transparent}
+        Dim bottomPad As New Panel With {.Dock = DockStyle.Bottom, .Height = 12, .BackColor = Theme.Clear}
 
         listArea.Controls.Add(bottomPad)
         listArea.Controls.Add(pagerBar)
@@ -195,10 +195,10 @@ Public Class InventoryHistoryPanelBuilder
     Private Shared Function BuildTopRegion() As Panel
         Dim region As New Panel With {.BackColor = MintBg, .Height = 128}
 
-        Dim titleBar As New Panel With {.Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim titleBar As New Panel With {.Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         titleBar.Controls.Add(New Label With {
             .Text = "Transaction History",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark, .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
         })
@@ -213,15 +213,15 @@ Public Class InventoryHistoryPanelBuilder
         titleBar.Controls.Add(searchWrap)
 
         ' ── Filter bar ──────────────────────────────────────────────────────
-        Dim filterBar As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim filterBar As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim x As Integer = SIDE_PAD
         Const TOP_Y As Integer = 11
 
         Dim addLabel As Action(Of String) =
             Sub(text As String)
                 Dim l As New Label With {
-                    .Text = text, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-                    .AutoSize = True, .BackColor = Color.Transparent
+                    .Text = text, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+                    .AutoSize = True, .BackColor = Theme.Clear
                 }
                 l.Location = New Point(x, TOP_Y + (FilterFields.FIELD_H - l.PreferredHeight) \ 2)
                 filterBar.Controls.Add(l)
@@ -291,19 +291,19 @@ Public Class InventoryHistoryPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = searchWrap.ClientRectangle : rc.Inflate(-1, -1)
                 Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, 8)
+                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(focused, MintPrimary, Theme.Border), If(focused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, 8)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.4F)
+                Using p As New Pen(Theme.N350, 1.4F)
                     e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txt As New TextBox With {
-            .Font = New Font("Segoe UI", 10), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10), .BorderStyle = BorderStyle.None,
             .BackColor = CardBg, .ForeColor = SubText, .Text = SEARCH_PLACEHOLDER,
             .Location = New Point(34, 9), .Width = 214
         }
@@ -360,7 +360,7 @@ Public Class InventoryHistoryPanelBuilder
         }
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         For i As Integer = 0 To 3
             grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
@@ -388,19 +388,19 @@ Public Class InventoryHistoryPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         card.Controls.Add(New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
         })
         valueLabel = New Label With {
-            .Text = "0", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
+            .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
+            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
         }
         card.Controls.Add(valueLabel)
         TextFit.FitWidth(valueLabel, card)
         Dim lblSub As New Label With {
-            .Text = subLabel, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Height = 22,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
+            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblSub)
         AddHandler card.Resize, Sub() lblSub.Width = Math.Max(40, card.Width - 36)
@@ -411,7 +411,7 @@ Public Class InventoryHistoryPanelBuilder
     '  COLUMN HEADER — 44px, same x positions as BuildDataRow
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
         Dim labels As Label() = {
             MakeColLabel("DATE"), MakeColLabel("PRODUCT"), MakeColLabel("TYPE"),
             MakeColLabel("QTY"), MakeColLabel("BY"), MakeColLabel("NOTE")
@@ -438,8 +438,8 @@ Public Class InventoryHistoryPanelBuilder
 
     Private Shared Function MakeColLabel(text As String) As Label
         Return New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 10, FontStyle.Bold), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(0, 13), .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(10), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(0, 13), .BackColor = Theme.Clear
         }
     End Function
 
@@ -490,13 +490,13 @@ Public Class InventoryHistoryPanelBuilder
     End Sub
 
     Private Shared Function BuildDataRow(r As InventoryMovements.MovementRow) As Panel
-        Dim p As New BufferedPanel With {.Height = ROW_H, .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = ROW_H, .BackColor = Theme.Clear}
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 3, p.Width - 16, ROW_H - 6), 10)
+                        e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 3, p.Width - 16, ROW_H - 6), Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -507,36 +507,36 @@ Public Class InventoryHistoryPanelBuilder
         Dim mk = Function(text As String, fnt As Font, clr As Color) As Label
                      Return New Label With {
                          .Text = text, .Font = fnt, .ForeColor = clr, .AutoSize = True,
-                         .BackColor = Color.Transparent, .UseMnemonic = False
+                         .BackColor = Theme.Clear, .UseMnemonic = False
                      }
                  End Function
 
-        Dim lblDate As Label = mk(r.CreatedAt.ToString("MMM d, yyyy"), New Font("Segoe UI", 10.5F), Theme.TextDark)
-        Dim lblTime As Label = mk(r.CreatedAt.ToString("h:mm tt"), New Font("Segoe UI", 9), FaintText)
+        Dim lblDate As Label = mk(r.CreatedAt.ToString("MMM d, yyyy"), Theme.Regular(10.5F), Theme.TextDark)
+        Dim lblTime As Label = mk(r.CreatedAt.ToString("h:mm tt"), Theme.Regular(9), FaintText)
 
         Dim lblName As Label = mk(If(r.ProductName = "", "—", r.ProductName),
-                                  New Font("Segoe UI", 10.5F, FontStyle.Bold), MintDark)
+                                  Theme.Bold(10.5F), MintDark)
         lblName.AutoSize = False : lblName.AutoEllipsis = True : lblName.Height = 20
         Dim lblSku As Label = mk(r.Sku & If(r.Category = "", "", "   " & ChrW(8226) & "   " & r.Category),
-                                 New Font("Segoe UI", 9), FaintText)
+                                 Theme.Regular(9), FaintText)
         lblSku.AutoSize = False : lblSku.AutoEllipsis = True : lblSku.Height = 18
 
         Dim typeText As String = r.TypeLabel
         Dim bc = InventoryMovements.BadgeColors(typeText)
-        Dim badge As Label = mk(typeText, New Font("Segoe UI", 9, FontStyle.Bold), bc.fore)
+        Dim badge As Label = mk(typeText, Theme.Bold(9), bc.fore)
         badge.BackColor = bc.back
         badge.Padding = New Padding(10, 4, 10, 4)
-        RoundLabel(badge, 10)
+        RoundLabel(badge, Theme.RadiusMd)
 
         Dim qtyClr As Color = If(r.IsDock, FaintText,
                                  If(r.QtyChange < 0, AccentRed, If(r.QtyChange > 0, PositiveClr, SubText)))
         Dim lblQty As Label = mk(InventoryMovements.Signed(r.QtyChange),
-                                 New Font("Segoe UI", 12.5F, FontStyle.Bold), qtyClr)
+                                 Theme.Bold(12.5F), qtyClr)
 
-        Dim lblBy As Label = mk(If(r.UserName = "", "—", r.UserName), New Font("Segoe UI", 10), SubText)
+        Dim lblBy As Label = mk(If(r.UserName = "", "—", r.UserName), Theme.Regular(10), SubText)
         lblBy.AutoSize = False : lblBy.AutoEllipsis = True : lblBy.Height = 20
 
-        Dim lblNote As Label = mk(If(r.Note = "", "—", r.Note), New Font("Segoe UI", 9.5F),
+        Dim lblNote As Label = mk(If(r.Note = "", "—", r.Note), Theme.Regular(9.5F),
                                   If(r.Note = "", FaintText, SubText))
         lblNote.AutoSize = False : lblNote.AutoEllipsis = True : lblNote.Height = 20
 
@@ -580,10 +580,10 @@ Public Class InventoryHistoryPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         p.Controls.Add(New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(22, 28), .BackColor = Color.Transparent
+            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(22, 28), .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -592,7 +592,7 @@ Public Class InventoryHistoryPanelBuilder
     '  PAGER
     ' =========================================================================
     Private Shared Function BuildPagerBar() As Panel
-        Dim wrapper As New Panel With {.Height = 52, .BackColor = Color.Transparent}
+        Dim wrapper As New Panel With {.Height = 52, .BackColor = Theme.Clear}
         AddHandler wrapper.Paint,
             Sub(s, e)
                 Using dp As New Pen(RowDivider, 1)
@@ -603,8 +603,8 @@ Public Class InventoryHistoryPanelBuilder
         _btnPrev = MakePagerButton("‹")
         _btnNext = MakePagerButton("›")
         _lblPageInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim place As Action =
@@ -645,7 +645,7 @@ Public Class InventoryHistoryPanelBuilder
         Dim b As New Button With {
             .Text = glyph, .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
             .Size = New Size(32, 32), .BackColor = Theme.Border,
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .ForeColor = MintDark, .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         b.FlatAppearance.BorderSize = 0

@@ -32,19 +32,19 @@ Public Class TransactionPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
-    Private Shared ReadOnly CardBorder As Color = Color.FromArgb(220, 232, 228)
+    Private Shared ReadOnly CardBg As Color = Theme.White
+    Private Shared ReadOnly CardBorder As Color = Theme.N200
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TextDark As Color = Theme.TextDark
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
     Private Shared ReadOnly SoftBorder As Color = Theme.BorderMuted
-    Private Shared ReadOnly HeaderBg As Color = Color.FromArgb(0, 100, 84)
-    Private Shared ReadOnly RowAlt As Color = Color.FromArgb(248, 252, 250)
-    Private Shared ReadOnly DangerBack As Color = Color.FromArgb(252, 235, 235)
-    Private Shared ReadOnly DangerFore As Color = Color.FromArgb(163, 45, 45)
-    Private Shared ReadOnly GoldValue As Color = Color.FromArgb(255, 196, 120)
-    Private Shared ReadOnly MutedBg As Color = Color.FromArgb(238, 240, 239)
-    Private Shared ReadOnly MutedFore As Color = Color.FromArgb(150, 160, 156)
+    Private Shared ReadOnly HeaderBg As Color = Theme.Brand700
+    Private Shared ReadOnly RowAlt As Color = Theme.N25
+    Private Shared ReadOnly DangerBack As Color = Theme.DangerBg
+    Private Shared ReadOnly DangerFore As Color = Theme.DangerText
+    Private Shared ReadOnly GoldValue As Color = Theme.WarningBorder
+    Private Shared ReadOnly MutedBg As Color = Theme.N100
+    Private Shared ReadOnly MutedFore As Color = Theme.N400
 
     ' Thumbnail cache so the same file isn't decoded on every render.
     Private Shared ReadOnly _thumbCache As New Dictionary(Of String, Image)
@@ -98,7 +98,7 @@ Public Class TransactionPanelBuilder
     Private Shared _payMethodId As Integer = 0
     Private Shared _payMethodName As String = ""
     Private Shared _activePayBtn As Button = Nothing
-    Private Shared _activePayNormalClr As Color = Color.Transparent
+    Private Shared _activePayNormalClr As Color = Theme.Clear
 
     ' Discount
     Private Shared _discountAmount As Decimal = 0
@@ -210,7 +210,7 @@ Public Class TransactionPanelBuilder
         _payMethodId = 0
         _payMethodName = ""
         _activePayBtn = Nothing
-        _activePayNormalClr = Color.Transparent
+        _activePayNormalClr = Theme.Clear
         _lblItems = Nothing : _lblSubtotal = Nothing
         _btnDiscount = Nothing : _btnHold = Nothing
         _txtSearch = Nothing
@@ -331,7 +331,7 @@ Public Class TransactionPanelBuilder
     ' =========================================================================
     Private Shared Sub BuildLayout(host As Panel)
         Dim outer As New TableLayoutPanel With {
-        .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+        .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
         .ColumnCount = 1, .RowCount = 4,
         .Padding = New Padding(16, 10, 16, 10),   ' uniform padding all sides
         .Margin = New Padding(0)}
@@ -368,16 +368,16 @@ Public Class TransactionPanelBuilder
             End Sub
         Dim lblCashier As New Label With {
             .Text = "CASHIER: " & Session.CurrentFullName.ToUpper(),
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(16, 12)}
+            .Font = Theme.Semibold(10), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(16, 12)}
         Dim lblRegister As New Label With {
-            .Text = "REGISTER: 01", .Font = New Font("Segoe UI", 9),
-            .ForeColor = Color.FromArgb(140, 210, 195), .BackColor = Color.Transparent,
+            .Text = "REGISTER: 01", .Font = Theme.Regular(9),
+            .ForeColor = Theme.Brand200, .BackColor = Theme.Clear,
             .AutoSize = True, .Location = New Point(16, 32)}
         Dim lblDateTime As New Label With {
             .Text = DateTime.Now.ToString("MMM dd, yyyy  |  hh:mm tt"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .AutoSize = True}
+            .Font = Theme.Regular(10), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .AutoSize = True}
         Dim tmr As New Timer With {.Interval = 1000}
         AddHandler tmr.Tick,
             Sub()
@@ -396,9 +396,9 @@ Public Class TransactionPanelBuilder
             End Sub
         ' Quota badge — only shown when quota is set
         _lblQuotaBadge = New Label With {
-            .AutoSize = True, .BackColor = Color.Transparent,
-            .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = Color.White, .Visible = False}
+            .AutoSize = True, .BackColor = Theme.Clear,
+            .Font = Theme.Semibold(9),
+            .ForeColor = Theme.White, .Visible = False}
         bar.Controls.AddRange({lblCashier, lblRegister, lblDateTime, _lblQuotaBadge})
 
         Dim PositionBadge As Action =
@@ -447,8 +447,8 @@ Public Class TransactionPanelBuilder
         Dim isOvertime As Boolean = shiftTotal >= Session.UserQuota
         _lblQuotaBadge.Text = If(isOvertime, " OVERTIME ", " QUOTA MET ")
         _lblQuotaBadge.BackColor = If(isOvertime,
-            Color.FromArgb(220, 80, 50),
-            Color.FromArgb(0, 168, 100))
+            Theme.Danger,
+            Theme.Success)
         _lblQuotaBadge.Visible = shiftTotal >= Session.UserQuota
         _lblQuotaBadge.Invalidate()
     End Sub
@@ -456,7 +456,7 @@ Public Class TransactionPanelBuilder
     Private Shared Function BuildContentArea() As Control
         Dim split As New TableLayoutPanel With {
         .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .Margin = New Padding(0), .Padding = New Padding(0)}
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 60.0F))
         split.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 40.0F))
@@ -474,9 +474,9 @@ Public Class TransactionPanelBuilder
     '  LEFT: CATALOG CARD
     ' =========================================================================
     Private Shared Function BuildCatalogCard() As Control
-        Dim wrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0)}
+        Dim wrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0)}
 
-        Dim card As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim card As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
 
         ' AFTER
         AddHandler card.Paint,
@@ -490,12 +490,12 @@ Public Class TransactionPanelBuilder
 
         ' Shadow
         Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-        Using shadowBrush As New SolidBrush(Color.FromArgb(14, 0, 0, 0))
+        Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
             g.FillRoundedRectangle(shadowBrush, shadowRect, radius)
         End Using
 
         ' Step 1: fill entire card white (rounded)
-        Using fillBrush As New SolidBrush(Color.White)
+        Using fillBrush As New SolidBrush(Theme.White)
             g.FillRoundedRectangle(fillBrush, rect, radius)
         End Using
 
@@ -520,7 +520,7 @@ Public Class TransactionPanelBuilder
 
         Dim bd = radius * 2
 
-        Using pen As New Pen(Color.FromArgb(170, 185, 178), 1.0F)
+        Using pen As New Pen(Theme.N350, 1.0F)
             Dim bp As New GraphicsPath()
             bp.StartFigure()
             ' Left side — start from top of header zone, no gap
@@ -540,7 +540,7 @@ Public Class TransactionPanelBuilder
 
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 4,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0),
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0),
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None}
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))   ' title
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 50))   ' search
@@ -548,7 +548,7 @@ Public Class TransactionPanelBuilder
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F)) ' list
 
         ' Title bar
-        Dim titleRow As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim titleRow As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
 
 
 
@@ -557,11 +557,11 @@ Public Class TransactionPanelBuilder
         ' intentionally empty — card.Paint owns the rounded-top gradient header
     End Sub
         Dim lblSection As New Label With {
-            .Text = "PRODUCT CATALOG", .Font = New Font("Segoe UI", 12, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True}
+            .Text = "PRODUCT CATALOG", .Font = Theme.Bold(12),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True}
         _lblCatalogCount = New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9), .ForeColor = Color.FromArgb(170, 220, 205),
-            .BackColor = Color.Transparent, .AutoSize = True}
+            .Text = "", .Font = Theme.Regular(9), .ForeColor = Theme.Brand200,
+            .BackColor = Theme.Clear, .AutoSize = True}
         titleRow.Controls.AddRange({lblSection, _lblCatalogCount})
         AddHandler titleRow.Resize,
                   Sub()
@@ -581,16 +581,16 @@ Public Class TransactionPanelBuilder
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = searchBox.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, rect, 8) : End Using
-                Using p As New Pen(If(focused, MintPrimary, SoftBorder), If(focused, 1.8F, 1.0F)) : g.DrawRoundedRectangle(p, rect, 8) : End Using
-                Using pen As New Pen(Color.FromArgb(150, 170, 165), 1.6F)
+                Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
+                Using p As New Pen(If(focused, MintPrimary, SoftBorder), If(focused, 1.8F, 1.0F)) : g.DrawRoundedRectangle(p, rect, Theme.RadiusMd) : End Using
+                Using pen As New Pen(Theme.N350, 1.6F)
                     g.DrawEllipse(pen, 12, rect.Height \ 2 - 6, 11, 11)
                     g.DrawLine(pen, 21, rect.Height \ 2 + 4, 26, rect.Height \ 2 + 9)
                 End Using
             End Sub
         Dim showingPlaceholder As Boolean = True
         _txtSearch = New TextBox With {
-            .Font = New Font("Segoe UI", 10.5F), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
             .BackColor = TileBg, .ForeColor = SubText, .Text = "Search products by name or SKU...  (F3)",
             .Location = New Point(38, 9), .Width = 300}
         ' The placeholder is drawn by writing it into the TextBox itself, so every
@@ -660,11 +660,11 @@ Public Class TransactionPanelBuilder
         ' showed a new one, and its products were only findable by search.
         Dim tabHost As New Panel With {.Dock = DockStyle.Fill, .BackColor = TileBg, .Padding = New Padding(10, 6, 10, 4)}
         Dim lblCat As New Label With {
-            .Text = "Category", .Font = New Font("Segoe UI Semibold", 9.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent}
+            .Text = "Category", .Font = Theme.Semibold(9.5F),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear}
         Dim cboCat As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 10.0F), .Cursor = Cursors.Hand,
+            .Font = Theme.Regular(10.0F), .Cursor = Cursors.Hand,
             .IntegralHeight = False, .MaxDropDownItems = 12}
         cboCat.Items.Add(ALL_CATEGORIES)
         For Each c In LoadCategoryNames()
@@ -691,7 +691,7 @@ Public Class TransactionPanelBuilder
         ' List
         Dim listHost As New FlowLayoutPanel With {
     .Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False,
-    .AutoScroll = True, .BackColor = Color.Transparent, .Padding = New Padding(10, 10, 8, 10)}
+    .AutoScroll = True, .BackColor = Theme.Clear, .Padding = New Padding(10, 10, 8, 10)}
         AddHandler listHost.Resize,
             Sub()
                 For Each c As Control In listHost.Controls
@@ -740,7 +740,7 @@ Public Class TransactionPanelBuilder
         If shown = 0 Then
             _catalogHost.Controls.Add(New Label With {
                 .Text = "No products match your search.", .ForeColor = SubText,
-                .Font = New Font("Segoe UI", 10), .AutoSize = False,
+                .Font = Theme.Regular(10), .AutoSize = False,
                 .Height = 40, .Width = _catalogHost.ClientSize.Width - 20,
                 .TextAlign = ContentAlignment.MiddleCenter})
         End If
@@ -769,8 +769,8 @@ Public Class TransactionPanelBuilder
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = row.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(row.BackColor) : g.FillRoundedRectangle(br, rect, 9) : End Using
-                Using pen As New Pen(CardBorder, 1.0F) : g.DrawRoundedRectangle(pen, rect, 9) : End Using
+                Using br As New SolidBrush(row.BackColor) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
+                Using pen As New Pen(CardBorder, 1.0F) : g.DrawRoundedRectangle(pen, rect, Theme.RadiusMd) : End Using
             End Sub
 
         ' Media chip: colour for paint, photo for everything else.
@@ -778,9 +778,9 @@ Public Class TransactionPanelBuilder
         media.Location = New Point(12, 17)
 
         Dim lblName As New Label With {
-            .Text = p.Name, .Font = New Font("Segoe UI Semibold", 10.5F),
+            .Text = p.Name, .Font = Theme.Semibold(10.5F),
             .ForeColor = If(outOfStock, MutedFore, MintDark), .AutoSize = False,
-            .BackColor = Color.Transparent, .Location = New Point(60, 16), .Size = New Size(260, 22),
+            .BackColor = Theme.Clear, .Location = New Point(60, 16), .Size = New Size(260, 22),
             .AutoEllipsis = True, .UseMnemonic = False}
         ' SKU is searchable, so it is shown on the row too -- same "   .   "
         ' separator and 8.5pt SubText treatment as the rest of the subtitle,
@@ -789,21 +789,21 @@ Public Class TransactionPanelBuilder
         If Not String.IsNullOrEmpty(p.Sku) Then subTxt &= "   .   " & p.Sku
         subTxt &= "   .   Stock: " & p.Stock
         Dim lblSub As New Label With {
-            .Text = subTxt, .Font = New Font("Segoe UI", 8.5F),
+            .Text = subTxt, .Font = Theme.Regular(8.5F),
             .ForeColor = If(outOfStock, MutedFore, SubText), .AutoSize = False,
-            .BackColor = Color.Transparent, .Location = New Point(60, 40), .Size = New Size(330, 16),
+            .BackColor = Theme.Clear, .Location = New Point(60, 40), .Size = New Size(330, 16),
             .AutoEllipsis = True, .UseMnemonic = False}
 
         Dim lblPrice As New Label With {
-            .Text = "₱" & p.UnitPrice.ToString("N2"), .Font = New Font("Segoe UI Semibold", 10.5F),
-            .ForeColor = If(outOfStock, MutedFore, Color.FromArgb(50, 70, 65)), .AutoSize = False,
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent}
+            .Text = "₱" & p.UnitPrice.ToString("N2"), .Font = Theme.Semibold(10.5F),
+            .ForeColor = If(outOfStock, MutedFore, Theme.N700), .AutoSize = False,
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear}
 
         ' Add button / out-of-stock tag
         Dim addBtn As New Button With {
             .Text = If(outOfStock, "OUT OF STOCK", "ADD  +"),
-            .FlatStyle = FlatStyle.Flat, .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = If(outOfStock, MutedFore, Color.White),
+            .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(9),
+            .ForeColor = If(outOfStock, MutedFore, Theme.White),
             .BackColor = If(outOfStock, MutedBg, MintPrimary),
             .Cursor = If(outOfStock, Cursors.Default, Cursors.Hand), .Enabled = Not outOfStock}
         addBtn.FlatAppearance.BorderSize = 0
@@ -811,7 +811,7 @@ Public Class TransactionPanelBuilder
             Sub(s, e)
                 Dim bb = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor) : g.FillRoundedRectangle(br, rect, 7) : End Using
+                Using br As New SolidBrush(bb.BackColor) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
@@ -880,12 +880,12 @@ Public Class TransactionPanelBuilder
 
         ' Shadow
         Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-        Using shadowBrush As New SolidBrush(Color.FromArgb(14, 0, 0, 0))
+        Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
             g.FillRoundedRectangle(shadowBrush, shadowRect, radius)
         End Using
 
         ' Fill entire card white (rounded)
-        Using fillBrush As New SolidBrush(Color.White)
+        Using fillBrush As New SolidBrush(Theme.White)
             g.FillRoundedRectangle(fillBrush, rect, radius)
         End Using
 
@@ -906,7 +906,7 @@ Public Class TransactionPanelBuilder
         End Using
 
         ' Border: left + bottom + right only (skip top — covered by rounded header)
-        Using pen As New Pen(Color.FromArgb(170, 185, 178), 1.0F)
+        Using pen As New Pen(Theme.N350, 1.0F)
             Dim bp As New GraphicsPath()
             bp.StartFigure()
             bp.AddLine(rect.X, rect.Y + headerHeight - 1, rect.X, rect.Bottom - radius)
@@ -920,14 +920,14 @@ Public Class TransactionPanelBuilder
 
         Dim layout As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 1, .RowCount = 3,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0),
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0),
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None}
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 52))
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 200))
 
         ' Header
-        Dim header As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
 
 
         AddHandler header.Paint,
@@ -935,11 +935,11 @@ Public Class TransactionPanelBuilder
         ' intentionally empty — card.Paint owns the rounded-top gradient header
     End Sub
         Dim lblTitle As New Label With {
-            .Text = "CART", .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True}
+            .Text = "CART", .Font = Theme.SemiboldBold(11),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True}
         Dim lblCount As New Label With {
-            .Text = "0 items", .Font = New Font("Segoe UI", 9), .ForeColor = Color.FromArgb(170, 220, 205),
-            .BackColor = Color.Transparent, .AutoSize = True, .Name = "cartCount"}
+            .Text = "0 items", .Font = Theme.Regular(9), .ForeColor = Theme.Brand200,
+            .BackColor = Theme.Clear, .AutoSize = True, .Name = "cartCount"}
         header.Controls.AddRange({lblTitle, lblCount})
         AddHandler header.Resize,
             Sub()
@@ -950,7 +950,7 @@ Public Class TransactionPanelBuilder
         ' Cart list
         Dim listHost As New FlowLayoutPanel With {
             .Dock = DockStyle.Fill, .FlowDirection = FlowDirection.TopDown, .WrapContents = False,
-            .AutoScroll = True, .BackColor = Color.Transparent, .Padding = New Padding(10, 10, 8, 10)}
+            .AutoScroll = True, .BackColor = Theme.Clear, .Padding = New Padding(10, 10, 8, 10)}
         AddHandler listHost.Resize,
     Sub()
         Dim availW = listHost.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 6
@@ -961,8 +961,8 @@ Public Class TransactionPanelBuilder
         _cartHost = listHost
 
         ' Summary
-        Dim summary As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(16, 6, 16, 10)}
-        Dim sgrid As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 5, .BackColor = Color.Transparent}
+        Dim summary As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(16, 6, 16, 10)}
+        Dim sgrid As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 5, .BackColor = Theme.Clear}
         sgrid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 55.0F))
         sgrid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 45.0F))
         sgrid.RowStyles.Add(New RowStyle(SizeType.Absolute, 26))
@@ -976,21 +976,21 @@ Public Class TransactionPanelBuilder
         _lblDiscount = MakeStat(sgrid, 2, "DISCOUNT", "P 0.00")
         _lblVat = MakeStat(sgrid, 3, StoreSettings.VatLabel, "P 0.00")
 
-        Dim totalBlock As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0, 8, 0, 0)}
-        Dim totalCard As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim totalBlock As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, 8, 0, 0)}
+        Dim totalCard As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         AddHandler totalCard.Paint,
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect As New Rectangle(1, 1, totalCard.Width - 2, totalCard.Height - 2)
                 If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
-                Using br As New LinearGradientBrush(rect, MintDark, Color.FromArgb(0, 60, 50), 90.0F) : g.FillRoundedRectangle(br, rect, 13) : End Using
+                Using br As New LinearGradientBrush(rect, MintDark, Theme.Brand900, 90.0F) : g.FillRoundedRectangle(br, rect, Theme.RadiusLg) : End Using
             End Sub
         Dim lblTotL As New Label With {.Text = "TOTAL", .Dock = DockStyle.Left, .Width = 90,
-            .TextAlign = ContentAlignment.MiddleLeft, .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(200, 240, 225), .BackColor = Color.Transparent, .Padding = New Padding(14, 0, 0, 0)}
+            .TextAlign = ContentAlignment.MiddleLeft, .Font = Theme.Bold(13),
+            .ForeColor = Theme.Brand100, .BackColor = Theme.Clear, .Padding = New Padding(14, 0, 0, 0)}
         _lblGrandTotal = New Label With {.Text = "P 0.00", .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleRight, .Font = New Font("Segoe UI", 20, FontStyle.Bold),
-            .ForeColor = GoldValue, .BackColor = Color.Transparent, .Padding = New Padding(0, 0, 14, 0)}
+            .TextAlign = ContentAlignment.MiddleRight, .Font = Theme.Bold(20),
+            .ForeColor = GoldValue, .BackColor = Theme.Clear, .Padding = New Padding(0, 0, 14, 0)}
         totalCard.Controls.Add(_lblGrandTotal)
         totalCard.Controls.Add(lblTotL)
         totalBlock.Controls.Add(totalCard)
@@ -1007,9 +1007,9 @@ Public Class TransactionPanelBuilder
 
     Private Shared Function MakeStat(grid As TableLayoutPanel, row As Integer, label As String, value As String) As Label
         Dim l As New Label With {.Text = label, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .BackColor = Color.Transparent}
+            .Font = Theme.Regular(10), .ForeColor = SubText, .BackColor = Theme.Clear}
         Dim v As New Label With {.Text = value, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .Font = New Font("Segoe UI Semibold", 11), .ForeColor = Color.FromArgb(50, 70, 65), .BackColor = Color.Transparent}
+            .Font = Theme.Semibold(11), .ForeColor = Theme.N700, .BackColor = Theme.Clear}
         grid.Controls.Add(l, 0, row)
         grid.Controls.Add(v, 1, row)
         Return v
@@ -1025,7 +1025,7 @@ Public Class TransactionPanelBuilder
             If _cart.Count = 0 Then
                 _cartHost.Controls.Add(New Label With {
                     .Text = "Cart is empty." & Environment.NewLine & "Add products from the catalog.",
-                    .ForeColor = SubText, .Font = New Font("Segoe UI", 10), .AutoSize = False,
+                    .ForeColor = SubText, .Font = Theme.Regular(10), .AutoSize = False,
                     .Height = 60, .Width = _cartHost.ClientSize.Width - 20, .TextAlign = ContentAlignment.MiddleCenter})
             Else
                 For Each kv In _cart
@@ -1085,8 +1085,8 @@ Public Class TransactionPanelBuilder
         Sub(s, e)
             Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
             Dim rect = row.ClientRectangle : rect.Inflate(-1, -1)
-            Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, rect, 9) : End Using
-            Using pen As New Pen(Color.FromArgb(159, 225, 203), 1.2F) : g.DrawRoundedRectangle(pen, rect, 9) : End Using
+            Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
+            Using pen As New Pen(Theme.Brand200, 1.2F) : g.DrawRoundedRectangle(pen, rect, Theme.RadiusMd) : End Using
         End Sub
 
         ' Media chip (same source as the catalog/Item List).
@@ -1101,17 +1101,17 @@ Public Class TransactionPanelBuilder
         ' LEFT: name + unit price + line total stacked
         Dim lblName As New Label With {
         .Text = line.Name,
-        .Font = New Font("Segoe UI Semibold", 10),
+        .Font = Theme.Semibold(10),
         .ForeColor = MintDark, .AutoSize = False,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .TextAlign = ContentAlignment.MiddleLeft,
          .Location = New Point(textX, 10), .Size = New Size(220, 22)}
 
         Dim lblUnit As New Label With {
     .Text = "₱" & line.UnitPrice.ToString("N2") & "  ×  " & line.Qty & "  =  ₱" & (line.UnitPrice * line.Qty).ToString("N2"),
-        .Font = New Font("Segoe UI", 8.5F),
+        .Font = Theme.Regular(8.5F),
         .ForeColor = SubText, .AutoSize = False,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .TextAlign = ContentAlignment.MiddleLeft,
            .Location = New Point(textX, 36), .Size = New Size(220, 18)}
 
@@ -1121,29 +1121,29 @@ Public Class TransactionPanelBuilder
         Sub(s, e)
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
             Dim rect = stepPanel.ClientRectangle : rect.Inflate(-1, -1)
-            Using br As New SolidBrush(CardBg) : e.Graphics.FillRoundedRectangle(br, rect, 7) : End Using
-            Using p2 As New Pen(SoftBorder, 1.2F) : e.Graphics.DrawRoundedRectangle(p2, rect, 7) : End Using
+            Using br As New SolidBrush(CardBg) : e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
+            Using p2 As New Pen(SoftBorder, 1.2F) : e.Graphics.DrawRoundedRectangle(p2, rect, Theme.RadiusSm) : End Using
         End Sub
 
         Dim btnMinus As New Button With {
         .Text = "−", .Size = New Size(26, 26), .Location = New Point(0, 0),
         .FlatStyle = FlatStyle.Flat,
-        .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-        .BackColor = Color.Transparent, .Cursor = Cursors.Hand}
+        .Font = Theme.Regular(11), .ForeColor = SubText,
+        .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
         btnMinus.FlatAppearance.BorderSize = 0
 
         Dim lblQty As New Label With {
         .Text = line.Qty.ToString(),
         .Size = New Size(34, 26), .Location = New Point(27, 0),
         .TextAlign = ContentAlignment.MiddleCenter,
-        .Font = New Font("Segoe UI Semibold", 10.5F),
-        .ForeColor = MintDark, .BackColor = Color.Transparent}
+        .Font = Theme.Semibold(10.5F),
+        .ForeColor = MintDark, .BackColor = Theme.Clear}
 
         Dim btnPlus As New Button With {
         .Text = "+", .Size = New Size(26, 26), .Location = New Point(62, 0),
         .FlatStyle = FlatStyle.Flat,
-        .Font = New Font("Segoe UI", 11), .ForeColor = MintPrimary,
-        .BackColor = Color.Transparent, .Cursor = Cursors.Hand}
+        .Font = Theme.Regular(11), .ForeColor = MintPrimary,
+        .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
         btnPlus.FlatAppearance.BorderSize = 0
 
         AddHandler btnMinus.Click, Sub() SetQty(line.ProductId, line.Qty - 1)
@@ -1154,7 +1154,7 @@ Public Class TransactionPanelBuilder
         Dim btnDel As New Button With {
         .Text = "×", .Size = New Size(24, 24),
         .FlatStyle = FlatStyle.Flat,
-        .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+        .Font = Theme.Bold(10),
         .ForeColor = DangerFore, .BackColor = DangerBack,
         .Cursor = Cursors.Hand}
         btnDel.FlatAppearance.BorderSize = 0
@@ -1168,7 +1168,7 @@ Public Class TransactionPanelBuilder
         AddHandler btnDel.MouseEnter,
         Sub()
             btnDel.BackColor = DangerFore
-            btnDel.ForeColor = Color.White
+            btnDel.ForeColor = Theme.White
             btnDel.Invalidate()
         End Sub
         AddHandler btnDel.MouseLeave,
@@ -1231,10 +1231,10 @@ Public Class TransactionPanelBuilder
     ' Rounded chip: solid colour for paint, clipped photo for everything else,
     ' tinted initial tile as the universal fallback. Mirrors the Item List.
     Private Shared Function BuildMediaChip(p As ProductInfo, size As Integer, outOfStock As Boolean) As Panel
-        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Color.Transparent,
+        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Theme.Clear,
                                    .Cursor = If(outOfStock, Cursors.Default, Cursors.Hand)}
         Dim img As Image = If(p.IsPaint, Nothing, GetThumb(p.ImagePath, size))
-        Dim chipColor As Color = If(outOfStock AndAlso p.IsPaint, Color.FromArgb(200, 205, 203), p.Swatch)
+        Dim chipColor As Color = If(outOfStock AndAlso p.IsPaint, Theme.N300, p.Swatch)
         Dim initial As String = If(String.IsNullOrEmpty(p.Name), "?", p.Name.Substring(0, 1).ToUpperInvariant())
 
         AddHandler box.Paint,
@@ -1253,12 +1253,13 @@ Public Class TransactionPanelBuilder
                         g.Clip = oldClip
                     Else
                         Using br As New SolidBrush(TileBg) : g.FillPath(br, path) : End Using
-                        Using f As New Font("Segoe UI", CSng(size * 0.4), FontStyle.Bold), br As New SolidBrush(MintPrimary)
+                        Dim f As Font = Theme.Bold(CSng(size * 0.4))
+                        Using br As New SolidBrush(MintPrimary)
                             Dim sz = g.MeasureString(initial, f)
                             g.DrawString(initial, f, br, (size - sz.Width) / 2, (size - sz.Height) / 2)
                         End Using
                     End If
-                    Using pen As New Pen(Color.FromArgb(60, 0, 0, 0), 1.0F) : g.DrawPath(pen, path) : End Using
+                    Using pen As New Pen(Theme.Alpha(Theme.Shadow, 60), 1.0F) : g.DrawPath(pen, path) : End Using
                 End Using
             End Sub
         Return box
@@ -1298,7 +1299,7 @@ Public Class TransactionPanelBuilder
     '  PAYMENT BAR + ACTION BAR
     ' =========================================================================
     Private Shared Function BuildPaymentBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0)}
 
         ' One button per payment method, built from the payment_methods table
         ' (in method_id order) rather than a fixed three. A method the admin adds
@@ -1316,7 +1317,7 @@ Public Class TransactionPanelBuilder
 
         Dim count As Integer = names.Count
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .RowCount = 1,
-        .ColumnCount = count, .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)}
+        .ColumnCount = count, .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)}
         For i = 0 To count - 1
             layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F / count))
         Next
@@ -1340,18 +1341,18 @@ Public Class TransactionPanelBuilder
     ' deliberate rather than all identical.
     Private Shared Function PayColorFor(name As String, index As Integer) As (normal As Color, hover As Color)
         Dim n As String = If(name, "").ToLower()
-        If n.IndexOf("cash") >= 0 Then Return (Color.FromArgb(0, 148, 74), Color.FromArgb(0, 100, 55))
-        If n.IndexOf("card") >= 0 Then Return (Color.FromArgb(30, 100, 190), Color.FromArgb(20, 70, 140))
+        If n.IndexOf("cash") >= 0 Then Return (Theme.Success, Theme.SuccessText)
+        If n.IndexOf("card") >= 0 Then Return (Theme.Info, Theme.InfoText)
         If n.IndexOf("wallet") >= 0 OrElse n.IndexOf("gcash") >= 0 OrElse n.IndexOf("maya") >= 0 Then
-            Return (Color.FromArgb(100, 50, 180), Color.FromArgb(70, 30, 140))
+            Return (Theme.Violet, Theme.VioletText)
         End If
         ' Fallback palette for any other method, indexed so two new methods do
         ' not collide on the same colour.
         Dim palette = {
-            (Color.FromArgb(196, 120, 20), Color.FromArgb(150, 90, 12)),
-            (Color.FromArgb(30, 140, 150), Color.FromArgb(20, 100, 110)),
-            (Color.FromArgb(150, 60, 90), Color.FromArgb(110, 40, 66)),
-            (Color.FromArgb(90, 110, 40), Color.FromArgb(64, 80, 26))
+            (Theme.Warning, Theme.WarningText),
+            (Theme.Cyan, Theme.CyanText),
+            (Theme.Rose, Theme.RoseText),
+            (Theme.Olive, Theme.OliveText)
         }
         Dim p = palette(index Mod palette.Length)
         Return (p.Item1, p.Item2)
@@ -1360,8 +1361,8 @@ Public Class TransactionPanelBuilder
     Private Shared Function MakePayBtn(text As String, dbName As String, normalClr As Color, hoverClr As Color, leftMargin As Integer) As Button
         ' F9 takes payment with the first method, so that button carries the hint.
         If _payButtons.Count = 0 Then text &= "  (F9)"
-        Dim btn As New Button With {.Text = text, .Font = New Font("Segoe UI Semibold", 11), .FlatStyle = FlatStyle.Flat,
-            .BackColor = normalClr, .ForeColor = Color.White, .Cursor = Cursors.Hand, .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill}
+        Dim btn As New Button With {.Text = text, .Font = Theme.Semibold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = normalClr, .ForeColor = Theme.White, .Cursor = Cursors.Hand, .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill}
         btn.FlatAppearance.BorderSize = 0
         AddHandler btn.Paint,
             Sub(s, e)
@@ -1370,9 +1371,9 @@ Public Class TransactionPanelBuilder
                 ' Same Muted treatment the action bar uses, so an empty cart reads
                 ' the same way across the whole till.
                 Dim fill As Color = If(b.Enabled, b.BackColor, MutedBg)
-                Using br As New SolidBrush(fill) : g.FillRoundedRectangle(br, rect, 10) : End Using
+                Using br As New SolidBrush(fill) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle,
-                    If(b.Enabled, Color.White, MutedFore),
+                    If(b.Enabled, Theme.White, MutedFore),
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter,
@@ -1504,9 +1505,9 @@ Public Class TransactionPanelBuilder
     End Function
 
     Private Shared Function BuildActionBar() As Control
-        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .Padding = New Padding(0)}
+        Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0)}
         Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 5, .RowCount = 1,
-            .BackColor = Color.Transparent, .Margin = New Padding(0), .Padding = New Padding(0)}
+            .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)}
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 16.0F))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 16.0F))
         layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 18.0F))
@@ -1517,9 +1518,9 @@ Public Class TransactionPanelBuilder
         ' The key hint is part of the caption so the shortcuts are discoverable
         ' without a manual -- an unlabelled shortcut is one nobody learns.
         Dim btnVoid = MakeActionBtn("VOID  (F6)", DangerBack, DangerFore, 0)
-        Dim btnDiscount = MakeActionBtn("DISCOUNT  (F2)", Color.FromArgb(232, 238, 237), SubText, 6)
-        Dim btnHold = MakeActionBtn("HOLD  (F4)", Color.FromArgb(232, 238, 237), SubText, 6)
-        Dim btnRetrieve = MakeActionBtn("RETRIEVE  (F5)", Color.FromArgb(232, 238, 237), SubText, 6)
+        Dim btnDiscount = MakeActionBtn("DISCOUNT  (F2)", Theme.N150, SubText, 6)
+        Dim btnHold = MakeActionBtn("HOLD  (F4)", Theme.N150, SubText, 6)
+        Dim btnRetrieve = MakeActionBtn("RETRIEVE  (F5)", Theme.N150, SubText, 6)
         Dim btnPrint = MakePrimaryBtn("REPRINT  (F7)", 6)
         _btnDiscount = btnDiscount
         _btnHold = btnHold
@@ -1538,7 +1539,7 @@ Public Class TransactionPanelBuilder
     End Function
 
     Private Shared Function MakeActionBtn(text As String, backClr As Color, foreClr As Color, leftMargin As Integer) As Button
-        Dim btn As New Button With {.Text = text, .Font = New Font("Segoe UI Semibold", 9.5F), .FlatStyle = FlatStyle.Flat,
+        Dim btn As New Button With {.Text = text, .Font = Theme.Semibold(9.5F), .FlatStyle = FlatStyle.Flat,
             .BackColor = backClr, .ForeColor = foreClr, .Cursor = Cursors.Hand, .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill}
         btn.FlatAppearance.BorderSize = 0
         AddHandler btn.Paint,
@@ -1549,13 +1550,13 @@ Public Class TransactionPanelBuilder
                 ' button is legible at a glance instead of only failing on click.
                 Dim fill As Color = If(b.Enabled, b.BackColor, MutedBg)
                 Dim fore As Color = If(b.Enabled, b.ForeColor, MutedFore)
-                Using br As New SolidBrush(fill) : g.FillRoundedRectangle(br, rect, 8) : End Using
-                Using p As New Pen(Color.FromArgb(40, fore.R, fore.G, fore.B), 1.0F) : g.DrawRoundedRectangle(p, rect, 8) : End Using
+                Using br As New SolidBrush(fill) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
+                Using p As New Pen(Theme.Alpha(fore, 40), 1.0F) : g.DrawRoundedRectangle(p, rect, Theme.RadiusMd) : End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, fore,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         Dim orig = backClr
-        Dim hover = Color.FromArgb(Math.Max(0, orig.R - 18), Math.Max(0, orig.G - 18), Math.Max(0, orig.B - 18))
+        Dim hover = Theme.Darken(orig, 18)
         AddHandler btn.MouseEnter,
             Sub()
                 If Not btn.Enabled Then Return
@@ -1579,8 +1580,8 @@ Public Class TransactionPanelBuilder
     End Function
 
     Private Shared Function MakePrimaryBtn(text As String, leftMargin As Integer) As Button
-        Dim btn As New Button With {.Text = text, .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White, .Cursor = Cursors.Hand, .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill}
+        Dim btn As New Button With {.Text = text, .Font = Theme.SemiboldBold(11), .FlatStyle = FlatStyle.Flat,
+            .BackColor = MintPrimary, .ForeColor = Theme.White, .Cursor = Cursors.Hand, .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill}
         btn.FlatAppearance.BorderSize = 0
         AddHandler btn.Paint,
             Sub(s, e)
@@ -1588,12 +1589,12 @@ Public Class TransactionPanelBuilder
                 Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
                 If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
                 If b.Enabled Then
-                    Using br As New LinearGradientBrush(rect, MintPrimary, MintDark, 90.0F) : g.FillRoundedRectangle(br, rect, 8) : End Using
+                    Using br As New LinearGradientBrush(rect, MintPrimary, MintDark, 90.0F) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
                 Else
-                    Using br As New SolidBrush(MutedBg) : g.FillRoundedRectangle(br, rect, 8) : End Using
+                    Using br As New SolidBrush(MutedBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
                 End If
                 TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle,
-                    If(b.Enabled, Color.White, MutedFore),
+                    If(b.Enabled, Theme.White, MutedFore),
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter,
@@ -1640,7 +1641,7 @@ Public Class TransactionPanelBuilder
             Try
                 Dim clean = hex.Trim().TrimStart("#"c)
                 If clean.Length = 6 Then
-                    Return Color.FromArgb(
+                    Return Theme.FromRgb(
                         Convert.ToInt32(clean.Substring(0, 2), 16),
                         Convert.ToInt32(clean.Substring(2, 2), 16),
                         Convert.ToInt32(clean.Substring(4, 2), 16))
@@ -1649,11 +1650,11 @@ Public Class TransactionPanelBuilder
             End Try
         End If
         Select Case category.Trim().ToLower()
-            Case "paint", "paints" : Return Color.FromArgb(150, 205, 225)
-            Case "tools", "tool" : Return Color.FromArgb(160, 165, 175)
-            Case "thinner", "thinners", "solvent", "solvents" : Return Color.FromArgb(235, 220, 140)
-            Case "accessories", "accessory" : Return Color.FromArgb(145, 190, 170)
-            Case Else : Return Color.FromArgb(200, 210, 205)
+            Case "paint", "paints" : Return Theme.InfoBorder
+            Case "tools", "tool" : Return Theme.N350
+            Case "thinner", "thinners", "solvent", "solvents" : Return Theme.WarningBorder
+            Case "accessories", "accessory" : Return Theme.Brand200
+            Case Else : Return Theme.N300
         End Select
     End Function
 
@@ -2016,8 +2017,8 @@ Public Class TransactionPanelBuilder
     Private Shared Function PromptDiscount(subtotal As Decimal, currentType As String, currentAmount As Decimal) As (ok As Boolean, dtype As String, amount As Decimal, idNo As String, idName As String)
         Using f As New Form With {.Text = "Apply Discount", .FormBorderStyle = FormBorderStyle.FixedDialog,
                 .StartPosition = FormStartPosition.CenterParent, .MaximizeBox = False, .MinimizeBox = False,
-                .ClientSize = New Size(340, 360), .BackColor = CardBg, .Font = New Font("Segoe UI", 9.5F)}
-            Dim lblSub As New Label With {.Text = "Subtotal:  ₱" & subtotal.ToString("N2"), .Location = New Point(18, 16), .AutoSize = True, .Font = New Font("Segoe UI Semibold", 10), .ForeColor = MintDark}
+                .ClientSize = New Size(340, 360), .BackColor = CardBg, .Font = Theme.Regular(9.5F)}
+            Dim lblSub As New Label With {.Text = "Subtotal:  ₱" & subtotal.ToString("N2"), .Location = New Point(18, 16), .AutoSize = True, .Font = Theme.Semibold(10), .ForeColor = MintDark}
             Dim lblType As New Label With {.Text = "Type", .Location = New Point(18, 52), .AutoSize = True, .ForeColor = SubText}
             Dim cboType As New ComboBox With {.Location = New Point(18, 72), .Width = 140, .DropDownStyle = ComboBoxStyle.DropDownList}
             cboType.Items.AddRange({"None", "Senior", "PWD", "Promo"})
@@ -2032,14 +2033,14 @@ Public Class TransactionPanelBuilder
             ' those types and are mandatory before Apply will close the dialog.
             Dim lblExempt As New Label With {
                 .Location = New Point(18, 160), .AutoSize = False, .Size = New Size(300, 32),
-                .ForeColor = MintDark, .Font = New Font("Segoe UI", 8.5F),
+                .ForeColor = MintDark, .Font = Theme.Regular(8.5F),
                 .Text = "VAT-exempt sale: VAT is removed first, then 20% off the" & Environment.NewLine & "VAT-less base. Rate is fixed by law.", .Visible = False}
             Dim lblIdName As New Label With {.Text = "Cardholder name", .Location = New Point(18, 196), .AutoSize = True, .ForeColor = SubText, .Visible = False}
             Dim txtIdName As New TextBox With {.Location = New Point(18, 216), .Width = 300, .Visible = False}
             Dim lblIdNo As New Label With {.Text = "Senior / PWD ID no.", .Location = New Point(18, 246), .AutoSize = True, .ForeColor = SubText, .Visible = False}
             Dim txtIdNo As New TextBox With {.Location = New Point(18, 266), .Width = 300, .Visible = False}
 
-            Dim lblPreview As New Label With {.Location = New Point(18, 300), .AutoSize = True, .Font = New Font("Segoe UI Semibold", 10), .ForeColor = MintPrimary, .Text = "Discount:  P 0.00"}
+            Dim lblPreview As New Label With {.Location = New Point(18, 300), .AutoSize = True, .Font = Theme.Semibold(10), .ForeColor = MintPrimary, .Text = "Discount:  P 0.00"}
 
             ' Preview runs through the same helper the sale itself uses, so the
             ' figure quoted here is exactly what will be charged and recorded.
@@ -2084,10 +2085,10 @@ Public Class TransactionPanelBuilder
                 End Sub
 
             Dim btnOk As New Button With {.Text = "Apply", .Location = New Point(176, 320),
-                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Color.White}
+                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White}
             btnOk.FlatAppearance.BorderSize = 0
             Dim btnCancel As New Button With {.Text = "Cancel", .DialogResult = DialogResult.Cancel, .Location = New Point(254, 320),
-                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = Color.FromArgb(232, 238, 237), .ForeColor = SubText}
+                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N150, .ForeColor = SubText}
             btnCancel.FlatAppearance.BorderSize = 0
 
             ' Validated on click rather than via DialogResult: an exempt sale
@@ -2492,15 +2493,15 @@ Public Class TransactionPanelBuilder
     Private Shared Function PromptPickSale(title As String, items As List(Of (id As Long, text As String))) As Long
         Using f As New Form With {.Text = title, .FormBorderStyle = FormBorderStyle.FixedDialog,
                 .StartPosition = FormStartPosition.CenterParent, .MaximizeBox = False, .MinimizeBox = False,
-                .ClientSize = New Size(420, 320), .BackColor = CardBg, .Font = New Font("Segoe UI", 9.5F)}
-            Dim lst As New ListBox With {.Location = New Point(16, 16), .Size = New Size(388, 248), .Font = New Font("Consolas", 9.5F)}
+                .ClientSize = New Size(420, 320), .BackColor = CardBg, .Font = Theme.Regular(9.5F)}
+            Dim lst As New ListBox With {.Location = New Point(16, 16), .Size = New Size(388, 248), .Font = Theme.Mono(9.5F)}
             For Each it In items : lst.Items.Add(it.text) : Next
             If lst.Items.Count > 0 Then lst.SelectedIndex = 0
             Dim btnOk As New Button With {.Text = "OK", .DialogResult = DialogResult.OK, .Location = New Point(252, 276),
-                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Color.White}
+                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White}
             btnOk.FlatAppearance.BorderSize = 0
             Dim btnCancel As New Button With {.Text = "Cancel", .DialogResult = DialogResult.Cancel, .Location = New Point(332, 276),
-                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = Color.FromArgb(232, 238, 237), .ForeColor = SubText}
+                .Size = New Size(72, 30), .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N150, .ForeColor = SubText}
             btnCancel.FlatAppearance.BorderSize = 0
             f.Controls.AddRange({lst, btnOk, btnCancel})
             f.AcceptButton = btnOk : f.CancelButton = btnCancel

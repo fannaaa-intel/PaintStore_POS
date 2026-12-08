@@ -17,7 +17,7 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 Public Module LowStockAlert
 
-    Private ReadOnly BadgeRed As Color = Color.FromArgb(211, 47, 47)
+    Private ReadOnly BadgeRed As Color = Theme.Danger
 
     ' THE low-stock rule, for every screen: an item needs restocking once it
     ' is at, or within 25% above, its restock level (out of stock included).
@@ -60,7 +60,7 @@ Public Module LowStockAlert
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
 
-        Using f As New Font("Segoe UI", If(collapsed, 7.5F, 9.0F), FontStyle.Bold)
+        Dim f As Font = Theme.Bold(If(collapsed, 7.5F, 9.0F))
             Dim sz As Size = TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding)
             Dim h As Integer = If(collapsed, 16, 22)
             Dim w As Integer = Math.Max(h, sz.Width + If(collapsed, 8, 14))
@@ -79,9 +79,8 @@ Public Module LowStockAlert
                     g.FillPath(br, path)
                 End Using
             End Using
-            TextRenderer.DrawText(g, text, f, rect, Color.White,
+            TextRenderer.DrawText(g, text, f, rect, Theme.White,
                 TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding)
-        End Using
     End Sub
 
     ' Login notice. Returns True when the user chose to open the list now.

@@ -42,25 +42,25 @@ Public Class AdminProcurementOverviewPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
-    Private Shared ReadOnly AccentAmber As Color = Color.FromArgb(210, 140, 40)
+    Private Shared ReadOnly AccentAmber As Color = Theme.Warning
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     Private Shared ReadOnly BadgeGood As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(220, 248, 240))
+        (Theme.Brand700, Theme.Brand100)
     Private Shared ReadOnly BadgeWarn As (fore As Color, back As Color) =
-        (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
+        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly BadgeBad As (fore As Color, back As Color) =
-        (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
+        (Theme.DangerText, Theme.DangerBg)
     Private Shared ReadOnly BadgeInfo As (fore As Color, back As Color) =
-        (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250))
+        (Theme.InfoText, Theme.InfoBg)
     Private Shared ReadOnly BadgeNeutral As (fore As Color, back As Color) =
-        (Color.FromArgb(120, 120, 120), Color.FromArgb(238, 238, 238))
+        (Theme.N500, Theme.N100)
 
     ' Must match the admin dashboard's Pending POs tile exactly.
     Private Const PENDING_PO_SQL As String =
@@ -617,7 +617,7 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -629,7 +629,7 @@ Public Class AdminProcurementOverviewPanelBuilder
         pagerBar.Dock = DockStyle.Bottom
 
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = 12, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = 12, .BackColor = Theme.Clear
         }
 
         ' bottomPad added before pagerBar so the gap sits between the last row
@@ -673,11 +673,11 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         ' ── Title bar ────────────────────────────────────────────────────────
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         titleBar.Controls.Add(New Label With {
             .Text = "Procurement Overview",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -686,14 +686,14 @@ Public Class AdminProcurementOverviewPanelBuilder
         ' Purchase requests are decided here; the other two tabs only watch.
         Dim pill As New Label With {
             .Text = If(_activeTab = 1, "Approve / reject requests", "Read-only"),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = SubText,
-            .BackColor = Color.FromArgb(232, 238, 236),
+            .BackColor = Theme.N150,
             .AutoSize = True,
             .Padding = New Padding(10, 5, 10, 5),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(pill, 12)
+        RoundLabel(pill, Theme.RadiusLg)
 
         AddHandler titleBar.Resize,
             Sub()
@@ -705,12 +705,12 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         ' ── Tab strip (segment pills) ────────────────────────────────────────
         Dim tabBar As New Panel With {
-            .Height = 52, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 52, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         Dim tabHost As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .WrapContents = False,
             .Location = New Point(SIDE_PAD, 8)
         }
@@ -732,14 +732,14 @@ Public Class AdminProcurementOverviewPanelBuilder
                 Sub(active As Boolean, hover As Boolean)
                     If active Then
                         tab.BackColor = MintPrimary
-                        tab.ForeColor = Color.White
+                        tab.ForeColor = Theme.White
                         tab.Font = Theme.Semibold(9.5F)
                     ElseIf hover Then
-                        tab.BackColor = Color.FromArgb(210, 240, 235)
+                        tab.BackColor = Theme.Brand100
                         tab.ForeColor = MintDark
                         tab.Font = Theme.Regular(9.5F)
                     Else
-                        tab.BackColor = Color.FromArgb(220, 235, 232)
+                        tab.BackColor = Theme.N200
                         tab.ForeColor = SubText
                         tab.Font = Theme.Regular(9.5F)
                     End If
@@ -753,7 +753,7 @@ Public Class AdminProcurementOverviewPanelBuilder
                     g.SmoothingMode = SmoothingMode.AntiAlias
                     Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                     Using br As New SolidBrush(bb.BackColor)
-                        g.FillRoundedRectangle(br, rect, 8)
+                        g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                     TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                         TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -771,15 +771,15 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         ' ── Filter bar (per tab) ─────────────────────────────────────────────
         Dim filterBar As New Panel With {
-            .Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         Dim x As Integer = SIDE_PAD
 
         ' Date range only applies to purchase orders (order_date).
         If _activeTab = 0 Then
             Dim lblFrom As New Label With {
-                .Text = "From", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(x, 19), .BackColor = Color.Transparent
+                .Text = "From", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+                .AutoSize = True, .Location = New Point(x, 19), .BackColor = Theme.Clear
             }
             ' Declared first so each picker can nudge the other when the
             ' range inverts; assigned immediately below.
@@ -798,9 +798,9 @@ Public Class AdminProcurementOverviewPanelBuilder
             boxFrom.Location = New Point(x + 44, 11)
 
             Dim lblTo As New Label With {
-                .Text = "To", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+                .Text = "To", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
                 .AutoSize = True, .Location = New Point(boxFrom.Right + 16, 19),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
 
             boxTo = FilterFields.MakeDateField(132, _toDate,
@@ -819,8 +819,8 @@ Public Class AdminProcurementOverviewPanelBuilder
         End If
 
         Dim lblStatus As New Label With {
-            .Text = "Status", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(x, 19), .BackColor = Color.Transparent
+            .Text = "Status", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(x, 19), .BackColor = Theme.Clear
         }
         Dim statusNames As New List(Of String) From {ALL_STATUS}
         For Each st In StatusesForTab()
@@ -868,7 +868,7 @@ Public Class AdminProcurementOverviewPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
@@ -892,20 +892,20 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         card.Controls.Add(New Label With {
             .Text = If(_sumCaptions(i), ""),
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
 
         _sumLabels(i) = New Label With {
             .Text = If(_sumValues(i), "—"),
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = _sumColors(i),
             .AutoSize = True,
             .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(_sumLabels(i))
 
@@ -913,12 +913,12 @@ Public Class AdminProcurementOverviewPanelBuilder
         ' from the caption rather than threaded through all 24 SetSummary calls.
         _sumSubLabels(i) = New Label With {
             .Text = SubLabelFor(If(_sumCaptions(i), "")),
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
             .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(_sumSubLabels(i))
         Return card
@@ -942,7 +942,7 @@ Public Class AdminProcurementOverviewPanelBuilder
     '  COLUMN HEADER  —  per tab
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
 
         Dim texts As String()
         Dim stops As Double()
@@ -985,11 +985,11 @@ Public Class AdminProcurementOverviewPanelBuilder
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
         Return New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Font = Theme.Bold(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = loc,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
     End Function
 
@@ -1056,14 +1056,14 @@ Public Class AdminProcurementOverviewPanelBuilder
 
     ' Shared row chrome: hover pill and bottom divider.
     Private Shared Function NewRowShell(height As Integer, accent As Color) As BufferedPanel
-        Dim p As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -1076,37 +1076,37 @@ Public Class AdminProcurementOverviewPanelBuilder
     Private Shared Function MakeBadge(text As String, clr As (fore As Color, back As Color)) As Label
         Dim b As New Label With {
             .Text = If(text = "", "—", text),
-            .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+            .Font = Theme.Bold(9),
             .ForeColor = clr.fore,
             .BackColor = clr.back,
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4)
         }
-        RoundLabel(b, 10)
+        RoundLabel(b, Theme.RadiusMd)
         Return b
     End Function
 
     Private Shared Function Strong(text As String) As Label
         Return New Label With {
             .Text = If(text = "", "—", text),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(11),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
     End Function
 
     Private Shared Function Normal(text As String) As Label
         Return New Label With {
             .Text = If(text = "", "—", text),
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
     End Function
 
     Private Shared Function Faint(text As String) As Label
         Return New Label With {
             .Text = If(text = "", "—", text),
-            .Font = New Font("Segoe UI", 9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
     End Function
 
@@ -1124,8 +1124,8 @@ Public Class AdminProcurementOverviewPanelBuilder
         Dim badge = MakeBadge(r.Status, badgeClr)
         Dim lblTotal As New Label With {
             .Text = Money(r.TotalCost),
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
-            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(12),
+            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         p.Controls.AddRange({lblNo, lblBy, lblSupplier, lblOrdered, lblExpected, badge, lblTotal})
@@ -1176,20 +1176,20 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         Dim lblNote As New Label With {
             .Text = noteText,
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = If(r.IsMultiLine, SubText, FaintText),
             .AutoSize = False,
             .AutoEllipsis = True,
             .Height = 16,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Total units across every line, so the number beside a basket is the
         ' whole basket rather than just its first product.
         Dim lblQty As New Label With {
             .Text = If(r.IsMultiLine, r.TotalUnits, r.QtyRequested).ToString("N0"),
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(13),
+            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblBy = Normal(r.RequestedBy)
         Dim badge = MakeBadge(r.Status, badgeClr)
@@ -1199,11 +1199,11 @@ Public Class AdminProcurementOverviewPanelBuilder
         Dim btnReview As Label = Nothing
         If r.Status = "Pending" Then
             btnReview = New Label With {
-                .Text = "Review  " & ChrW(8250), .Font = New Font("Segoe UI Semibold", 9.5F),
-                .ForeColor = Color.White, .BackColor = MintPrimary,
+                .Text = "Review  " & ChrW(8250), .Font = Theme.Semibold(9.5F),
+                .ForeColor = Theme.White, .BackColor = MintPrimary,
                 .AutoSize = True, .Padding = New Padding(14, 6, 14, 6), .Cursor = Cursors.Hand
             }
-            RoundLabel(btnReview, 12)
+            RoundLabel(btnReview, Theme.RadiusLg)
         End If
 
         p.Controls.AddRange({lblProduct, lblNote, lblQty, lblBy, badge, lblWhen})
@@ -1256,15 +1256,15 @@ Public Class AdminProcurementOverviewPanelBuilder
                                   r.ValidUntil.Date < DateTime.Today)
         Dim lblValid As New Label With {
             .Text = "valid to " & DateOrDash(r.ValidUntil, "MMM d, yyyy"),
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = If(expired, AccentRed, FaintText),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim badge = MakeBadge(r.Status, badgeClr)
         Dim lblTotal As New Label With {
             .Text = Money(r.TotalAmount),
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
-            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(12),
+            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         p.Controls.AddRange({lblNo, lblBy, lblSupplier, lblCreated, lblValid, badge, lblTotal})
@@ -1322,14 +1322,14 @@ Public Class AdminProcurementOverviewPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -1338,7 +1338,7 @@ Public Class AdminProcurementOverviewPanelBuilder
     '  PAGER
     ' =========================================================================
     Private Shared Function BuildPagerBar() As Panel
-        Dim wrapper As New Panel With {.Height = 52, .BackColor = Color.Transparent}
+        Dim wrapper As New Panel With {.Height = 52, .BackColor = Theme.Clear}
 
         AddHandler wrapper.Paint,
             Sub(s, e)
@@ -1349,23 +1349,23 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         _btnPrev = New Button With {
             .Text = "‹", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Size = New Size(32, 32), .BackColor = Theme.N200,
+            .ForeColor = MintDark, .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnPrev.FlatAppearance.BorderSize = 0
 
         _btnNext = New Button With {
             .Text = "›", .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Size = New Size(32, 32), .BackColor = Theme.N200,
+            .ForeColor = MintDark, .Font = Theme.Bold(14),
             .TextAlign = ContentAlignment.MiddleCenter
         }
         _btnNext.FlatAppearance.BorderSize = 0
 
         _lblPageInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         AddHandler wrapper.Resize,
@@ -1425,7 +1425,7 @@ Public Class AdminProcurementOverviewPanelBuilder
             .Text = text,
             .Size = New Size(width, 34),
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .Cursor = Cursors.Hand,
             .BackColor = backClr,
             .ForeColor = foreClr,
@@ -1433,9 +1433,7 @@ Public Class AdminProcurementOverviewPanelBuilder
         }
         b.FlatAppearance.BorderSize = 0
         Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Color.FromArgb(Math.Max(0, backClr.R - 12),
-                                               Math.Max(0, backClr.G - 12),
-                                               Math.Max(0, backClr.B - 12))
+        Dim hoverClr As Color = Theme.Darken(backClr, 12)
         AddHandler b.Paint,
             Sub(s, e)
                 Dim bb = CType(s, Button)
@@ -1443,17 +1441,17 @@ Public Class AdminProcurementOverviewPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 8)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

@@ -9,13 +9,13 @@ Public Module PaymentPromptModal
         ReferenceNumber
     End Enum
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly SubText As Color = Color.FromArgb(120, 140, 134)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly SubText As Color = Theme.N400
     Private ReadOnly FieldBg As Color = Theme.PageBg
     Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
+    Private ReadOnly BorderClr As Color = Theme.N350
 
-    Private Const RADIUS As Integer = 10
+    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const CARD_W As Integer = 380
     Private Const PAD As Integer = 24
 
@@ -27,13 +27,13 @@ Public Module PaymentPromptModal
         Dim normalClr As Color, darkClr As Color, title As String
         Select Case methodName
             Case "Cash"
-                normalClr = Color.FromArgb(0, 148, 74) : darkClr = Color.FromArgb(0, 90, 50)
+                normalClr = Theme.Success : darkClr = Theme.SuccessText
                 title = "Cash Payment"
             Case "Card"
-                normalClr = Color.FromArgb(30, 100, 190) : darkClr = Color.FromArgb(15, 60, 130)
+                normalClr = Theme.Info : darkClr = Theme.InfoText
                 title = "Card Payment"
             Case Else
-                normalClr = Color.FromArgb(100, 50, 180) : darkClr = Color.FromArgb(60, 25, 120)
+                normalClr = Theme.Violet : darkClr = Theme.VioletText
                 title = methodName & " Payment"
         End Select
 
@@ -48,7 +48,7 @@ Public Module PaymentPromptModal
 
         ' === Header (gradient, themed per method) ===
         Dim headerH As Integer = 78
-        Dim header As New Panel With {.Size = New Size(CARD_W, headerH), .Location = New Point(0, 0), .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Size = New Size(CARD_W, headerH), .Location = New Point(0, 0), .BackColor = Theme.Clear}
         AddHandler header.Paint,
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
@@ -67,14 +67,14 @@ Public Module PaymentPromptModal
             End Sub
 
         Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI Semibold", 13.0F),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = False,
+            .Text = title, .Font = Theme.Semibold(13.0F),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = False,
             .Location = New Point(PAD + 38, 16), .Size = New Size(CARD_W - PAD * 2 - 38, 22)
         }
         Dim lblGrand As New Label With {
             .Text = "Grand Total:  P " & grandTotal.ToString("N2"),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = Color.FromArgb(225, 240, 235),
-            .BackColor = Color.Transparent, .AutoSize = False,
+            .Font = Theme.Regular(9.5F), .ForeColor = Theme.Brand50,
+            .BackColor = Theme.Clear, .AutoSize = False,
             .Location = New Point(PAD + 38, 40), .Size = New Size(CARD_W - PAD * 2 - 38, 18)
         }
         header.Controls.AddRange({lblTitle, lblGrand})
@@ -83,31 +83,31 @@ Public Module PaymentPromptModal
         Dim fieldLabel As String = If(kind = FieldKind.AmountTendered, "Amount Tendered",
             If(methodName = "Card", "Card Approval / Reference No.", methodName & " Reference No."))
         Dim lblField As New Label With {
-            .Text = fieldLabel, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(PAD, headerH + 18), .BackColor = Color.Transparent
+            .Text = fieldLabel, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(PAD, headerH + 18), .BackColor = Theme.Clear
         }
 
         Dim fieldBoxH As Integer = 50
-        Dim fieldBox As New Panel With {.Location = New Point(PAD, lblField.Bottom + 6), .Size = New Size(CARD_W - PAD * 2, fieldBoxH), .BackColor = Color.Transparent}
+        Dim fieldBox As New Panel With {.Location = New Point(PAD, lblField.Bottom + 6), .Size = New Size(CARD_W - PAD * 2, fieldBoxH), .BackColor = Theme.Clear}
         Dim focused As Boolean = False
         AddHandler fieldBox.Paint,
             Sub(s, e)
                 Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = fieldBox.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(FieldBg) : g.FillRoundedRectangle(br, rect, 9) : End Using
-                Using p As New Pen(If(focused, normalClr, FieldBorder), If(focused, 1.8F, 1.0F)) : g.DrawRoundedRectangle(p, rect, 9) : End Using
+                Using br As New SolidBrush(FieldBg) : g.FillRoundedRectangle(br, rect, Theme.RadiusMd) : End Using
+                Using p As New Pen(If(focused, normalClr, FieldBorder), If(focused, 1.8F, 1.0F)) : g.DrawRoundedRectangle(p, rect, Theme.RadiusMd) : End Using
             End Sub
 
         Dim txtX As Integer = 14
         If kind = FieldKind.AmountTendered Then
-            Dim lblPrefix As New Label With {.Text = "P", .Font = New Font("Segoe UI Semibold", 16.0F), .ForeColor = normalClr, .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(14, 12)}
+            Dim lblPrefix As New Label With {.Text = "P", .Font = Theme.Semibold(16.0F), .ForeColor = normalClr, .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(14, 12)}
             fieldBox.Controls.Add(lblPrefix)
             txtX = 14 + lblPrefix.PreferredWidth + 8
         End If
 
         Dim txt As New TextBox With {
-            .Font = New Font("Segoe UI Semibold", 16.0F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = Color.FromArgb(35, 50, 46),
+            .Font = Theme.Semibold(16.0F), .BorderStyle = BorderStyle.None,
+            .BackColor = FieldBg, .ForeColor = Theme.N800,
             .Text = defaultValue, .Location = New Point(txtX, 11), .Width = CARD_W - PAD * 2 - txtX - 14
         }
         AddHandler txt.Enter,
@@ -150,9 +150,9 @@ Public Module PaymentPromptModal
         Dim lblChange As Label = Nothing
         If kind = FieldKind.AmountTendered Then
             lblChange = New Label With {
-                .Text = "", .Font = New Font("Segoe UI Semibold", 10.0F), .ForeColor = SubText,
+                .Text = "", .Font = Theme.Semibold(10.0F), .ForeColor = SubText,
                 .AutoSize = False, .Location = New Point(PAD, fieldBox.Bottom + 8),
-                .Size = New Size(CARD_W - PAD * 2, 20), .BackColor = Color.Transparent
+                .Size = New Size(CARD_W - PAD * 2, 20), .BackColor = Theme.Clear
             }
             Dim updateChange As Action =
                 Sub()
@@ -161,10 +161,10 @@ Public Module PaymentPromptModal
                         Dim diff = v - grandTotal
                         If diff >= 0 Then
                             lblChange.Text = "Change Due:  P " & diff.ToString("N2")
-                            lblChange.ForeColor = Color.FromArgb(0, 130, 70)
+                            lblChange.ForeColor = Theme.SuccessText
                         Else
                             lblChange.Text = "Short by:  P " & Math.Abs(diff).ToString("N2")
-                            lblChange.ForeColor = Color.FromArgb(190, 60, 60)
+                            lblChange.ForeColor = Theme.DangerText
                         End If
                     Else
                         lblChange.Text = ""
@@ -180,15 +180,15 @@ Public Module PaymentPromptModal
 
         Dim btnCancel As New Button With {
             .Text = "Cancel", .Size = New Size(btnW, btnH), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F), .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.Cancel, .BackColor = Color.FromArgb(243, 246, 244), .ForeColor = Color.FromArgb(70, 86, 80),
+            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
+            .DialogResult = DialogResult.Cancel, .BackColor = Theme.N50, .ForeColor = Theme.N700,
             .Location = New Point(CARD_W - PAD - btnW * 2 - gap, btnTop)
         }
         btnCancel.FlatAppearance.BorderSize = 0
         Dim btnOk As New Button With {
             .Text = "Confirm", .Size = New Size(btnW, btnH), .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F), .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.OK, .ForeColor = Color.White,
+            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
+            .DialogResult = DialogResult.OK, .ForeColor = Theme.White,
             .Location = New Point(CARD_W - PAD - btnW, btnTop)
         }
         btnOk.FlatAppearance.BorderSize = 0
@@ -196,25 +196,25 @@ Public Module PaymentPromptModal
             Sub(s, e)
                 Dim b = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New LinearGradientBrush(rect, normalClr, darkClr, 90.0F) : g.FillRoundedRectangle(br, rect, 7) : End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                Using br As New LinearGradientBrush(rect, normalClr, darkClr, 90.0F) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
+                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, Theme.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btnCancel.Paint,
             Sub(s, e)
                 Dim b = CType(s, Button) : Dim g = e.Graphics : g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(b.BackColor) : g.FillRoundedRectangle(br, rect, 7) : End Using
-                Using p As New Pen(Color.FromArgb(200, 215, 210), 1.0F) : g.DrawRoundedRectangle(p, rect, 7) : End Using
+                Using br As New SolidBrush(b.BackColor) : g.FillRoundedRectangle(br, rect, Theme.RadiusSm) : End Using
+                Using p As New Pen(Theme.N300, 1.0F) : g.DrawRoundedRectangle(p, rect, Theme.RadiusSm) : End Using
                 TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btnCancel.MouseEnter,
             Sub()
-                btnCancel.BackColor = Color.FromArgb(231, 235, 233)
+                btnCancel.BackColor = Theme.N150
                 btnCancel.Invalidate()
             End Sub
         AddHandler btnCancel.MouseLeave,
             Sub()
-                btnCancel.BackColor = Color.FromArgb(243, 246, 244)
+                btnCancel.BackColor = Theme.N50
                 btnCancel.Invalidate()
             End Sub
 
@@ -274,19 +274,19 @@ Public Module PaymentPromptModal
 
     Private Sub DrawMethodIcon(g As Graphics, methodName As String, r As Rectangle)
         g.SmoothingMode = SmoothingMode.AntiAlias
-        Using pen As New Pen(Color.White, 1.8F)
+        Using pen As New Pen(Theme.White, 1.8F)
             Select Case methodName
                 Case "Cash"
                     Dim rr As New Rectangle(r.X, r.Y + 4, r.Width, r.Height - 8)
-                    g.DrawRoundedRectangle(pen, rr, 4)
+                    g.DrawRoundedRectangle(pen, rr, Theme.RadiusXs)
                     g.DrawEllipse(pen, rr.X + rr.Width \ 2 - 4, rr.Y + rr.Height \ 2 - 4, 8, 8)
                 Case "Card"
                     Dim rr As New Rectangle(r.X, r.Y + 2, r.Width, r.Height - 4)
-                    g.DrawRoundedRectangle(pen, rr, 4)
+                    g.DrawRoundedRectangle(pen, rr, Theme.RadiusXs)
                     g.DrawLine(pen, rr.X, rr.Y + 8, rr.Right, rr.Y + 8)
                 Case Else ' E-Wallet
                     Dim rr As New Rectangle(r.X, r.Y + 2, r.Width - 4, r.Height - 4)
-                    g.DrawRoundedRectangle(pen, rr, 4)
+                    g.DrawRoundedRectangle(pen, rr, Theme.RadiusXs)
                     g.DrawEllipse(pen, rr.Right - 6, rr.Y + rr.Height \ 2 - 3, 6, 6)
             End Select
         End Using

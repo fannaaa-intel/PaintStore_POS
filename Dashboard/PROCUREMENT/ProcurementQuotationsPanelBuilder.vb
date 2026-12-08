@@ -37,7 +37,7 @@ Public Class ProcurementQuotationsPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
@@ -45,21 +45,21 @@ Public Class ProcurementQuotationsPanelBuilder
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly NegativeClr As Color = Theme.Danger
     Private Shared ReadOnly WarningClr As Color = Theme.Warning
-    Private Shared ReadOnly InputBorder As Color = Color.FromArgb(214, 224, 220)
-    Private Shared ReadOnly MintHover As Color = Color.FromArgb(0, 150, 127)
-    Private Shared ReadOnly DeepHover As Color = Color.FromArgb(0, 112, 94)
+    Private Shared ReadOnly InputBorder As Color = Theme.N200
+    Private Shared ReadOnly MintHover As Color = Theme.Brand600
+    Private Shared ReadOnly DeepHover As Color = Theme.Brand700
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     Private Shared ReadOnly BadgeGood As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(220, 248, 240))
+        (Theme.Brand700, Theme.Brand100)
     Private Shared ReadOnly BadgeWarn As (fore As Color, back As Color) =
-        (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
+        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly BadgeBad As (fore As Color, back As Color) =
-        (Color.FromArgb(180, 40, 40), Color.FromArgb(255, 233, 233))
+        (Theme.DangerText, Theme.DangerBg)
     Private Shared ReadOnly BadgeInfo As (fore As Color, back As Color) =
-        (Color.FromArgb(30, 100, 160), Color.FromArgb(226, 240, 252))
+        (Theme.InfoText, Theme.InfoBg)
     Private Shared ReadOnly BadgeMuted As (fore As Color, back As Color) =
-        (Color.FromArgb(110, 125, 120), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     Private Shared ReadOnly Filters() As String =
         {"All", "Draft", "Sent", "Accepted", "Rejected", "Expired"}
@@ -165,7 +165,7 @@ Public Class ProcurementQuotationsPanelBuilder
             .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
         }
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
         listHost.Controls.Add(rowsHost)
 
@@ -183,7 +183,7 @@ Public Class ProcurementQuotationsPanelBuilder
         header.Dock = DockStyle.Top
 
         Dim body As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
             .Padding = New Padding(0, 0, 0, 12)
         }
 
@@ -215,9 +215,9 @@ Public Class ProcurementQuotationsPanelBuilder
         Const TITLE_Y As Integer = 18
 
         Dim lblTitle As New Label With {
-            .Text = "Price Quotations", .Font = New Font("Segoe UI", 24, FontStyle.Bold),
+            .Text = "Price Quotations", .Font = Theme.Bold(24),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, TITLE_Y),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim pending As Integer = 0
@@ -234,8 +234,8 @@ Public Class ProcurementQuotationsPanelBuilder
                     "   " & ChrW(8226) & "   " & pending & " awaiting reply" &
                     "   " & ChrW(8226) & "   " & accepted & " accepted" &
                     "   " & ChrW(8226) & "   " & Peso & totalAmt.ToString("N2") & " quoted",
-            .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         ' A 24pt bold title measures ~44px tall, so the hard-coded y=58 used by
         ' the other procurement screens sits inside its descenders. Measure both
@@ -247,7 +247,7 @@ Public Class ProcurementQuotationsPanelBuilder
 
         ' Filter pills
         Dim pillHost As New Panel With {
-            .Height = 44, .BackColor = Color.Transparent,
+            .Height = 44, .BackColor = Theme.Clear,
             .Location = New Point(24, subY + subH + 16)
         }
         Dim px As Integer = 0
@@ -257,15 +257,15 @@ Public Class ProcurementQuotationsPanelBuilder
             Dim pill As New Button With {
                 .Text = fname, .FlatStyle = FlatStyle.Flat, .AutoSize = False,
                 .Height = 34, .Cursor = Cursors.Hand,
-                .Font = New Font("Segoe UI Semibold", 9.5F),
-                .BackColor = If(isOn, MintDeep, Color.White),
-                .ForeColor = If(isOn, Color.White, SubText),
+                .Font = Theme.Semibold(9.5F),
+                .BackColor = If(isOn, MintDeep, Theme.White),
+                .ForeColor = If(isOn, Theme.White, SubText),
                 .Left = px, .Top = 4
             }
             pill.Width = TextRenderer.MeasureText(fname, pill.Font).Width + 34
             pill.FlatAppearance.BorderSize = 0
-            RoundControl(pill, 10)
-            If Not isOn Then AddHover(pill, Color.White, RowHover)
+            RoundControl(pill, Theme.RadiusMd)
+            If Not isOn Then AddHover(pill, Theme.White, RowHover)
             AddHandler pill.Click,
                 Sub()
                     currentFilter = fname
@@ -297,16 +297,16 @@ Public Class ProcurementQuotationsPanelBuilder
     Private Const COL_ACTION As Integer = 110
 
     Private Shared Function BuildHeaderRow() As Panel
-        Dim head As New Panel With {.Height = 46, .BackColor = Color.Transparent}
+        Dim head As New Panel With {.Height = 46, .BackColor = Theme.Clear}
         Dim texts() As String =
             {"QUOTATION / REQUEST", "SUPPLIER", "CREATED / VALID UNTIL", "STATUS", "TOTAL", ""}
 
         Dim labels As New List(Of Label)
         For Each t In texts
             Dim l As New Label With {
-                .Text = t, .Font = New Font("Segoe UI Semibold", 8.5F),
+                .Text = t, .Font = Theme.Semibold(8.5F),
                 .ForeColor = FaintText, .AutoSize = False, .Height = 16,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             labels.Add(l)
             head.Controls.Add(l)
@@ -367,9 +367,9 @@ Public Class ProcurementQuotationsPanelBuilder
         Dim row As New BufferedPanel With {.Height = ROW_H, .BackColor = CardBg}
 
         Dim lblNo As New Label With {
-            .Text = r.QuotationNo, .Font = New Font("Segoe UI Semibold", 10.5F),
+            .Text = r.QuotationNo, .Font = Theme.Semibold(10.5F),
             .ForeColor = MintDark, .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         ' A request carrying rival bids says so on the row, so a contested price
         ' is visible in the list rather than only after opening the quote.
@@ -381,46 +381,46 @@ Public Class ProcurementQuotationsPanelBuilder
 
         Dim lblReq As New Label With {
             .Text = reqText,
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = If(r.BidCount > 1, MintPrimary, FaintText),
             .AutoSize = False, .AutoEllipsis = True, .Height = 18,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
 
         Dim lblSup As New Label With {
-            .Text = r.SupplierName, .Font = New Font("Segoe UI", 10),
+            .Text = r.SupplierName, .Font = Theme.Regular(10),
             .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         Dim lblBy As New Label With {
-            .Text = "by " & r.CreatedBy, .Font = New Font("Segoe UI", 9),
+            .Text = "by " & r.CreatedBy, .Font = Theme.Regular(9),
             .ForeColor = FaintText, .AutoSize = False, .Height = 18,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
 
         Dim lblCreated As New Label With {
-            .Text = r.CreatedAt.ToString("MMM d, yyyy"), .Font = New Font("Segoe UI", 10),
+            .Text = r.CreatedAt.ToString("MMM d, yyyy"), .Font = Theme.Regular(10),
             .ForeColor = MintDark, .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         Dim validTxt As String = If(r.HasValidUntil,
                                     "valid until " & r.ValidUntil.ToString("MMM d, yyyy"),
                                     "no expiry")
         Dim lblValid As New Label With {
             .Text = If(r.IsStale, validTxt & "  (lapsed)", validTxt),
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = If(r.IsStale, NegativeClr, FaintText),
             .AutoSize = False, .Height = 18,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
 
         Dim badge As Panel = MakeBadge(r.Status, StatusBadge(r.Status))
 
         Dim lblTotal As New Label With {
             .Text = Peso & r.TotalAmount.ToString("N2"),
-            .Font = New Font("Segoe UI Semibold", 11), .ForeColor = MintDark,
+            .Font = Theme.Semibold(11), .ForeColor = MintDark,
             .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
         }
 
         Dim lnkView As Label = MakeLink("View", MintDeep)
@@ -474,15 +474,15 @@ Public Class ProcurementQuotationsPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyState() As Panel
-        Dim host As New Panel With {.Height = 220, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim host As New Panel With {.Height = 220, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim lbl As New Label With {
             .Text = If(currentFilter = "All",
                        "No quotations yet." & Environment.NewLine &
                        "Record a supplier's price from Purchase Orders ▸ New PO ▸ Add Price Quote.",
                        "No " & currentFilter.ToLower() & " price quotations."),
-            .Font = New Font("Segoe UI", 11), .ForeColor = FaintText,
+            .Font = Theme.Regular(11), .ForeColor = FaintText,
             .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear
         }
         host.Controls.Add(lbl)
         Return host
@@ -523,9 +523,9 @@ Public Class ProcurementQuotationsPanelBuilder
         AddHandler lnkBack.Click, Sub() RenderList()
 
         Dim lblTitle As New Label With {
-            .Text = q.QuotationNo, .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Text = q.QuotationNo, .Font = Theme.Bold(22),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 44),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim badge As Panel = MakeBadge(q.Status, StatusBadge(q.Status))
         badge.Location = New Point(0, 0)   ' positioned in Resize
@@ -553,14 +553,14 @@ Public Class ProcurementQuotationsPanelBuilder
         Dim factValues As New List(Of Label)
         For Each f In facts
             Dim l As New Label With {
-                .Text = f.label, .Font = New Font("Segoe UI Semibold", 8.5F),
+                .Text = f.label, .Font = Theme.Semibold(8.5F),
                 .ForeColor = FaintText, .AutoSize = False, .Height = 16,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             Dim v As New Label With {
-                .Text = f.value, .Font = New Font("Segoe UI Semibold", 11.5F),
+                .Text = f.value, .Font = Theme.Semibold(11.5F),
                 .ForeColor = f.clr, .AutoSize = False, .Height = 24,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             factLabels.Add(l) : factValues.Add(v)
             sumCard.Controls.Add(l) : sumCard.Controls.Add(v)
@@ -568,9 +568,9 @@ Public Class ProcurementQuotationsPanelBuilder
 
         Dim lblNotes As New Label With {
             .Text = If(String.IsNullOrWhiteSpace(q.Notes), "", "Notes:  " & q.Notes),
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         sumCard.Controls.Add(lblNotes)
 
@@ -587,7 +587,7 @@ Public Class ProcurementQuotationsPanelBuilder
                 lblNotes.SetBounds(pad, 88, avail, 20)
             End Sub
 
-        Dim spacer1 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim spacer1 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         ' ── Lines card ───────────────────────────────────────────────────────
         Dim linesCard As New BufferedPanel With {
@@ -597,9 +597,9 @@ Public Class ProcurementQuotationsPanelBuilder
         AddHandler linesCard.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblLines As New Label With {
-            .Text = "Quoted Items", .Font = New Font("Segoe UI", 15, FontStyle.Bold),
+            .Text = "Quoted Items", .Font = Theme.Bold(15),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(22, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         linesCard.Controls.Add(lblLines)
 
@@ -619,9 +619,9 @@ Public Class ProcurementQuotationsPanelBuilder
         If lines.Count = 0 Then
             Dim lblNone As New Label With {
                 .Text = "This quotation has no line items.",
-                .Font = New Font("Segoe UI", 10.5F), .ForeColor = FaintText,
+                .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
                 .AutoSize = False, .Height = 40, .Location = New Point(22, 76),
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             linesCard.Controls.Add(lblNone)
         End If
@@ -629,13 +629,13 @@ Public Class ProcurementQuotationsPanelBuilder
         ' Grand total strip
         Dim totalDiv As New Panel With {.Height = 1, .BackColor = RowDivider}
         Dim lblGrandCap As New Label With {
-            .Text = "QUOTED TOTAL", .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = "QUOTED TOTAL", .Font = Theme.Semibold(9),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblGrand As New Label With {
             .Text = Peso & q.TotalAmount.ToString("N2"),
-            .Font = New Font("Segoe UI", 17, FontStyle.Bold), .ForeColor = MintDark,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(17), .ForeColor = MintDark,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         linesCard.Controls.AddRange({totalDiv, lblGrandCap, lblGrand})
 
@@ -653,7 +653,7 @@ Public Class ProcurementQuotationsPanelBuilder
                 lblGrand.Location = New Point(w - 24 - lblGrand.Width, ty + 14)
             End Sub
 
-        Dim spacer2 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim spacer2 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         ' ── Actions card ─────────────────────────────────────────────────────
         Dim actionCard As Panel = BuildActionCard(q)
@@ -673,29 +673,29 @@ Public Class ProcurementQuotationsPanelBuilder
     End Sub
 
     Private Shared Function BuildLineRow(ln As QuoteLine) As Panel
-        Dim row As New Panel With {.Height = 56, .BackColor = Color.Transparent}
+        Dim row As New Panel With {.Height = 56, .BackColor = Theme.Clear}
 
         Dim lblName As New Label With {
-            .Text = ln.ProductName, .Font = New Font("Segoe UI Semibold", 10.5F),
+            .Text = ln.ProductName, .Font = Theme.Semibold(10.5F),
             .ForeColor = MintDark, .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         Dim lblSku As New Label With {
-            .Text = ln.Sku, .Font = New Font("Segoe UI", 9), .ForeColor = FaintText,
+            .Text = ln.Sku, .Font = Theme.Regular(9), .ForeColor = FaintText,
             .AutoSize = False, .Height = 18,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         Dim lblQty As New Label With {
             .Text = ln.Qty & " " & ChrW(215) & " " & Peso & ln.UnitPrice.ToString("N2"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Font = Theme.Regular(10), .ForeColor = SubText,
             .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
         }
         Dim lblTot As New Label With {
             .Text = Peso & ln.LineTotal.ToString("N2"),
-            .Font = New Font("Segoe UI Semibold", 11), .ForeColor = MintDark,
+            .Font = Theme.Semibold(11), .ForeColor = MintDark,
             .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
         }
         Dim div As New Panel With {.Height = 1, .BackColor = RowDivider, .Dock = DockStyle.Bottom}
 
@@ -723,14 +723,14 @@ Public Class ProcurementQuotationsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblHead As New Label With {
-            .Text = "Actions", .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+            .Text = "Actions", .Font = Theme.Bold(13),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(22, 16),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblHint As New Label With {
-            .Text = ActionHint(q), .Font = New Font("Segoe UI", 9.5F),
+            .Text = ActionHint(q), .Font = Theme.Regular(9.5F),
             .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 42),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblHead, lblHint})
 
@@ -749,13 +749,13 @@ Public Class ProcurementQuotationsPanelBuilder
                 buttons.Add(MakeActionButton("Mark as Sent", MintDeep, DeepHover,
                     Sub() SetStatus(q, "Sent",
                                     "Mark " & q.QuotationNo & " as sent to " & q.SupplierName & "?")))
-                buttons.Add(MakeActionButton("Delete", NegativeClr, Color.FromArgb(180, 40, 40),
+                buttons.Add(MakeActionButton("Delete", NegativeClr, Theme.DangerText,
                     Sub() DeleteQuote(q)))
 
             Case "Sent"
                 buttons.Add(MakeActionButton("Accept", MintDeep, DeepHover,
                     Sub() AcceptQuote(q)))
-                buttons.Add(MakeActionButton("Reject", NegativeClr, Color.FromArgb(180, 40, 40),
+                buttons.Add(MakeActionButton("Reject", NegativeClr, Theme.DangerText,
                     Sub() SetStatus(q, "Rejected",
                                     "Reject " & q.QuotationNo & " from " & q.SupplierName & "?")))
 
@@ -797,13 +797,13 @@ Public Class ProcurementQuotationsPanelBuilder
                                              onClick As Action) As Button
         Dim b As New Button With {
             .Text = text, .Height = 42, .FlatStyle = FlatStyle.Flat,
-            .BackColor = normal, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10.5F), .Cursor = Cursors.Hand,
+            .BackColor = normal, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(10.5F), .Cursor = Cursors.Hand,
             .TextAlign = ContentAlignment.MiddleCenter
         }
         b.Width = Math.Max(TextRenderer.MeasureText(text, b.Font).Width + 44, 132)
         b.FlatAppearance.BorderSize = 0
-        RoundControl(b, 10)
+        RoundControl(b, Theme.RadiusMd)
         AddHover(b, normal, hover)
         AddHandler b.Click, Sub() onClick()
         Return b
@@ -1018,13 +1018,13 @@ Public Class ProcurementQuotationsPanelBuilder
             End Sub
 
         Dim lblTitle As New Label With {
-            .Text = "Compare Suppliers", .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Text = "Compare Suppliers", .Font = Theme.Bold(22),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 44),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblReq As New Label With {
-            .Text = "Request #" & requestId, .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = "Request #" & requestId, .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         topRegion.Controls.AddRange({lnkBack, lblTitle, lblReq})
         AddHandler topRegion.Resize,
@@ -1047,9 +1047,9 @@ Public Class ProcurementQuotationsPanelBuilder
                 .Text = "Nothing to compare yet." & Environment.NewLine &
                         "Record a second supplier's quotation on request #" & requestId &
                         " to see prices side by side.",
-                .Font = New Font("Segoe UI", 11), .ForeColor = FaintText,
+                .Font = Theme.Regular(11), .ForeColor = FaintText,
                 .AutoSize = False, .Dock = DockStyle.Fill,
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear
             }
             emptyCard.Controls.Add(lblEmpty)
             scrollHost.Controls.Add(emptyCard)
@@ -1061,7 +1061,7 @@ Public Class ProcurementQuotationsPanelBuilder
         Dim recCard As Panel = BuildCompareRecommendation(suppliers, products)
         recCard.Dock = DockStyle.Top
 
-        Dim spacerA As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim spacerA As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         Dim gridCard As Panel = BuildCompareGrid(suppliers, products)
         gridCard.Dock = DockStyle.Top
@@ -1089,17 +1089,17 @@ Public Class ProcurementQuotationsPanelBuilder
         Next
 
         Dim lblHead As New Label With {
-            .Text = "Recommendation", .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+            .Text = "Recommendation", .Font = Theme.Bold(13),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(22, 16),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblHead)
 
         If live.Count = 0 Then
             Dim lblNone As New Label With {
                 .Text = "No live quotations left on this request — every bid was rejected or has expired.",
-                .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(22, 46), .BackColor = Color.Transparent
+                .Font = Theme.Regular(10), .ForeColor = SubText,
+                .AutoSize = True, .Location = New Point(22, 46), .BackColor = Theme.Clear
             }
             card.Controls.Add(lblNone)
             card.Height = 96
@@ -1139,8 +1139,8 @@ Public Class ProcurementQuotationsPanelBuilder
         Dim lblWinner As New Label With {
             .Text = winner.SupplierName & "   " & ChrW(8226) & "   " &
                     Peso & winner.CoveredTotal.ToString("N2"),
-            .Font = New Font("Segoe UI", 16, FontStyle.Bold), .ForeColor = MintDeep,
-            .AutoSize = True, .Location = New Point(22, 44), .BackColor = Color.Transparent
+            .Font = Theme.Bold(16), .ForeColor = MintDeep,
+            .AutoSize = True, .Location = New Point(22, 44), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblWinner)
 
@@ -1154,8 +1154,8 @@ Public Class ProcurementQuotationsPanelBuilder
         End If
 
         Dim lblDetail As New Label With {
-            .Text = detail, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(24, 76), .BackColor = Color.Transparent
+            .Text = detail, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(24, 76), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblDetail)
 
@@ -1170,21 +1170,21 @@ Public Class ProcurementQuotationsPanelBuilder
         End If
 
         Dim lblTrade As New Label With {
-            .Text = tradeoff, .Font = New Font("Segoe UI", 9.5F),
+            .Text = tradeoff, .Font = Theme.Regular(9.5F),
             .ForeColor = If(beatenRows = 0, MintDeep, WarningClr),
-            .AutoSize = True, .Location = New Point(24, 98), .BackColor = Color.Transparent
+            .AutoSize = True, .Location = New Point(24, 98), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblTrade)
 
         ' Act on the recommendation without hunting for it in the list.
         Dim btnOpen As New Button With {
             .Text = "Open " & winner.QuotationNo, .Height = 40, .Width = 190,
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand,
+            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         btnOpen.FlatAppearance.BorderSize = 0
-        RoundControl(btnOpen, 10)
+        RoundControl(btnOpen, Theme.RadiusMd)
         AddHover(btnOpen, MintDeep, DeepHover)
         Dim winnerId As Integer = winner.QuotationId
         AddHandler btnOpen.Click, Sub() RenderDetail(winnerId)
@@ -1213,15 +1213,15 @@ Public Class ProcurementQuotationsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblHead As New Label With {
-            .Text = "Price per item", .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+            .Text = "Price per item", .Font = Theme.Bold(13),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(PAD, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblHint As New Label With {
             .Text = "Cheapest price on each row is highlighted. Unit price " & ChrW(215) &
                     " quantity requested.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(PAD + 2, 40), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(PAD + 2, 40), .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblHead, lblHint})
 
@@ -1249,11 +1249,11 @@ Public Class ProcurementQuotationsPanelBuilder
             End Function
 
         ' —— Header row: supplier names
-        Dim headHost As New Panel With {.Height = HEAD_H, .BackColor = Color.Transparent}
+        Dim headHost As New Panel With {.Height = HEAD_H, .BackColor = Theme.Clear}
         Dim lblProdHead As New Label With {
-            .Text = "PRODUCT", .Font = New Font("Segoe UI Semibold", 8.5F),
+            .Text = "PRODUCT", .Font = Theme.Semibold(8.5F),
             .ForeColor = FaintText, .AutoSize = False, .Height = 16,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         headHost.Controls.Add(lblProdHead)
 
@@ -1263,19 +1263,19 @@ Public Class ProcurementQuotationsPanelBuilder
             Dim isLive As Boolean = IsLiveBid(sup.Status)
             Dim ln As New Label With {
                 .Text = sup.SupplierName,
-                .Font = New Font("Segoe UI Semibold", 10),
+                .Font = Theme.Semibold(10),
                 .ForeColor = If(isLive, MintDark, FaintText),
                 .AutoSize = False, .Height = 20,
-                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
             }
             ' A dead bid must never read as a live price, so the status is on
             ' the column itself rather than only in the quotation list.
             Dim lm As New Label With {
                 .Text = If(isLive, sup.QuotationNo, sup.Status.ToLower()),
-                .Font = New Font("Segoe UI", 8.5F),
+                .Font = Theme.Regular(8.5F),
                 .ForeColor = If(isLive, FaintText, NegativeClr),
                 .AutoSize = False, .Height = 16,
-                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
             }
             supNameLabels.Add(ln)
             supMetaLabels.Add(lm)
@@ -1300,7 +1300,7 @@ Public Class ProcurementQuotationsPanelBuilder
 
         ' —— Product rows
         Dim bodyHost As New Panel With {
-            .Height = products.Count * ROW_H, .BackColor = Color.Transparent
+            .Height = products.Count * ROW_H, .BackColor = Theme.Clear
         }
         Dim rowPanels As New List(Of Panel)
 
@@ -1309,19 +1309,19 @@ Public Class ProcurementQuotationsPanelBuilder
             Dim best As Decimal = BestPriceFor(prod.ProductId, suppliers)
 
             Dim row As New Panel With {
-                .Height = ROW_H, .Top = pi * ROW_H, .BackColor = Color.Transparent
+                .Height = ROW_H, .Top = pi * ROW_H, .BackColor = Theme.Clear
             }
 
             Dim lblName As New Label With {
-                .Text = prod.ProductName, .Font = New Font("Segoe UI Semibold", 10.5F),
+                .Text = prod.ProductName, .Font = Theme.Semibold(10.5F),
                 .ForeColor = MintDark, .AutoSize = False, .Height = 20,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             Dim lblSku As New Label With {
                 .Text = prod.Sku & "   " & ChrW(8226) & "   qty " & prod.Qty,
-                .Font = New Font("Segoe UI", 9), .ForeColor = FaintText,
+                .Font = Theme.Regular(9), .ForeColor = FaintText,
                 .AutoSize = False, .Height = 18,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
             }
             row.Controls.Add(lblName)
             row.Controls.Add(lblSku)
@@ -1329,7 +1329,7 @@ Public Class ProcurementQuotationsPanelBuilder
             Dim cellPanels As New List(Of Panel)
             For Each sup In suppliers
                 Dim cell As New BufferedPanel With {
-                    .Height = 44, .Width = 124, .BackColor = Color.Transparent
+                    .Height = 44, .Width = 124, .BackColor = Theme.Clear
                 }
 
                 Dim price As Decimal
@@ -1346,18 +1346,18 @@ Public Class ProcurementQuotationsPanelBuilder
 
                 Dim lblPrice As New Label With {
                     .Text = priceText,
-                    .Font = New Font("Segoe UI Semibold", If(isBest, 11.5F, 10.5F)),
+                    .Font = Theme.Semibold(If(isBest, 11.5F, 10.5F)),
                     .ForeColor = If(Not quoted, FaintText,
-                                 If(isBest, Color.FromArgb(0, 120, 92),
+                                 If(isBest, Theme.Brand700,
                                  If(isLive, MintDark, FaintText))),
                     .AutoSize = False, .Height = 20, .Width = 124, .Top = 3, .Left = 0,
-                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
                 }
                 Dim lblLine As New Label With {
-                    .Text = lineText, .Font = New Font("Segoe UI", 8.5F),
-                    .ForeColor = If(isBest, Color.FromArgb(0, 120, 92), FaintText),
+                    .Text = lineText, .Font = Theme.Regular(8.5F),
+                    .ForeColor = If(isBest, Theme.Brand700, FaintText),
                     .AutoSize = False, .Height = 16, .Width = 124, .Top = 23, .Left = 0,
-                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                    .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
                 }
                 cell.Controls.Add(lblPrice)
                 cell.Controls.Add(lblLine)
@@ -1371,8 +1371,8 @@ Public Class ProcurementQuotationsPanelBuilder
                             Dim g = e.Graphics
                             g.SmoothingMode = SmoothingMode.AntiAlias
                             Dim r As New Rectangle(6, 0, cell.Width - 8, cell.Height - 2)
-                            Using path = RoundRect(r, 9)
-                                Using br As New SolidBrush(Color.FromArgb(220, 248, 240))
+                            Using path = RoundRect(r, Theme.RadiusMd)
+                                Using br As New SolidBrush(Theme.Brand100)
                                     g.FillPath(br, path)
                                 End Using
                             End Using
@@ -1404,11 +1404,11 @@ Public Class ProcurementQuotationsPanelBuilder
         Next
 
         ' —— Footer: per-supplier totals
-        Dim footHost As New Panel With {.Height = FOOT_H, .BackColor = Color.Transparent}
+        Dim footHost As New Panel With {.Height = FOOT_H, .BackColor = Theme.Clear}
         Dim lblTotHead As New Label With {
-            .Text = "TOTAL", .Font = New Font("Segoe UI Semibold", 9),
+            .Text = "TOTAL", .Font = Theme.Semibold(9),
             .ForeColor = SubText, .AutoSize = False, .Height = 20,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         footHost.Controls.Add(lblTotHead)
 
@@ -1435,21 +1435,21 @@ Public Class ProcurementQuotationsPanelBuilder
                                    bestTotal >= 0D AndAlso sup.CoveredTotal = bestTotal
             Dim lt As New Label With {
                 .Text = Peso & sup.CoveredTotal.ToString("N2"),
-                .Font = New Font("Segoe UI", If(isWin, 12.0F, 11.0F), FontStyle.Bold),
+                .Font = Theme.Bold(If(isWin, 12.0F, 11.0F)),
                 .ForeColor = If(Not isLive, FaintText,
-                             If(isWin, Color.FromArgb(0, 120, 92), MintDark)),
+                             If(isWin, Theme.Brand700, MintDark)),
                 .AutoSize = False, .Height = 22, .Width = 124,
-                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
             }
             ' Coverage sits under the total because a lower number over fewer
             ' items is not actually a better offer.
             Dim ls As New Label With {
                 .Text = If(isWin, ChrW(10003) & " cheapest",
                         sup.CoveredCount & " of " & products.Count & " items"),
-                .Font = New Font("Segoe UI", 8.5F),
-                .ForeColor = If(isWin, Color.FromArgb(0, 120, 92), FaintText),
+                .Font = Theme.Regular(8.5F),
+                .ForeColor = If(isWin, Theme.Brand700, FaintText),
                 .AutoSize = False, .Height = 16, .Width = 124,
-                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Color.Transparent
+                .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
             }
             totLabels.Add(lt)
             subLabels.Add(ls)
@@ -1814,17 +1814,17 @@ Public Class ProcurementQuotationsPanelBuilder
 
     Private Shared Function MakeBadge(text As String,
                                       clr As (fore As Color, back As Color)) As Panel
-        Dim host As New BufferedPanel With {.Height = 26, .BackColor = Color.Transparent}
+        Dim host As New BufferedPanel With {.Height = 26, .BackColor = Theme.Clear}
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI Semibold", 9),
+            .Text = text, .Font = Theme.Semibold(9),
             .ForeColor = clr.fore, .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear
         }
         host.Width = TextRenderer.MeasureText(text, lbl.Font).Width + 26
         AddHandler host.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, host.Width - 1, host.Height - 1), 12)
+                Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, host.Width - 1, host.Height - 1), Theme.RadiusLg)
                     Using b As New SolidBrush(clr.back)
                         e.Graphics.FillPath(b, path)
                     End Using
@@ -1840,11 +1840,11 @@ Public Class ProcurementQuotationsPanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(9.5F),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(9.5F)
         Return lbl
     End Function
 
@@ -1871,8 +1871,8 @@ Public Class ProcurementQuotationsPanelBuilder
     End Sub
 
     Private Shared Sub AddHover(btn As Button, normal As Color, hover As Color)
-        AddHandler btn.MouseEnter, Sub() btn.BackColor = hover
-        AddHandler btn.MouseLeave, Sub() btn.BackColor = normal
+        AddHandler btn.MouseEnter, Sub() Motion.FadeBack(btn, hover)
+        AddHandler btn.MouseLeave, Sub() Motion.FadeBack(btn, normal)
     End Sub
 
     Private Shared Function SafeInt(o As Object) As Integer

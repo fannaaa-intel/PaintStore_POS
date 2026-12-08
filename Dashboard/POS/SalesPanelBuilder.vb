@@ -9,13 +9,13 @@ Public Class SalesPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
     Private Shared ReadOnly SoftBorder As Color = Theme.BorderMuted
     Private Shared ReadOnly TextDark As Color = Theme.TextDark
-    Private Shared ReadOnly HeaderBg As Color = Color.FromArgb(0, 100, 84)
+    Private Shared ReadOnly HeaderBg As Color = Theme.Brand700
 
     Public Structure SalesRecord
         Public TxnNo As String
@@ -74,7 +74,7 @@ Public Class SalesPanelBuilder
         }
         container.Controls.Add(scroll)
 
-        Dim wrap As New Panel With {.AutoSize = False, .BackColor = Color.Transparent}
+        Dim wrap As New Panel With {.AutoSize = False, .BackColor = Theme.Clear}
         scroll.Controls.Add(wrap)
 
         Dim ResizeWrap As Action =
@@ -166,18 +166,18 @@ Public Class SalesPanelBuilder
             End Sub
 
         Dim lblGreet As New Label With {
-            .Text = "SALES HISTORY", .Font = New Font("Segoe UI Semibold", 13, FontStyle.Bold),
-            .ForeColor = Color.White, .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(18, 9)
+            .Text = "SALES HISTORY", .Font = Theme.SemiboldBold(13),
+            .ForeColor = Theme.White, .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(18, 9)
         }
         Dim lblDate As New Label With {
             .Text = "ALL TRANSACTIONS   ·   " & DateTime.Now.ToString("MMMM dd, yyyy").ToUpper(),
-            .Font = New Font("Segoe UI", 9), .ForeColor = Color.FromArgb(160, 215, 200),
-            .BackColor = Color.Transparent, .AutoSize = True, .Location = New Point(20, 36)
+            .Font = Theme.Regular(9), .ForeColor = Theme.Brand200,
+            .BackColor = Theme.Clear, .AutoSize = True, .Location = New Point(20, 36)
         }
         Dim lblClock As New Label With {
             .Text = DateTime.Now.ToString("MMM dd, yyyy  |  hh:mm tt"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = Color.FromArgb(200, 240, 225),
-            .BackColor = Color.Transparent, .AutoSize = True
+            .Font = Theme.Regular(10), .ForeColor = Theme.Brand100,
+            .BackColor = Theme.Clear, .AutoSize = True
         }
         Dim clockTimer As New Timer With {.Interval = 1000}
         AddHandler clockTimer.Tick,
@@ -209,29 +209,29 @@ Public Class SalesPanelBuilder
         ' ── ACTION ROW ────────────────────────────────────────────────────────
         Dim actionRow As New Panel With {
             .Height = 40, .Top = curTop, .Left = 0, .Width = wrap.Width,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         Dim btnWrap As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight, .AutoSize = True,
-            .BackColor = Color.Transparent, .WrapContents = False,
+            .BackColor = Theme.Clear, .WrapContents = False,
             .Anchor = AnchorStyles.Right Or AnchorStyles.Top
         }
         Dim btnExport As New Button With {
-            .Text = "Export", .FlatStyle = FlatStyle.Flat, .Font = New Font("Segoe UI", 9),
-            .ForeColor = Color.FromArgb(74, 120, 112), .BackColor = Color.White,
+            .Text = "Export", .FlatStyle = FlatStyle.Flat, .Font = Theme.Regular(9),
+            .ForeColor = Theme.N500, .BackColor = Theme.White,
             .Size = New Size(90, 34), .Cursor = Cursors.Hand, .Margin = New Padding(0, 0, 8, 0)
         }
         btnExport.FlatAppearance.BorderColor = SoftBorder
         btnExport.FlatAppearance.BorderSize = 1
         Dim btnNew As New Button With {
             .Text = "+ New Transaction", .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = Color.White,
+            .Font = Theme.Semibold(10), .ForeColor = Theme.White,
             .BackColor = MintPrimary, .Size = New Size(160, 34), .Cursor = Cursors.Hand, .Margin = New Padding(0)
         }
         btnNew.FlatAppearance.BorderSize = 0
-        AddHandler btnNew.MouseEnter, Sub() btnNew.BackColor = MintDark
-        AddHandler btnNew.MouseLeave, Sub() btnNew.BackColor = MintPrimary
+        AddHandler btnNew.MouseEnter, Sub() Motion.FadeBack(btnNew, MintDark)
+        AddHandler btnNew.MouseLeave, Sub() Motion.FadeBack(btnNew, MintPrimary)
 
         ' Export the currently shown (filtered) transactions to a CSV file.
         AddHandler btnExport.Click, Sub() ExportTransactions()
@@ -256,7 +256,7 @@ Public Class SalesPanelBuilder
         ' ===========================
         Dim statRow As New TableLayoutPanel With {
             .Top = curTop, .Left = 0, .Width = wrap.Width, .Height = 130,
-            .ColumnCount = 4, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -284,15 +284,15 @@ Public Class SalesPanelBuilder
                 Sub(s As Object, e As PaintEventArgs) PanelRenderer.Draw(CType(s, Panel), e, True)
 
             Dim lTitle As New Label With {
-                .Text = sd.title, .Font = New Font("Segoe UI", 11),
+                .Text = sd.title, .Font = Theme.Regular(11),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 14)
             }
             Dim lValue As New Label With {
-                .Text = sd.value, .Font = New Font("Segoe UI", 26, FontStyle.Bold),
+                .Text = sd.value, .Font = Theme.Bold(26),
                 .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 36)
             }
             Dim lSub As New Label With {
-                .Text = sd.subtitle, .Font = New Font("Segoe UI", 10),
+                .Text = sd.subtitle, .Font = Theme.Regular(10),
                 .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, 92)
             }
 
@@ -333,7 +333,7 @@ Public Class SalesPanelBuilder
         ' ===========================
         Dim botRow As New TableLayoutPanel With {
             .Top = curTop, .Left = 0, .Width = wrap.Width, .Height = 300,
-            .ColumnCount = 2, .RowCount = 1, .BackColor = Color.Transparent,
+            .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -363,7 +363,7 @@ Public Class SalesPanelBuilder
 
         ' ── Filter tabs ──
         Dim toolRow As New Panel With {
-            .Top = 60, .Left = 0, .Height = 44, .BackColor = Color.Transparent,
+            .Top = 60, .Left = 0, .Height = 44, .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() toolRow.Width = card.Width
@@ -378,7 +378,7 @@ Public Class SalesPanelBuilder
         ' Tabs sit left — fixed-size flow, original position
         Dim filterHost As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight, .AutoSize = True,
-            .BackColor = Color.Transparent, .WrapContents = False,
+            .BackColor = Theme.Clear, .WrapContents = False,
             .Location = New Point(18, 8)
         }
 
@@ -387,7 +387,7 @@ Public Class SalesPanelBuilder
             Dim capFilter = filters(i)
             Dim b As New Button With {
                 .Text = filters(i), .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-                .Size = New Size(86, 28), .Font = New Font("Segoe UI", 9.5F),
+                .Size = New Size(86, 28), .Font = Theme.Regular(9.5F),
                 .Margin = New Padding(0, 0, 6, 0)
             }
             b.FlatAppearance.BorderSize = 0
@@ -396,14 +396,14 @@ Public Class SalesPanelBuilder
                 Sub(active As Boolean, hover As Boolean)
                     If active Then
                         b.BackColor = MintPrimary
-                        b.ForeColor = Color.White
+                        b.ForeColor = Theme.White
                         b.Font = Theme.Semibold(9.5F)
                     ElseIf hover Then
-                        b.BackColor = Color.FromArgb(210, 240, 235)
+                        b.BackColor = Theme.Brand100
                         b.ForeColor = MintDark
                         b.Font = Theme.Regular(9.5F)
                     Else
-                        b.BackColor = Color.FromArgb(220, 235, 232)
+                        b.BackColor = Theme.N200
                         b.ForeColor = SubText
                         b.Font = Theme.Regular(9.5F)
                     End If
@@ -417,7 +417,7 @@ Public Class SalesPanelBuilder
                     g.SmoothingMode = SmoothingMode.AntiAlias
                     Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                     Using br As New SolidBrush(bb.BackColor)
-                        g.FillRoundedRectangle(br, rect, 8)
+                        g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                     TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                         TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -429,9 +429,9 @@ Public Class SalesPanelBuilder
                 Sub()
                     Dim prev = activeFilterIdx : activeFilterIdx = idx
                     If tabBtns(prev) IsNot Nothing Then
-                        tabBtns(prev).BackColor = Color.FromArgb(220, 235, 232)
+                        tabBtns(prev).BackColor = Theme.N200
                         tabBtns(prev).ForeColor = SubText
-                        tabBtns(prev).Font = New Font("Segoe UI", 9.5F)
+                        tabBtns(prev).Font = Theme.Regular(9.5F)
                         tabBtns(prev).Invalidate()
                     End If
                     style(True, False)
@@ -454,18 +454,18 @@ Public Class SalesPanelBuilder
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r = searchWrap.ClientRectangle : r.Inflate(-1, -1)
-                Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, 8) : End Using
+                Using b As New SolidBrush(TileBg) : e.Graphics.FillRoundedRectangle(b, r, Theme.RadiusMd) : End Using
                 Using p As New Pen(If(searchFocused, MintPrimary, SoftBorder), If(searchFocused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, r, 8)
+                    e.Graphics.DrawRoundedRectangle(p, r, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.5F)
+                Using p As New Pen(Theme.N350, 1.5F)
                     e.Graphics.DrawEllipse(p, 11, 11, 11, 11)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txtSearch As New TextBox With {
-            .Font = New Font("Segoe UI", 10), .BorderStyle = BorderStyle.None,
+            .Font = Theme.Regular(10), .BorderStyle = BorderStyle.None,
             .BackColor = TileBg, .ForeColor = SubText, .Text = "Search receipt...",
             .Location = New Point(32, 8), .Width = 180
         }
@@ -508,7 +508,7 @@ Public Class SalesPanelBuilder
 
         ' ── Column headers ──
         Dim colHeader As New Panel With {
-            .Top = 104, .Left = 2, .Height = 36, .BackColor = Color.FromArgb(247, 250, 249),
+            .Top = 104, .Left = 2, .Height = 36, .BackColor = Theme.N25,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() colHeader.Width = card.Width - 4
@@ -526,7 +526,7 @@ Public Class SalesPanelBuilder
 
         _txnColGrid = New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 5, .RowCount = 1,
-            .BackColor = Color.Transparent, .Padding = New Padding(22, 0, 16, 0)
+            .BackColor = Theme.Clear, .Padding = New Padding(22, 0, 16, 0)
         }
         _txnColGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         _txnColGrid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 110))
@@ -543,8 +543,8 @@ Public Class SalesPanelBuilder
         For idx = 0 To hdrTxts.Length - 1
             _txnColGrid.Controls.Add(New Label With {
                 .Text = hdrTxts(idx), .Dock = DockStyle.Fill, .TextAlign = hdrAligns(idx),
-                .Font = New Font("Segoe UI Semibold", 10),
-                .ForeColor = Color.FromArgb(122, 152, 144), .BackColor = Color.Transparent
+                .Font = Theme.Semibold(10),
+                .ForeColor = Theme.N400, .BackColor = Theme.Clear
             }, idx, 0)
         Next
         colHeader.Controls.Add(_txnColGrid)
@@ -576,7 +576,7 @@ Public Class SalesPanelBuilder
         ' Footer is inset by 1px and given a rounded bottom so the card's own
         ' rounded corner + hairline border stay visible underneath it.
         Dim footer As New CardFooterPanel With {
-            .Height = 44, .Left = 2, .BackColor = Color.White, .Padding = New Padding(18, 0, 18, 0),
+            .Height = 44, .Left = 2, .BackColor = Theme.White, .Padding = New Padding(18, 0, 18, 0),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
         AddHandler card.Resize,
@@ -589,7 +589,7 @@ Public Class SalesPanelBuilder
         ' label explicitly and centre it in the strip -- at x=0 it collided with
         ' the footer's clipped corner and the text was cut off at the bottom.
         _lblPaging = New Label With {
-            .Text = "Loading transactions...", .Font = New Font("Segoe UI", 10),
+            .Text = "Loading transactions...", .Font = Theme.Regular(10),
             .ForeColor = SubText, .AutoSize = True
         }
         AddHandler footer.Resize,
@@ -680,7 +680,7 @@ Public Class SalesPanelBuilder
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
                             Dim colorHex As String = If(IsDBNull(rdr("color_hex")), "", rdr("color_hex").ToString().Trim())
-                            Dim swatch As Color = Color.FromArgb(150, 205, 225)
+                            Dim swatch As Color = Theme.InfoBorder
                             Try
                                 If colorHex.StartsWith("#") Then swatch = ColorTranslator.FromHtml(colorHex)
                             Catch : End Try
@@ -808,21 +808,21 @@ Public Class SalesPanelBuilder
     ' ── Single transaction row ────────────────────────────────────────────────
     Private Shared Function BuildSalesRow(rd As SalesRecord) As Panel
         Dim rowPanel As New Panel With {
-            .Height = 48, .Dock = DockStyle.Top, .BackColor = Color.White,
+            .Height = 48, .Dock = DockStyle.Top, .BackColor = Theme.White,
             .Margin = New Padding(0), .Padding = New Padding(18, 0, 18, 0), .Cursor = Cursors.Hand
         }
 
         AddHandler rowPanel.Paint,
             Sub(s, e)
-                Using p As New Pen(Color.FromArgb(237, 243, 242), 1)
+                Using p As New Pen(Theme.N100, 1)
                     e.Graphics.DrawLine(p, 0, rowPanel.Height - 1, rowPanel.Width, rowPanel.Height - 1)
                 End Using
             End Sub
-        AddHandler rowPanel.MouseEnter, Sub() rowPanel.BackColor = TileBg
-        AddHandler rowPanel.MouseLeave, Sub() rowPanel.BackColor = Color.White
+        AddHandler rowPanel.MouseEnter, Sub() Motion.FadeBack(rowPanel, TileBg)
+        AddHandler rowPanel.MouseLeave, Sub() Motion.FadeBack(rowPanel, Theme.White)
 
         Dim rowGrid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .ColumnCount = 5, .RowCount = 1, .Margin = New Padding(0)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 5, .RowCount = 1, .Margin = New Padding(0)
         }
         rowGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         rowGrid.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 110))
@@ -833,21 +833,21 @@ Public Class SalesPanelBuilder
 
         rowGrid.Controls.Add(New Label With {
             .Text = rd.TxnNo, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI Semibold", 10), .ForeColor = MintPrimary, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(10), .ForeColor = MintPrimary, .BackColor = Theme.Clear
         }, 0, 0)
 
-        Dim prodCell As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim prodCell As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim dot As New Panel With {.Size = New Size(10, 10), .BackColor = rd.SwatchColor}
         AddHandler dot.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Using br As New SolidBrush(rd.SwatchColor) : e.Graphics.FillEllipse(br, dot.ClientRectangle) : End Using
-                Using pn As New Pen(Color.FromArgb(180, 200, 196), 0.8F) : e.Graphics.DrawEllipse(pn, dot.ClientRectangle) : End Using
+                Using pn As New Pen(Theme.N300, 0.8F) : e.Graphics.DrawEllipse(pn, dot.ClientRectangle) : End Using
             End Sub
         AddHandler prodCell.Resize, Sub() dot.Location = New Point(0, (prodCell.Height - 10) \ 2)
         Dim lblProd As New Label With {
             .Text = rd.Products, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI", 10), .ForeColor = TextDark, .BackColor = Color.Transparent, .Padding = New Padding(16, 0, 0, 0)
+            .Font = Theme.Regular(10), .ForeColor = TextDark, .BackColor = Theme.Clear, .Padding = New Padding(16, 0, 0, 0)
         }
         prodCell.Controls.Add(dot)
         prodCell.Controls.Add(lblProd)
@@ -855,32 +855,32 @@ Public Class SalesPanelBuilder
 
         rowGrid.Controls.Add(New Label With {
             .Text = rd.Time, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10), .ForeColor = SubText, .BackColor = Theme.Clear
         }, 2, 0)
 
         ' Status pill
         Dim sBack As Color, sFore As Color
         Select Case rd.Status
-            Case "Completed" : sBack = Color.FromArgb(223, 245, 238) : sFore = Color.FromArgb(0, 120, 92)
-            Case "On Hold" : sBack = Color.FromArgb(254, 243, 220) : sFore = Color.FromArgb(150, 98, 0)
-            Case "Refunded", "Partial" : sBack = Color.FromArgb(232, 238, 252) : sFore = Color.FromArgb(60, 86, 168)
-            Case Else : sBack = Color.FromArgb(245, 237, 236) : sFore = Color.FromArgb(138, 56, 48)
+            Case "Completed" : sBack = Theme.SuccessBg : sFore = Theme.Brand700
+            Case "On Hold" : sBack = Theme.CautionBg : sFore = Theme.WarningText
+            Case "Refunded", "Partial" : sBack = Theme.InfoBg : sFore = Theme.Info
+            Case Else : sBack = Theme.DangerBg : sFore = Theme.DangerPressed
         End Select
 
-        Dim pillWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim pillWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim pill As New Label With {
             .Text = rd.Status, .AutoSize = False, .Size = New Size(90, 22),
-            .TextAlign = ContentAlignment.MiddleCenter, .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = sFore, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleCenter, .Font = Theme.Semibold(9),
+            .ForeColor = sFore, .BackColor = Theme.Clear
         }
 
         AddHandler pill.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim pr As New Rectangle(0, 0, pill.Width - 1, pill.Height - 1)
-                Using br As New SolidBrush(sBack) : e.Graphics.FillRoundedRectangle(br, pr, 10) : End Using
+                Using br As New SolidBrush(sBack) : e.Graphics.FillRoundedRectangle(br, pr, Theme.RadiusMd) : End Using
                 pr.Inflate(-1, -1)
-                Using pn As New Pen(sFore, 0.7F) : e.Graphics.DrawRoundedRectangle(pn, pr, 10) : End Using
+                Using pn As New Pen(sFore, 0.7F) : e.Graphics.DrawRoundedRectangle(pn, pr, Theme.RadiusMd) : End Using
                 TextRenderer.DrawText(e.Graphics, pill.Text, pill.Font,
                     New Rectangle(0, 0, pill.Width, pill.Height), sFore,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -896,14 +896,14 @@ Public Class SalesPanelBuilder
         rowGrid.Controls.Add(New Label With {
             .Text = "₱ " & rd.Amount.ToString("N2"), .Dock = DockStyle.Fill,
             .TextAlign = ContentAlignment.MiddleRight,
-            .Font = If(isVoided, New Font("Segoe UI", 10, FontStyle.Strikeout), New Font("Segoe UI Semibold", 10)),
-            .ForeColor = If(isVoided, Color.FromArgb(160, 145, 138), MintDark), .BackColor = Color.Transparent
+            .Font = If(isVoided, Theme.GetFont("Segoe UI", 10, FontStyle.Strikeout), Theme.Semibold(10)),
+            .ForeColor = If(isVoided, Theme.N400, MintDark), .BackColor = Theme.Clear
         }, 4, 0)
 
         rowPanel.Controls.Add(rowGrid)
         For Each c As Control In rowGrid.Controls
-            AddHandler c.MouseEnter, Sub() rowPanel.BackColor = TileBg
-            AddHandler c.MouseLeave, Sub() rowPanel.BackColor = Color.White
+            AddHandler c.MouseEnter, Sub() Motion.FadeBack(rowPanel, TileBg)
+            AddHandler c.MouseLeave, Sub() Motion.FadeBack(rowPanel, Theme.White)
         Next
         Return rowPanel
     End Function
@@ -922,10 +922,7 @@ Public Class SalesPanelBuilder
 
         ' Load top products from DB
         Dim bars As New List(Of (name As String, pct As Double, label As String, clr As Color))
-        Dim palette() As Color = {
-            Color.FromArgb(0, 200, 170), Color.FromArgb(93, 202, 165),
-            Color.FromArgb(159, 225, 203), Color.FromArgb(197, 237, 224)
-        }
+        Dim palette() As Color = Theme.ChartSeries
 
         Try
             Using conn = Db.GetConnection()
@@ -960,7 +957,7 @@ Public Class SalesPanelBuilder
         End If
 
         Dim barArea As New Panel With {
-            .BackColor = Color.Transparent, .Top = 70, .Left = 16,
+            .BackColor = Theme.Clear, .Top = 70, .Left = 16,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
         AddHandler card.Resize, Sub() barArea.Size = New Size(card.Width - 32, card.Height - 86)
@@ -982,23 +979,23 @@ Public Class SalesPanelBuilder
                     Dim midY As Integer = i * rowH + rowH \ 2
                     Using br As New SolidBrush(SubText)
                         g.DrawString(If(b.name.Length > 14, b.name.Substring(0, 13) & "…", b.name),
-                            New Font("Segoe UI", 10), br, 0, midY - 10)
+                            Theme.Regular(10), br, 0, midY - 10)
                     End Using
                     Dim trackRect As New Rectangle(trackX, midY - 5, trackW, 10)
-                    Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, trackRect, 5) : End Using
+                    Using br As New SolidBrush(TileBg) : g.FillRoundedRectangle(br, trackRect, Theme.RadiusXs) : End Using
                     Dim fillW As Integer = CInt(trackW * b.pct)
                     If fillW > 0 Then
                         Using br As New SolidBrush(b.clr)
-                            g.FillRoundedRectangle(br, New Rectangle(trackX, midY - 5, fillW, 10), 5)
-                            g.FillRoundedRectangle(br, New Rectangle(trackX, midY - 5, fillW, 10), 5)
+                            g.FillRoundedRectangle(br, New Rectangle(trackX, midY - 5, fillW, 10), Theme.RadiusXs)
+                            g.FillRoundedRectangle(br, New Rectangle(trackX, midY - 5, fillW, 10), Theme.RadiusXs)
                         End Using
                     End If
                     Dim sf As New StringFormat With {.Alignment = StringAlignment.Far, .LineAlignment = StringAlignment.Center}
                     Using br As New SolidBrush(MintDark)
-                        Using fnt As New Font("Segoe UI Semibold", 10)
+                        Dim fnt As Font = Theme.Semibold(10)
                             g.DrawString(b.label, fnt, br,
                                 RectangleF.FromLTRB(trackX + trackW + 4, midY - 9, trackX + trackW + 4 + valW, midY + 9), sf)
-                        End Using : End Using
+                    End Using
                 Next
             End Sub
 
@@ -1018,10 +1015,7 @@ Public Class SalesPanelBuilder
 
         card.Controls.Add(MakeCardHeader("Sales by Category", IconReports, "▦"))
 
-        Dim palette() As Color = {
-            Color.FromArgb(0, 200, 170), Color.FromArgb(93, 202, 165),
-            Color.FromArgb(159, 225, 203), Color.FromArgb(197, 237, 224)
-        }
+        Dim palette() As Color = Theme.ChartSeries
 
         Dim cats As New List(Of (name As String, pct As Integer, clr As Color))
 
@@ -1059,7 +1053,7 @@ Public Class SalesPanelBuilder
             cats.Add(("No data", 100, palette(0)))
         End If
 
-        Dim pieArea As New Panel With {.Size = New Size(140, 140), .BackColor = Color.Transparent}
+        Dim pieArea As New Panel With {.Size = New Size(140, 140), .BackColor = Theme.Clear}
         Dim capCats = cats
         AddHandler pieArea.Paint,
             Sub(s, e)
@@ -1076,11 +1070,11 @@ Public Class SalesPanelBuilder
 
         Dim legFlow As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.TopDown, .AutoSize = True,
-            .BackColor = Color.Transparent, .WrapContents = False
+            .BackColor = Theme.Clear, .WrapContents = False
         }
         For Each cat In cats
             Dim capCat = cat
-            Dim row As New Panel With {.Height = 22, .Width = 150, .BackColor = Color.Transparent, .Margin = New Padding(0, 0, 0, 6)}
+            Dim row As New Panel With {.Height = 22, .Width = 150, .BackColor = Theme.Clear, .Margin = New Padding(0, 0, 0, 6)}
             Dim dot As New Panel With {.Size = New Size(10, 10), .BackColor = capCat.clr, .Location = New Point(0, 6)}
             AddHandler dot.Paint,
                 Sub(s, e)
@@ -1089,7 +1083,7 @@ Public Class SalesPanelBuilder
                 End Sub
             Dim lbl As New Label With {
                 .Text = capCat.name & "  —  " & capCat.pct & "%",
-                .Font = New Font("Segoe UI", 10), .ForeColor = Color.FromArgb(74, 104, 98),
+                .Font = Theme.Regular(10), .ForeColor = Theme.N600,
                 .AutoSize = True, .Location = New Point(16, 2)
             }
             row.Controls.Add(dot)
@@ -1117,10 +1111,10 @@ Public Class SalesPanelBuilder
     '  CARD HEADER FACTORY
     ' =========================================================================
     Private Shared Function MakeCardHeader(title As String, iconPath As String, fallbackIcon As String) As Panel
-        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim header As New BufferedPanel With {.Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Color.FromArgb(232, 246, 241), .Location = New Point(18, 12)
+            .Size = New Size(36, 36), .BackColor = Theme.Brand50, .Location = New Point(18, 12)
         }
         AddHandler iconBox.Paint,
             Sub(s As Object, e As PaintEventArgs)
@@ -1132,20 +1126,20 @@ Public Class SalesPanelBuilder
         If iconPath <> "" AndAlso IO.File.Exists(iconPath) Then
             Dim pb As New PictureBox With {
                 .Image = GetIcon(iconPath), .SizeMode = PictureBoxSizeMode.Zoom,
-                .Size = New Size(22, 22), .BackColor = Color.Transparent
+                .Size = New Size(22, 22), .BackColor = Theme.Clear
             }
             iconBox.Controls.Add(pb)
             pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
         Else
             iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = New Font("Segoe UI", 14, FontStyle.Bold), .ForeColor = MintPrimary,
+                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
                 .AutoSize = False, .Size = New Size(36, 36),
-                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .Location = New Point(0, 0)
+                .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .Location = New Point(0, 0)
             })
         End If
 
         Dim titleLbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = title, .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(62, 18)
         }
         header.Controls.AddRange({iconBox, titleLbl})

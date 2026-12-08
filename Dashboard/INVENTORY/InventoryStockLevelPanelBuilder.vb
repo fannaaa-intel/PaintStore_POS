@@ -57,20 +57,20 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     ' Tint for the table's column-header band — a touch off white so the header
     ' reads as part of the card rather than as a separate strip above it.
-    Private Shared ReadOnly HeaderBandBg As Color = Color.FromArgb(248, 251, 249)
+    Private Shared ReadOnly HeaderBandBg As Color = Theme.N25
     ' Must match the radius PanelRenderer.Draw uses for the card border, so the
     ' header band's top corners sit exactly on that curve.
-    Private Const CARD_RADIUS As Integer = 14
+    Private Const CARD_RADIUS As Integer = Theme.RadiusLg
 
     ' Padding on the card that keeps its children clear of the border stroke.
     Private Const CARD_INNER_INSET As Integer = 2
 
     ' Rules inside the table. Lighter than the frame so rows do not compete with
     ' the card edge, but the same hue family and clearly visible.
-    Private Shared ReadOnly TableRule As Color = Color.FromArgb(214, 224, 219)
+    Private Shared ReadOnly TableRule As Color = Theme.N200
 
     ' Side inset shared by every horizontal rule in the table — the header
     ' underline, each row divider, the blank filler rules and the footer rule.
@@ -81,13 +81,13 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
     Private Shared ReadOnly MintGreen As Color = Theme.Success
-    Private Shared ReadOnly AccentYellow As Color = Color.FromArgb(220, 170, 0)
+    Private Shared ReadOnly AccentYellow As Color = Theme.Caution
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
 
     ' Tier-specific accents used by the qty / stock-level numbers, badges and KPI values.
     Private Shared ReadOnly HealthyClr As Color = Theme.Success
-    Private Shared ReadOnly LowClr As Color = Color.FromArgb(220, 170, 0)
+    Private Shared ReadOnly LowClr As Color = Theme.Caution
     Private Shared ReadOnly CriticalClr As Color = Theme.Warning
     Private Shared ReadOnly OutClr As Color = Theme.Danger
 
@@ -202,16 +202,16 @@ Public Class InventoryStockLevelPanelBuilder
         ' header, which spans the full card width. AutoScroll stays off so no
         ' scrollbar is ever painted — HookSilentScroll drives it by wheel instead.
         rowsHost = New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = False,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = False,
             .Padding = New Padding(0)
         }
         AddHandler rowsHost.Resize, Sub() ReflowRowWidths()
         HookSilentScroll(rowsHost)
 
-        Dim footer As New Panel With {.Height = 34, .Dock = DockStyle.Bottom, .BackColor = Color.Transparent}
+        Dim footer As New Panel With {.Height = 34, .Dock = DockStyle.Bottom, .BackColor = Theme.Clear}
         lblShowing = New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(20, 9), .BackColor = Color.Transparent
+            .Text = "", .Font = Theme.Regular(9), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(20, 9), .BackColor = Theme.Clear
         }
         footer.Controls.Add(lblShowing)
         AddHandler footer.Paint,
@@ -363,11 +363,11 @@ Public Class InventoryStockLevelPanelBuilder
         Dim region As New Panel With {.Height = Theme.Dense(430, 302), .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
 
         Dim lblTitle As New Label With {
-            .Text = "Stock Levels", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Text = "Stock Levels", .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
         }
         lblSubtitle = New Label With {
-            .Text = SubtitleText(), .Font = New Font("Segoe UI", 11),
+            .Text = SubtitleText(), .Font = Theme.Regular(11),
             .ForeColor = SubText, .AutoSize = True, .Location = New Point(26, 64)
         }
         region.Controls.AddRange({lblTitle, lblSubtitle})
@@ -378,7 +378,7 @@ Public Class InventoryStockLevelPanelBuilder
             Sub(s, e)
                 Dim p = CType(s, Panel)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 10)
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusMd)
                     Using br As New SolidBrush(CardBg)
                         e.Graphics.FillPath(br, path)
                     End Using
@@ -387,7 +387,7 @@ Public Class InventoryStockLevelPanelBuilder
                     End Using
                 End Using
             End Sub
-        Dim searchIcon As New Panel With {.Size = New Size(14, 14), .Location = New Point(12, 12), .BackColor = Color.Transparent}
+        Dim searchIcon As New Panel With {.Size = New Size(14, 14), .Location = New Point(12, 12), .BackColor = Theme.Clear}
         AddHandler searchIcon.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
@@ -397,7 +397,7 @@ Public Class InventoryStockLevelPanelBuilder
                 End Using
             End Sub
         searchBox = New TextBox With {
-            .BorderStyle = BorderStyle.None, .Font = New Font("Segoe UI", 11),
+            .BorderStyle = BorderStyle.None, .Font = Theme.Regular(11),
             .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(32, 9), .Width = 186
         }
         SetCue(searchBox, "Search name or SKU…")
@@ -439,7 +439,7 @@ Public Class InventoryStockLevelPanelBuilder
         ' ---- CATEGORY CHIPS ----
         Dim chipFlow As New FlowLayoutPanel With {
             .Left = 22, .Top = kpiRow.Bottom + 10, .Height = 44, .AutoSize = False, .WrapContents = False,
-            .BackColor = Color.Transparent, .Padding = New Padding(0),
+            .BackColor = Theme.Clear, .Padding = New Padding(0),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler region.Resize, Sub() chipFlow.Width = region.Width - 44
@@ -465,7 +465,7 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared Function BuildSummaryBand() As Panel
         Dim band As New TableLayoutPanel With {
             .Height = 142, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         band.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
@@ -478,16 +478,16 @@ Public Class InventoryStockLevelPanelBuilder
         }
         AddHandler unitsCard.Paint, Sub(s, e) PaintStatCard(CType(s, Panel), e)
         Dim lblUnitsCap As New Label With {
-            .Text = "Total Stock Units", .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+            .Text = "Total Stock Units", .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
         }
         lblTotalUnits = New Label With {
-            .Text = "0", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 40), .BackColor = Color.Transparent
+            .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 40), .BackColor = Theme.Clear
         }
         Dim lblUnitsSub As New Label With {
-            .Text = "On hand across catalog", .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
+            .Text = "On hand across catalog", .Font = Theme.Regular(10),
+            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
         }
         unitsCard.Controls.AddRange({lblUnitsCap, lblTotalUnits, lblUnitsSub})
 
@@ -497,16 +497,16 @@ Public Class InventoryStockLevelPanelBuilder
         }
         AddHandler valueCard.Paint, Sub(s, e) PaintStatCard(CType(s, Panel), e)
         Dim lblValueCap As New Label With {
-            .Text = "Inventory Value", .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+            .Text = "Inventory Value", .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
         }
         lblTotalValue = New Label With {
-            .Text = Peso & "0.00", .Font = New Font("Segoe UI", 22, FontStyle.Bold),
-            .ForeColor = MintPrimary, .AutoSize = True, .Location = New Point(20, 44), .BackColor = Color.Transparent
+            .Text = Peso & "0.00", .Font = Theme.Bold(22),
+            .ForeColor = MintPrimary, .AutoSize = True, .Location = New Point(20, 44), .BackColor = Theme.Clear
         }
         Dim lblValueSub As New Label With {
-            .Text = "Qty " & ChrW(215) & " unit price", .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
+            .Text = "Qty " & ChrW(215) & " unit price", .Font = Theme.Regular(10),
+            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
         }
         valueCard.Controls.AddRange({lblValueCap, lblTotalValue, lblValueSub})
 
@@ -525,7 +525,7 @@ Public Class InventoryStockLevelPanelBuilder
     End Function
 
     ' Caption and figure side by side on one line; the note moves to a tooltip.
-    Private Shared ReadOnly InlineValueFont As New Font("Segoe UI", 15, FontStyle.Bold)
+    Private Shared ReadOnly InlineValueFont As Font = Theme.Bold(15)
     Private Shared Sub InlineStat(card As Panel, cap As Label, value As Label, note As Label)
         note.Visible = False
         value.Font = InlineValueFont
@@ -554,7 +554,7 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared Function BuildKpiRow() As TableLayoutPanel
         Dim kpiRow As New TableLayoutPanel With {
             .Height = Theme.Dense(132, Theme.KpiH), .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         For i = 0 To 3
@@ -579,22 +579,22 @@ Public Class InventoryStockLevelPanelBuilder
             AddHandler card.Paint, Sub(s, e) PaintKpiCard(CType(s, Panel), e, capTier = activeTier)
 
             Dim lblK As New Label With {
-                .Text = kd.title, .Font = New Font("Segoe UI", 11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+                .Text = kd.title, .Font = Theme.Regular(11),
+                .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
             }
             Dim lblV As New Label With {
-                .Text = "0", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-                .ForeColor = kd.clr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
+                .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize),
+                .ForeColor = kd.clr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
             }
             Dim lblS As New Label With {
-                .Text = kd.sub1, .Font = New Font("Segoe UI", 10),
-                .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.Dense(92, Theme.KpiSubTop)), .BackColor = Color.Transparent
+                .Text = kd.sub1, .Font = Theme.Regular(10),
+                .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.Dense(92, Theme.KpiSubTop)), .BackColor = Theme.Clear
             }
             card.Controls.AddRange({lblK, lblV, lblS})
 
             If kd.badge <> "" Then
                 Dim badge As New Label With {
-                    .Text = kd.badge, .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+                    .Text = kd.badge, .Font = Theme.Bold(9),
                     .ForeColor = kd.clr, .BackColor = TileBg, .AutoSize = True,
                     .Padding = New Padding(6, 3, 6, 3), .Anchor = AnchorStyles.Right Or AnchorStyles.Top
                 }
@@ -631,16 +631,16 @@ Public Class InventoryStockLevelPanelBuilder
         Dim rect As New Rectangle(1, 1, panel.Width - 3, panel.Height - 3)
         ' Soft shadow to match the Home cards (PanelRenderer.Draw).
         Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-        Using shadowBrush As New SolidBrush(Color.FromArgb(14, 0, 0, 0))
-            Using sp = RoundRect(shadowRect, 14)
+        Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
+            Using sp = RoundRect(shadowRect, Theme.RadiusLg)
                 g.FillPath(shadowBrush, sp)
             End Using
         End Using
-        Using path = RoundRect(rect, 14)
+        Using path = RoundRect(rect, Theme.RadiusLg)
             Using br As New SolidBrush(If(active, TileBg, CardBg))
                 g.FillPath(br, path)
             End Using
-            Using pen As New Pen(If(active, MintPrimary, Color.FromArgb(210, 220, 216)), If(active, 2.0F, 1.0F))
+            Using pen As New Pen(If(active, MintPrimary, Theme.N200), If(active, 2.0F, 1.0F))
                 g.DrawPath(pen, path)
             End Using
         End Using
@@ -666,22 +666,22 @@ Public Class InventoryStockLevelPanelBuilder
     '  CATEGORY CHIPS
     ' =========================================================================
     Private Shared Function MakeChip(text As String, catKey As String) As Panel
-        Dim font As New Font("Segoe UI", 10, FontStyle.Bold)
+        Dim font As Font = Theme.Bold(10)
         Dim w As Integer = TextRenderer.MeasureText(text, font).Width + 28
         Dim chip As New BufferedPanel With {
             .Size = New Size(w, 30), .Margin = New Padding(0, 0, 8, 0), .Cursor = Cursors.Hand,
-            .BackColor = Color.Transparent, .Tag = catKey
+            .BackColor = Theme.Clear, .Tag = catKey
         }
         Dim lbl As New Label With {
             .Text = text, .Font = font, .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Color.Transparent, .ForeColor = MintDark
+            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .ForeColor = MintDark
         }
         AddHandler chip.Paint,
             Sub(s, e)
                 Dim p = CType(s, Panel)
                 Dim isActive As Boolean = (catKey = activeCategory)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 15)
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusXl)
                     Using br As New SolidBrush(If(isActive, MintDark, TileBg))
                         e.Graphics.FillPath(br, path)
                     End Using
@@ -706,7 +706,7 @@ Public Class InventoryStockLevelPanelBuilder
             Dim chip = kv.Value
             chip.Invalidate()
             For Each c As Control In chip.Controls
-                If TypeOf c Is Label Then c.ForeColor = If(kv.Key = activeCategory, Color.White, MintDark)
+                If TypeOf c Is Label Then c.ForeColor = If(kv.Key = activeCategory, Theme.White, MintDark)
             Next
         Next
     End Sub
@@ -720,10 +720,10 @@ Public Class InventoryStockLevelPanelBuilder
         ' this strip in the page tone made the card look open at the top, as if the
         ' header sat outside the box. The tint is drawn in Paint below, clipped to
         ' the card's top corner radius so the border stays closed.
-        Dim head As New BufferedPanel With {.Height = 40, .BackColor = Color.Transparent, .Padding = New Padding(0)}
+        Dim head As New BufferedPanel With {.Height = 40, .BackColor = Theme.Clear, .Padding = New Padding(0)}
         Dim inner As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 7, .RowCount = 1,
-            .BackColor = Color.Transparent, .Padding = New Padding(16, 0, 16, 0)
+            .BackColor = Theme.Clear, .Padding = New Padding(16, 0, 16, 0)
         }
         AddColumnStyles(inner)
         Dim titles() As (t As String, align As ContentAlignment) = {
@@ -740,9 +740,9 @@ Public Class InventoryStockLevelPanelBuilder
         ' padded to clear the row thumbnail so PRODUCT sits over the item name.
         For i = 0 To 6
             inner.Controls.Add(New Label With {
-                .Text = titles(i).t, .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
+                .Text = titles(i).t, .Font = Theme.Bold(8.5F),
                 .ForeColor = SubText, .Dock = DockStyle.Fill, .TextAlign = titles(i).align,
-                .BackColor = Color.Transparent,
+                .BackColor = Theme.Clear,
                 .Margin = New Padding(0),
                 .Padding = New Padding(If(i = 0, 52, 0), 0, 0, 0)
             }, i, 0)
@@ -833,8 +833,8 @@ Public Class InventoryStockLevelPanelBuilder
 
         If list.Count = 0 Then
             Dim empty As New Label With {
-                .Text = "No products match your filters.", .Font = New Font("Segoe UI", 11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 24), .BackColor = Color.Transparent
+                .Text = "No products match your filters.", .Font = Theme.Regular(11),
+                .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 24), .BackColor = Theme.Clear
             }
             rowsHost.Controls.Add(empty)
         Else
@@ -950,7 +950,7 @@ Public Class InventoryStockLevelPanelBuilder
 
     Private Shared Function BuildProductRow(it As StockItem) As Panel
         Dim row As New Panel With {
-            .Height = ROW_HEIGHT, .BackColor = Color.Transparent,
+            .Height = ROW_HEIGHT, .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top
         }
         AddHandler row.Paint,
@@ -959,69 +959,69 @@ Public Class InventoryStockLevelPanelBuilder
                     e.Graphics.DrawLine(pen, RULE_INSET, row.Height - 1, row.Width - RULE_INSET, row.Height - 1)
                 End Using
             End Sub
-        AddHandler row.MouseEnter, Sub() row.BackColor = Color.FromArgb(247, 251, 249)
-        AddHandler row.MouseLeave, Sub() row.BackColor = Color.Transparent
+        AddHandler row.MouseEnter, Sub() Motion.FadeBack(row, Theme.N50)
+        AddHandler row.MouseLeave, Sub() Motion.FadeBack(row, Theme.Clear)
 
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 7, .RowCount = 1,
-            .BackColor = Color.Transparent, .Padding = New Padding(16, 0, 16, 0)
+            .BackColor = Theme.Clear, .Padding = New Padding(16, 0, 16, 0)
         }
         AddColumnStyles(grid)
 
         ' Col 0 — media thumbnail + name + sku
-        Dim cProduct As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim cProduct As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim thumb As Panel = BuildRowThumb(it)
         thumb.Location = New Point(2, (ROW_HEIGHT - 38) \ 2)
         Dim lblName As New Label With {
-            .Text = it.Name, .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(52, ROW_HEIGHT \ 2 - 19), .BackColor = Color.Transparent
+            .Text = it.Name, .Font = Theme.Bold(10.5F),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(52, ROW_HEIGHT \ 2 - 19), .BackColor = Theme.Clear
         }
         Dim lblSku As New Label With {
-            .Text = it.Sku, .Font = New Font("Segoe UI", 8.5F),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(52, ROW_HEIGHT \ 2 + 2), .BackColor = Color.Transparent
+            .Text = it.Sku, .Font = Theme.Regular(8.5F),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(52, ROW_HEIGHT \ 2 + 2), .BackColor = Theme.Clear
         }
         cProduct.Controls.AddRange({thumb, lblName, lblSku})
         AddHandler cProduct.Resize, Sub() TextFit.Clamp(lblName, cProduct.Width - lblName.Left - 10)
 
         ' Col 1 — category
         Dim lblCat As New Label With {
-            .Text = it.CategoryName, .Font = New Font("Segoe UI", 10),
+            .Text = it.CategoryName, .Font = Theme.Regular(10),
             .ForeColor = MintDark, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Col 2 — qty / reorder (center). The quantity is the headline number,
         ' coloured by tier so a low count stands out without reading the badge.
-        Dim cStock As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim cStock As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim lblQty As New Label With {
-            .Text = it.StockQty.ToString("N0"), .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Text = it.StockQty.ToString("N0"), .Font = Theme.Bold(14),
             .ForeColor = QtyColor(it), .AutoSize = False, .Dock = DockStyle.Top, .Height = 32,
-            .TextAlign = ContentAlignment.BottomCenter, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.BottomCenter, .BackColor = Theme.Clear
         }
         Dim lblRe As New Label With {
-            .Text = "restock " & it.ReorderLevel, .Font = New Font("Segoe UI", 8),
+            .Text = "restock " & it.ReorderLevel, .Font = Theme.Regular(8),
             .ForeColor = FaintText, .AutoSize = False, .Dock = DockStyle.Top, .Height = 16,
-            .TextAlign = ContentAlignment.TopCenter, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.TopCenter, .BackColor = Theme.Clear
         }
         cStock.Controls.Add(lblRe)
         cStock.Controls.Add(lblQty)
 
         ' Col 3 — stock level as a number: units above / below the restock level
         Dim cLevel As New Label With {
-            .Text = LevelText(it), .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Text = LevelText(it), .Font = Theme.Bold(10),
             .ForeColor = QtyColor(it), .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Color.Transparent
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
 
         ' Col 4 — status badge (center)
-        Dim cStatus As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim cStatus As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim st = StatusOf(it)
         Dim badge As New Label With {
-            .Text = st.text, .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
+            .Text = st.text, .Font = Theme.Bold(8.5F),
             .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4), .TextAlign = ContentAlignment.MiddleCenter
         }
-        RoundLabel(badge, 12)
+        RoundLabel(badge, Theme.RadiusLg)
         cStatus.Controls.Add(badge)
         AddHandler cStatus.Resize,
             Sub()
@@ -1031,23 +1031,23 @@ Public Class InventoryStockLevelPanelBuilder
 
         ' Col 5 — line value (right)
         Dim lblValue As New Label With {
-            .Text = Peso & it.LineValue.ToString("N2"), .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
+            .Text = Peso & it.LineValue.ToString("N2"), .Font = Theme.Bold(10.5F),
             .ForeColor = MintDark, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Col 6 — action (Adjust link -> Stock Adjustment, pre-loaded), or for
         ' Procurement the units still owed on open purchase orders.
-        Dim cAct As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        Dim cAct As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim btnAdjust As Label
         If forProcurementView Then
             Dim owed As Integer = 0
             onOrderQty.TryGetValue(it.Id, owed)
             btnAdjust = New Label With {
                 .Text = If(owed > 0, owed.ToString("N0") & " on order", ChrW(8212)),
-                .Font = New Font("Segoe UI", 9.5F, If(owed > 0, FontStyle.Bold, FontStyle.Regular)),
+                .Font = Theme.GetFont("Segoe UI", 9.5F, If(owed > 0, FontStyle.Bold, FontStyle.Regular)),
                 .ForeColor = If(owed > 0, MintPrimary, FaintText),
-                .AutoSize = True, .BackColor = Color.Transparent
+                .AutoSize = True, .BackColor = Theme.Clear
             }
         Else
             btnAdjust = MakeLink("Adjust", MintPrimary)
@@ -1096,7 +1096,7 @@ Public Class InventoryStockLevelPanelBuilder
     ' Rounded 38x38 thumbnail: photo for non-paint, colour chip for paint,
     ' tinted initial tile as the universal fallback. (Identical to Item List.)
     Private Shared Function BuildRowThumb(it As StockItem) As Panel
-        Dim box As New Panel With {.Size = New Size(38, 38), .BackColor = Color.Transparent}
+        Dim box As New Panel With {.Size = New Size(38, 38), .BackColor = Theme.Clear}
         Dim img As Image = If(it.IsPaint, Nothing, GetThumb(it.ImagePath, 36))
         Dim chip As Color = HexToColor(it.ColorHex, MintPrimary)
         Dim initial As String = If(String.IsNullOrEmpty(it.Name), "?", it.Name.Substring(0, 1).ToUpperInvariant())
@@ -1106,7 +1106,7 @@ Public Class InventoryStockLevelPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, 37, 37)
-                Using path = RoundRect(r, 10)
+                Using path = RoundRect(r, Theme.RadiusMd)
                     If it.IsPaint Then
                         ' Solid colour chip
                         Using br As New SolidBrush(chip)
@@ -1124,14 +1124,13 @@ Public Class InventoryStockLevelPanelBuilder
                         Using br As New SolidBrush(TileBg)
                             g.FillPath(br, path)
                         End Using
-                        Using f As New Font("Segoe UI", 12, FontStyle.Bold)
+                        Dim f As Font = Theme.Bold(12)
                             Using br As New SolidBrush(MintPrimary)
                                 Dim sz = g.MeasureString(initial, f)
                                 g.DrawString(initial, f, br, (38 - sz.Width) / 2, (38 - sz.Height) / 2)
                             End Using
-                        End Using
                     End If
-                    Using pen As New Pen(Color.FromArgb(213, 221, 217), 1)
+                    Using pen As New Pen(Theme.N200, 1)
                         g.DrawPath(pen, path)
                     End Using
                 End Using
@@ -1143,23 +1142,23 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared Function StatusOf(it As StockItem) As (text As String, fore As Color, back As Color)
         Select Case TierOf(it)
             Case TierOut
-                Return ("Out", OutClr, Color.FromArgb(251, 234, 234))
+                Return ("Out", OutClr, Theme.DangerBg)
             Case TierCritical
-                Return ("Critical", Color.FromArgb(190, 95, 20), Color.FromArgb(252, 240, 228))
+                Return ("Critical", Theme.WarningText, Theme.WarningBg)
             Case TierLow
-                Return ("Low", Color.FromArgb(170, 130, 0), Color.FromArgb(251, 244, 222))
+                Return ("Low", Theme.CautionText, Theme.CautionBg)
             Case Else
-                Return ("Normal", Color.FromArgb(0, 130, 90), Color.FromArgb(227, 247, 238))
+                Return ("Normal", Theme.Success, Theme.SuccessBg)
         End Select
     End Function
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(9.5F),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(9.5F)
         Return lbl
     End Function
 

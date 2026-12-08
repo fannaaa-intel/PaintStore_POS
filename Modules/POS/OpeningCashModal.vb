@@ -24,13 +24,13 @@ Public Module OpeningCashModal
         Public Counted As Decimal
     End Class
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly TitleClr As Color = Theme.N900
     Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
+    Private ReadOnly BorderClr As Color = Theme.N350
+    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly OkClr As Color = Theme.Deep
-    Private ReadOnly ShortClr As Color = Color.FromArgb(200, 65, 65)
+    Private ReadOnly ShortClr As Color = Theme.Danger
     Private ReadOnly OverClr As Color = Theme.Warning
     Private ReadOnly Peso As String = ChrW(8369)
 
@@ -76,22 +76,22 @@ Public Module OpeningCashModal
 
         Dim lblTitle As New Label With {
             .Text = "Start of Shift - Count the Drawer",
-            .Font = New Font("Segoe UI Semibold", 13.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Color.Transparent
+            .Font = Theme.Semibold(13.0F), .ForeColor = TitleClr,
+            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Theme.Clear
         }
         Dim lblLast As New Label With {
             .Text = If(expected.HasValue,
                        "The last shift left " & Peso & expected.Value.ToString("N2") & " in the drawer" &
                        If(lastInfo <> "", " (" & lastInfo & ")", "") & ".",
                        "No earlier shift count to compare with." & If(lastInfo <> "", " " & lastInfo, "")),
-            .Font = New Font("Segoe UI Semibold", 10.0F), .ForeColor = TitleClr,
+            .Font = Theme.Semibold(10.0F), .ForeColor = TitleClr,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblTitle.Bottom + 8), .BackColor = Color.Transparent
+            .Location = New Point(PAD, lblTitle.Bottom + 8), .BackColor = Theme.Clear
         }
         Dim lblHow As New Label With {
             .Text = "Count every bill and coin now in the drawer and type how many of each.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, lblLast.Bottom + 2), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(PAD, lblLast.Bottom + 2), .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblLast, lblHow})
 
@@ -101,20 +101,20 @@ Public Module OpeningCashModal
         Dim addColumn =
             Sub(caption As String, values() As Decimal, x As Integer)
                 f.Controls.Add(New Label With {
-                    .Text = caption, .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
-                    .AutoSize = True, .Location = New Point(x, gridTop), .BackColor = Color.Transparent})
+                    .Text = caption, .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
+                    .AutoSize = True, .Location = New Point(x, gridTop), .BackColor = Theme.Clear})
                 Dim y As Integer = gridTop + 22
                 For Each v In values
                     f.Controls.Add(New Label With {
                         .Text = Peso & If(v < 1D, v.ToString("0.00"), v.ToString("N0")),
-                        .Font = New Font("Segoe UI", 10.5F), .ForeColor = TitleClr,
+                        .Font = Theme.Regular(10.5F), .ForeColor = TitleClr,
                         .AutoSize = False, .Size = New Size(80, 26), .TextAlign = ContentAlignment.MiddleLeft,
-                        .Location = New Point(x, y), .BackColor = Color.Transparent})
+                        .Location = New Point(x, y), .BackColor = Theme.Clear})
                     f.Controls.Add(New Label With {
-                        .Text = "x", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-                        .AutoSize = True, .Location = New Point(x + 84, y + 5), .BackColor = Color.Transparent})
+                        .Text = "x", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+                        .AutoSize = True, .Location = New Point(x + 84, y + 5), .BackColor = Theme.Clear})
                     Dim tb As New TextBox With {
-                        .Font = New Font("Segoe UI", 10.5F), .Width = 70, .Text = "0",
+                        .Font = Theme.Regular(10.5F), .Width = 70, .Text = "0",
                         .TextAlign = HorizontalAlignment.Right, .MaxLength = 5,
                         .Location = New Point(x + 102, y), .BorderStyle = BorderStyle.FixedSingle}
                     ' Whole numbers only: a count of notes cannot be fractional.
@@ -133,18 +133,18 @@ Public Module OpeningCashModal
 
         Dim totalTop As Integer = gridTop + 22 + bills.Length * ROW_H + 8
         Dim lblTotal As New Label With {
-            .Font = New Font("Segoe UI Semibold", 14.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, totalTop), .BackColor = Color.Transparent}
+            .Font = Theme.Semibold(14.0F), .ForeColor = TitleClr,
+            .AutoSize = True, .Location = New Point(PAD, totalTop), .BackColor = Theme.Clear}
         Dim lblDiff As New Label With {
-            .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = False,
+            .Font = Theme.Semibold(10.0F), .AutoSize = False,
             .Size = New Size(CARD_W - PAD * 2, 22), .Location = New Point(PAD, totalTop + 32),
-            .BackColor = Color.Transparent}
+            .BackColor = Theme.Clear}
         f.Controls.AddRange({lblTotal, lblDiff})
 
         Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI Semibold", 9.5F), .ForeColor = ShortClr,
+            .Text = "", .Font = Theme.Semibold(9.5F), .ForeColor = ShortClr,
             .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblDiff.Bottom + 8), .BackColor = Color.Transparent}
+            .Location = New Point(PAD, lblDiff.Bottom + 8), .BackColor = Theme.Clear}
         f.Controls.Add(lblErr)
 
         Dim counted = Function() As Decimal
@@ -219,13 +219,13 @@ Public Module OpeningCashModal
                 Using pen As New Pen(DividerClr, 1.0F)
                     g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
                 End Using
-                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), 10)
+                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), Theme.RadiusMd)
                     Using pen As New Pen(BorderClr, 1.2F)
                         g.DrawPath(pen, path)
                     End Using
                 End Using
             End Sub
-        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), 10)
+        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), Theme.RadiusMd)
             f.Region = New Region(gp)
         End Using
 

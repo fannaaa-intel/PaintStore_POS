@@ -54,7 +54,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
@@ -161,14 +161,14 @@ Public Class InventoryStockAdjustmentPanelBuilder
         Dim scroller As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = MintBg, .AutoScroll = True, .Padding = New Padding(0)
         }
-        Dim body As New Panel With {.Location = New Point(0, 0), .BackColor = Color.Transparent, .AutoSize = False, .AutoScroll = False}
+        Dim body As New Panel With {.Location = New Point(0, 0), .BackColor = Theme.Clear, .AutoSize = False, .AutoScroll = False}
         body.Width = Math.Max(720, container.ClientSize.Width - 48)
         body.Location = New Point(24, 16)
         AddHandler scroller.Resize, Sub() body.Width = Math.Max(720, scroller.ClientSize.Width - 48)
         ' ---- Left column: target + form. Right column: history. ----
         Dim columns As New TableLayoutPanel With {
             .Location = New Point(0, 8), .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .AutoSize = True, .Width = body.Width,
+            .BackColor = Theme.Clear, .AutoSize = True, .Width = body.Width,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         columns.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58))
@@ -176,15 +176,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
         columns.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         AddHandler body.Resize, Sub() columns.Width = body.Width
 
-        Dim leftCol As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoSize = True, .Margin = New Padding(0, 0, 12, 0)}
-        Dim rightCol As New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoSize = True, .Margin = New Padding(12, 0, 0, 0)}
+        Dim leftCol As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoSize = True, .Margin = New Padding(0, 0, 12, 0)}
+        Dim rightCol As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoSize = True, .Margin = New Padding(12, 0, 0, 0)}
 
         ' AFTER
-        targetHost = New Panel With {.Dock = DockStyle.Top, .BackColor = Color.Transparent, .Height = 140}
+        targetHost = New Panel With {.Dock = DockStyle.Top, .BackColor = Theme.Clear, .Height = 140}
 
-        Dim spacer As New Panel With {.Dock = DockStyle.Top, .BackColor = Color.Transparent, .Height = 12}
+        Dim spacer As New Panel With {.Dock = DockStyle.Top, .BackColor = Theme.Clear, .Height = 12}
 
-        formHost = New Panel With {.Dock = DockStyle.Top, .BackColor = Color.Transparent, .Height = 500}
+        formHost = New Panel With {.Dock = DockStyle.Top, .BackColor = Theme.Clear, .Height = 500}
 
         ' Controls added in REVERSE order for DockStyle.Top stacking
         leftCol.Controls.Add(formHost)
@@ -194,7 +194,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
         ' Undocked sibling of the docked stack, so it overlays instead of displacing.
         ' It is SHADOW_PAD larger than the list on every side so the drop shadow it
         ' paints has somewhere to fall outside the list's own rounded edge.
-        overlayHost = New Panel With {.BackColor = Color.Transparent, .Visible = False}
+        overlayHost = New Panel With {.BackColor = Theme.Clear, .Visible = False}
         AddHandler overlayHost.Paint,
             Sub(s, e)
                 Dim p = CType(s, Panel)
@@ -208,7 +208,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
                     Dim r As New Rectangle(inner.X - i, inner.Y - i + 1,
                                            inner.Width + (i * 2), inner.Height + (i * 2))
                     Using path = RoundRect(r, 10 + i)
-                        Using br As New SolidBrush(Color.FromArgb(alpha, 20, 45, 38))
+                        Using br As New SolidBrush(Theme.Alpha(Theme.Shadow, alpha))
                             e.Graphics.FillPath(br, path)
                         End Using
                     End Using
@@ -217,7 +217,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
         leftCol.Controls.Add(overlayHost)
         overlayHost.BringToFront()
 
-        historyHost = New Panel With {.Dock = DockStyle.Fill, .BackColor = Color.Transparent}
+        historyHost = New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         rightCol.Controls.Add(historyHost)
 
         columns.Controls.Add(leftCol, 0, 0)
@@ -250,7 +250,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
     Private Shared Function BuildHeader() As Panel
         Dim region As New Panel With {.Height = 108, .BackColor = MintBg, .Padding = New Padding(24, 0, 24, 0)}
         Dim lblTitle As New Label With {
-            .Text = "Stock Adjustment", .Font = New Font("Segoe UI", 26, FontStyle.Bold),
+            .Text = "Stock Adjustment", .Font = Theme.Bold(26),
             .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 14)
         }
         ' Placed under the title's real height (a 26pt label is ~48px), not at a
@@ -258,7 +258,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
         Dim lblSub As New Label With {
             .Text = "Reconcile stock counts, enter a new item's first stock, record losses " &
                     ChrW(8226) & " every change is logged",
-            .Font = New Font("Segoe UI", 12), .ForeColor = SubText, .AutoSize = True,
+            .Font = Theme.Regular(12), .ForeColor = SubText, .AutoSize = True,
             .Location = New Point(26, 14 + lblTitle.PreferredHeight + 2)
         }
 
@@ -579,15 +579,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
         If selected Is Nothing Then
             ' ---- Search mode ----
             Dim lblPrompt As New Label With {
-                .Text = "Find a product to adjust", .Font = New Font("Segoe UI", 12, FontStyle.Bold),
-                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Color.Transparent
+                .Text = "Find a product to adjust", .Font = Theme.Bold(12),
+                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
             }
             card.Controls.Add(lblPrompt)
 
             Dim searchWrap As New BufferedPanel With {.Location = New Point(20, 48), .Size = New Size(380, 42), .BackColor = CardBg}
             AddHandler searchWrap.Paint, Sub(s, e) PaintPill(CType(s, Panel), e)
             Dim box As New TextBox With {
-                .BorderStyle = BorderStyle.None, .Font = New Font("Segoe UI", 12),
+                .BorderStyle = BorderStyle.None, .Font = Theme.Regular(12),
                 .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(16, 11), .Width = 348
             }
             SetCue(box, "Search name or SKU…")
@@ -609,7 +609,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
             ' long result list overhangs the card instead of resizing it.
             searchResultsHost = New Panel With {
                 .Location = New Point(SHADOW_PAD, SHADOW_PAD), .Size = New Size(380, 28),
-                .BackColor = Color.White, .AutoScroll = False
+                .BackColor = Theme.White, .AutoScroll = False
             }
             ' A white list on a white card has no edge of its own, so it looked like
             ' part of the page rather than a menu floating above it. A soft drop
@@ -620,9 +620,9 @@ Public Class InventoryStockAdjustmentPanelBuilder
                     Dim p = CType(s, Panel)
                     If p.Controls.Count = 0 Then Return
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                    Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 10)
-                        Using br As New SolidBrush(Color.White) : e.Graphics.FillPath(br, path) : End Using
-                        Using pen As New Pen(Color.FromArgb(150, 176, 168), 1) : e.Graphics.DrawPath(pen, path) : End Using
+                    Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusMd)
+                        Using br As New SolidBrush(Theme.White) : e.Graphics.FillPath(br, path) : End Using
+                        Using pen As New Pen(Theme.N350, 1) : e.Graphics.DrawPath(pen, path) : End Using
                     End Using
                 End Sub
             overlayHost.Controls.Clear()
@@ -654,30 +654,30 @@ Public Class InventoryStockAdjustmentPanelBuilder
             card.Controls.Add(thumb)
 
             Dim lblName As New Label With {
-                .Text = selected.Name, .Font = New Font("Segoe UI", 15, FontStyle.Bold),
-                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(94, 20), .BackColor = Color.Transparent
+                .Text = selected.Name, .Font = Theme.Bold(15),
+                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(94, 20), .BackColor = Theme.Clear
             }
             Dim lblMeta As New Label With {
                 .Text = selected.Sku & "   " & ChrW(8226) & "   " & selected.CategoryName,
-                .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .AutoSize = True,
-                .Location = New Point(96, 50), .BackColor = Color.Transparent
+                .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
+                .Location = New Point(96, 50), .BackColor = Theme.Clear
             }
             card.Controls.AddRange({lblName, lblMeta})
 
             ' Current-quantity block on the right.
             Dim lblQtyCap As New Label With {
-                .Text = "CURRENT STOCK", .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
-                .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+                .Text = "CURRENT STOCK", .Font = Theme.Bold(8.5F),
+                .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Top Or AnchorStyles.Right
             }
             Dim lblQtyVal As New Label With {
-                .Text = selected.StockQty.ToString(), .Font = New Font("Segoe UI", 28, FontStyle.Bold),
-                .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent,
+                .Text = selected.StockQty.ToString(), .Font = Theme.Bold(28),
+                .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Top Or AnchorStyles.Right
             }
             Dim lblReorder As New Label With {
-                .Text = "restock at " & selected.ReorderLevel, .Font = New Font("Segoe UI", 9),
-                .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent,
+                .Text = "restock at " & selected.ReorderLevel, .Font = Theme.Regular(9),
+                .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Top Or AnchorStyles.Right
             }
             card.Controls.AddRange({lblQtyCap, lblQtyVal, lblReorder})
@@ -728,8 +728,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
         Dim results = SearchProducts(term)
         If results.Count = 0 Then
             Dim none As New Label With {
-                .Text = "No matching products.", .Font = New Font("Segoe UI", 10),
-                .ForeColor = FaintText, .AutoSize = True, .Location = New Point(14, 12), .BackColor = Color.Transparent
+                .Text = "No matching products.", .Font = Theme.Regular(10),
+                .ForeColor = FaintText, .AutoSize = True, .Location = New Point(14, 12), .BackColor = Theme.Clear
             }
             searchResultsHost.Controls.Add(none)
             searchResultsHost.Height = 40
@@ -742,22 +742,22 @@ Public Class InventoryStockAdjustmentPanelBuilder
             Dim rowItem As AdjItem = r
             Dim row As New Panel With {
                 .Location = New Point(6, top), .Height = 44, .Width = searchResultsHost.Width - 12,
-                .BackColor = Color.Transparent, .Cursor = Cursors.Hand,
+                .BackColor = Theme.Clear, .Cursor = Cursors.Hand,
                 .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             }
-            AddHandler row.MouseEnter, Sub() row.BackColor = TileBg
-            AddHandler row.MouseLeave, Sub() row.BackColor = Color.Transparent
+            AddHandler row.MouseEnter, Sub() Motion.FadeBack(row, TileBg)
+            AddHandler row.MouseLeave, Sub() Motion.FadeBack(row, Theme.Clear)
 
             Dim chip As Panel = BuildThumb(rowItem, 30)
             chip.Location = New Point(4, 7)
             Dim lbl As New Label With {
-                .Text = rowItem.Name, .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
-                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(46, 4), .BackColor = Color.Transparent
+                .Text = rowItem.Name, .Font = Theme.Bold(10.5F),
+                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(46, 4), .BackColor = Theme.Clear
             }
             Dim lblSub As New Label With {
                 .Text = rowItem.Sku & "  " & ChrW(8226) & "  qty " & rowItem.StockQty,
-                .Font = New Font("Segoe UI", 9), .ForeColor = SubText, .AutoSize = True,
-                .Location = New Point(46, 24), .BackColor = Color.Transparent
+                .Font = Theme.Regular(9), .ForeColor = SubText, .AutoSize = True,
+                .Location = New Point(46, 24), .BackColor = Theme.Clear
             }
             row.Controls.Add(chip)
             row.Controls.Add(lbl)
@@ -837,21 +837,21 @@ Public Class InventoryStockAdjustmentPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblHeading As New Label With {
-            .Text = "New adjustment", .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Color.Transparent
+            .Text = "New adjustment", .Font = Theme.Bold(13),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblHeading)
 
         ' ---- Reason picker ----
         Dim lblReasonCap As New Label With {
-            .Text = "REASON", .Font = New Font("Segoe UI", 9, FontStyle.Bold),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 54), .BackColor = Color.Transparent
+            .Text = "REASON", .Font = Theme.Bold(9),
+            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 54), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblReasonCap)
 
         Dim reasonRow As New FlowLayoutPanel With {
             .Location = New Point(18, 76), .Height = 50, .WrapContents = False, .AutoSize = False,
-            .BackColor = Color.Transparent, .Padding = New Padding(0),
+            .BackColor = Theme.Clear, .Padding = New Padding(0),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() reasonRow.Width = card.Width - 36
@@ -865,15 +865,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
         ' ---- Contextual reason explanation (updates when reason changes) ----
         lblReasonInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(20, 132), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(20, 132), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblReasonInfo)
 
         ' ---- Quantity section ----
         Dim lblQtyCap As New Label With {
-            .Text = "QUANTITY", .Font = New Font("Segoe UI", 9, FontStyle.Bold),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 162), .BackColor = Color.Transparent
+            .Text = "QUANTITY", .Font = Theme.Bold(9),
+            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 162), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblQtyCap)
 
@@ -885,7 +885,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
         Dim qtyWrap As New BufferedPanel With {.Location = New Point(20, 184), .Size = New Size(196, 48), .BackColor = CardBg}
         AddHandler qtyWrap.Paint, Sub(s, e) PaintPill(CType(s, Panel), e)
         qtyBox = New TextBox With {
-            .BorderStyle = BorderStyle.None, .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .BorderStyle = BorderStyle.None, .Font = Theme.Bold(16),
             .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(16, 12), .Width = 164
         }
         SetCue(qtyBox, "0")
@@ -894,15 +894,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
         card.Controls.Add(qtyWrap)
 
         lblModeHint = New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(228, 200), .BackColor = Color.Transparent
+            .Text = "", .Font = Theme.Bold(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(228, 200), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblModeHint)
 
         ' ---- Note ----
         Dim lblNoteCap As New Label With {
-            .Text = "NOTE (REQUIRED)", .Font = New Font("Segoe UI", 9, FontStyle.Bold),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 244), .BackColor = Color.Transparent
+            .Text = "NOTE (REQUIRED)", .Font = Theme.Bold(9),
+            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 244), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblNoteCap)
 
@@ -912,7 +912,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
         }
         AddHandler noteWrap.Paint, Sub(s, e) PaintPill(CType(s, Panel), e)
         noteBox = New TextBox With {
-            .BorderStyle = BorderStyle.None, .Font = New Font("Segoe UI", 11),
+            .BorderStyle = BorderStyle.None, .Font = Theme.Regular(11),
             .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(16, 13), .Width = 368,
             .MaxLength = 150, .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -934,19 +934,19 @@ Public Class InventoryStockAdjustmentPanelBuilder
             Sub(s, e)
                 Dim p = CType(s, Panel)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 12)
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusLg)
                     Using br As New SolidBrush(TileBg)
                         e.Graphics.FillPath(br, path)
                     End Using
                 End Using
             End Sub
         lblPreview = New Label With {
-            .Text = "—", .Font = New Font("Segoe UI", 16, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 6), .BackColor = Color.Transparent
+            .Text = "—", .Font = Theme.Bold(16),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 6), .BackColor = Theme.Clear
         }
         lblPreviewSub = New Label With {
-            .Text = "Select a product to begin", .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 42), .BackColor = Color.Transparent
+            .Text = "Select a product to begin", .Font = Theme.Regular(9.5F),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 42), .BackColor = Theme.Clear
         }
         previewWrap.Controls.AddRange({lblPreview, lblPreviewSub})
         AddHandler card.Resize, Sub() previewWrap.Width = card.Width - 40
@@ -987,7 +987,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
                 Dim p = CType(s, Panel)
                 Dim isOn As Boolean = (capReason = activeReason)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(1, 1, p.Width - 3, p.Height - 3), 10)
+                Using path = RoundRect(New Rectangle(1, 1, p.Width - 3, p.Height - 3), Theme.RadiusMd)
                     Using br As New SolidBrush(If(isOn, TileBg, CardBg))
                         e.Graphics.FillPath(br, path)
                     End Using
@@ -1000,12 +1000,12 @@ Public Class InventoryStockAdjustmentPanelBuilder
                 End Using
             End Sub
         Dim lblT As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(30, 7), .BackColor = Color.Transparent
+            .Text = title, .Font = Theme.Bold(10),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(30, 7), .BackColor = Theme.Clear
         }
         Dim lblS As New Label With {
-            .Text = subtitle, .Font = New Font("Segoe UI", 8),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 27), .BackColor = Color.Transparent
+            .Text = subtitle, .Font = Theme.Regular(8),
+            .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 27), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblT)
         card.Controls.Add(lblS)
@@ -1043,13 +1043,13 @@ Public Class InventoryStockAdjustmentPanelBuilder
                 Dim p = CType(s, Panel)
                 Dim isOn As Boolean = (capMode = entryMode)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 8)
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusMd)
                     Using br As New SolidBrush(If(isOn, MintPrimary, TileBg))
                         e.Graphics.FillPath(br, path)
                     End Using
                 End Using
-                Dim fg As Color = If(isOn, Color.White, SubText)
-                TextRenderer.DrawText(e.Graphics, text, New Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Dim fg As Color = If(isOn, Theme.White, SubText)
+                TextRenderer.DrawText(e.Graphics, text, Theme.Bold(9.5F),
                     p.ClientRectangle, fg, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         Dim onClick As EventHandler =
@@ -1141,13 +1141,13 @@ Public Class InventoryStockAdjustmentPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblH As New Label With {
-            .Text = "Recent movements", .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Color.Transparent
+            .Text = "Recent movements", .Font = Theme.Bold(13),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblH)
 
         Dim listWrap As New Panel With {
-            .Location = New Point(12, 54), .BackColor = Color.Transparent, .AutoScroll = True,
+            .Location = New Point(12, 54), .BackColor = Theme.Clear, .AutoScroll = True,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top Or AnchorStyles.Bottom
         }
         AddHandler card.Resize,
@@ -1159,16 +1159,16 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
         If selected Is Nothing Then
             Dim none As New Label With {
-                .Text = "Select a product to see its history.", .Font = New Font("Segoe UI", 10),
-                .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Color.Transparent
+                .Text = "Select a product to see its history.", .Font = Theme.Regular(10),
+                .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Theme.Clear
             }
             listWrap.Controls.Add(none)
         Else
             Dim rows = LoadHistory(selected.Id)
             If rows.Count = 0 Then
                 Dim none As New Label With {
-                    .Text = "No movements recorded yet.", .Font = New Font("Segoe UI", 10),
-                    .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Color.Transparent
+                    .Text = "No movements recorded yet.", .Font = Theme.Regular(10),
+                    .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Theme.Clear
                 }
                 listWrap.Controls.Add(none)
             Else
@@ -1189,7 +1189,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
     End Sub
 
     Private Shared Function BuildHistoryRow(m As MovementRow) As Panel
-        Dim row As New Panel With {.Height = 56, .BackColor = Color.Transparent}
+        Dim row As New Panel With {.Height = 56, .BackColor = Theme.Clear}
         AddHandler row.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -1201,25 +1201,25 @@ Public Class InventoryStockAdjustmentPanelBuilder
         Dim clr As Color = If(m.QtyChange >= 0, PositiveClr, NegativeClr)
 
         Dim lblQty As New Label With {
-            .Text = signed, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Location = New Point(8, 9), .BackColor = Color.Transparent
+            .Text = signed, .Font = Theme.Bold(14),
+            .ForeColor = clr, .AutoSize = True, .Location = New Point(8, 9), .BackColor = Theme.Clear
         }
         Dim lblWhat As New Label With {
-            .Text = HistoryCaption(m), .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(68, 8), .BackColor = Color.Transparent
+            .Text = HistoryCaption(m), .Font = Theme.Bold(10),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(68, 8), .BackColor = Theme.Clear
         }
         Dim metaText As String = m.CreatedAt.ToString("MMM d, yyyy h:mm tt")
         If m.UserName <> "" Then metaText &= "  " & ChrW(8226) & "  " & m.UserName
         Dim lblMeta As New Label With {
-            .Text = metaText, .Font = New Font("Segoe UI", 8.5F), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(68, 29), .BackColor = Color.Transparent
+            .Text = metaText, .Font = Theme.Regular(8.5F), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(68, 29), .BackColor = Theme.Clear
         }
         row.Controls.AddRange({lblQty, lblWhat, lblMeta})
 
         If m.Note <> "" Then
             Dim lblNote As New Label With {
-                .Text = ChrW(8220) & m.Note & ChrW(8221), .Font = New Font("Segoe UI", 8.5F, FontStyle.Italic),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(224, 10), .BackColor = Color.Transparent,
+                .Text = ChrW(8220) & m.Note & ChrW(8221), .Font = Theme.GetFont("Segoe UI", 8.5F, FontStyle.Italic),
+                .ForeColor = SubText, .AutoSize = True, .Location = New Point(224, 10), .BackColor = Theme.Clear,
                 .Anchor = AnchorStyles.Top Or AnchorStyles.Right
             }
             row.Controls.Add(lblNote)
@@ -1258,7 +1258,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
     Private Shared Sub PaintPill(panel As Panel, e As PaintEventArgs)
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
-        Using path = RoundRect(New Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 10)
+        Using path = RoundRect(New Rectangle(0, 0, panel.Width - 1, panel.Height - 1), Theme.RadiusMd)
             Using br As New SolidBrush(CardBg)
                 g.FillPath(br, path)
             End Using
@@ -1277,13 +1277,13 @@ Public Class InventoryStockAdjustmentPanelBuilder
                 Dim p = CType(s, Panel)
                 Dim isOn As Boolean = (CStr(If(p.Tag, "on")) <> "off")
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 12)
-                    Using br As New SolidBrush(If(isOn, MintPrimary, Color.FromArgb(200, 214, 209)))
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusLg)
+                    Using br As New SolidBrush(If(isOn, MintPrimary, Theme.N300))
                         e.Graphics.FillPath(br, path)
                     End Using
                 End Using
-                TextRenderer.DrawText(e.Graphics, text, New Font("Segoe UI", 12, FontStyle.Bold),
-                    p.ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                TextRenderer.DrawText(e.Graphics, text, Theme.Bold(12),
+                    p.ClientRectangle, Theme.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btn.MouseEnter, Sub() btn.Invalidate()
         Return btn
@@ -1297,7 +1297,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
             Sub(s, e)
                 Dim p = CType(s, Panel)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), 12)
+                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusLg)
                     Using br As New SolidBrush(CardBg)
                         e.Graphics.FillPath(br, path)
                     End Using
@@ -1305,7 +1305,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
                         e.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
-                TextRenderer.DrawText(e.Graphics, text, New Font("Segoe UI", 11, FontStyle.Bold),
+                TextRenderer.DrawText(e.Graphics, text, Theme.Bold(11),
                     p.ClientRectangle, MintDark, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         Return btn
@@ -1313,17 +1313,17 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(10),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 10, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 10, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(10)
         Return lbl
     End Function
 
     ' Rounded thumbnail: paint = colour chip, other = cached photo, fallback = tile.
     Private Shared Function BuildThumb(it As AdjItem, size As Integer) As Panel
-        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Color.Transparent}
+        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Theme.Clear}
         Dim img As Image = If(it.IsPaint, Nothing, GetThumb(it.ImagePath, size - 2))
         Dim chip As Color = HexToColor(it.ColorHex, MintPrimary)
         Dim initial As String = If(String.IsNullOrEmpty(it.Name), "?", it.Name.Substring(0, 1).ToUpperInvariant())
@@ -1334,7 +1334,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, capSize - 1, capSize - 1)
-                Using path = RoundRect(r, 10)
+                Using path = RoundRect(r, Theme.RadiusMd)
                     If it.IsPaint Then
                         Using br As New SolidBrush(chip)
                             g.FillPath(br, path)
@@ -1349,14 +1349,13 @@ Public Class InventoryStockAdjustmentPanelBuilder
                         Using br As New SolidBrush(TileBg)
                             g.FillPath(br, path)
                         End Using
-                        Using f As New Font("Segoe UI", capSize \ 3, FontStyle.Bold)
+                        Dim f As Font = Theme.Bold(capSize \ 3)
                             Using br As New SolidBrush(MintPrimary)
                                 Dim sz = g.MeasureString(initial, f)
                                 g.DrawString(initial, f, br, (capSize - sz.Width) / 2, (capSize - sz.Height) / 2)
                             End Using
-                        End Using
                     End If
-                    Using pen As New Pen(Color.FromArgb(213, 221, 217), 1)
+                    Using pen As New Pen(Theme.N200, 1)
                         g.DrawPath(pen, path)
                     End Using
                 End Using

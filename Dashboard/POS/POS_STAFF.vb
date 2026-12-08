@@ -6,12 +6,12 @@ Imports MySql.Data.MySqlClient
 Public Class POS_STAFF
 
     Private MintPrimary As Color = Theme.Primary
-    Private MintDarkTop As Color = Color.FromArgb(0, 120, 110)
-    Private MintMid As Color = Color.FromArgb(0, 170, 150)
-    Private MintLight As Color = Color.FromArgb(220, 255, 245)
-    Private MintGlow As Color = Color.FromArgb(0, 255, 200)
-    Private NavBg As Color = Color.FromArgb(250, 252, 251)
-    Private NavHover As Color = Color.FromArgb(238, 248, 244)
+    Private MintDarkTop As Color = Theme.Brand700
+    Private MintMid As Color = Theme.Brand500
+    Private MintLight As Color = Theme.Brand100
+    Private MintGlow As Color = Theme.Brand300
+    Private NavBg As Color = Theme.N25
+    Private NavHover As Color = Theme.Brand50
 
     Private MainContainer As Panel
     Private _btnSettings As Button          ' pinned above Logout
@@ -73,7 +73,7 @@ Public Class POS_STAFF
         Nav.BackColor = NavBg
         AddHandler Nav.Paint,
     Sub(s As Object, pe As PaintEventArgs)
-        Using pen As New Pen(Color.FromArgb(220, 230, 226), 1)
+        Using pen As New Pen(Theme.N200, 1)
             pe.Graphics.DrawLine(pen, Nav.Width - 1, 0, Nav.Width - 1, Nav.Height)
         End Using
     End Sub
@@ -85,7 +85,7 @@ Public Class POS_STAFF
         ' ── MAIN CONTAINER ──────────────────────────────────────────────────────
         MainContainer = New Panel With {
     .Dock = DockStyle.Fill,
-    .BackColor = Color.White
+    .BackColor = Theme.White
 }
         Me.Controls.Add(MainContainer)
         Me.Controls.Add(Nav)
@@ -95,14 +95,14 @@ Public Class POS_STAFF
     .Size = New Size(36, 36),
 .Location = New Point(NAV_OPEN_WIDTH - 46, 18),
     .FlatStyle = FlatStyle.Flat,
-    .BackColor = Color.White,
+    .BackColor = Theme.White,
     .Cursor = Cursors.Hand,
   .Anchor = AnchorStyles.Top Or AnchorStyles.Right,
     .TabStop = False
 }
         btnHamburger.FlatAppearance.BorderSize = 0
-        btnHamburger.FlatAppearance.MouseOverBackColor = Color.FromArgb(230, 248, 242)
-        btnHamburger.FlatAppearance.MouseDownBackColor = Color.FromArgb(210, 240, 232)
+        btnHamburger.FlatAppearance.MouseOverBackColor = Theme.SuccessBg
+        btnHamburger.FlatAppearance.MouseDownBackColor = Theme.Brand100
 
         ' Load icon — try full path first, then relative
         Dim burgerFull As String = "burger-menu.png"
@@ -118,8 +118,8 @@ Public Class POS_STAFF
         Else
             ' Unicode fallback — three-bar "≡" drawn as text
             btnHamburger.Text = "≡"
-            btnHamburger.Font = New Font("Segoe UI", 16, FontStyle.Bold)
-            btnHamburger.ForeColor = Color.FromArgb(10, 79, 66)
+            btnHamburger.Font = Theme.Bold(16)
+            btnHamburger.ForeColor = Theme.Brand800
         End If
 
         ' Round the hamburger button corners
@@ -174,8 +174,8 @@ Public Class POS_STAFF
 
         Dim lblLogo As New Label With {
             .Text = "Paint POS",
-            .Font = New Font("Segoe UI Semibold", 14, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(30, 45, 43),
+            .Font = Theme.SemiboldBold(14),
+            .ForeColor = Theme.N800,
             .AutoSize = True,
            .Location = New Point(64, 22)
         }
@@ -194,8 +194,8 @@ Public Class POS_STAFF
 
         Dim lblMenu As New Label With {
             .Text = "MENU",
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(120, 138, 134),
+            .Font = Theme.Bold(9.5F),
+            .ForeColor = Theme.N400,
             .AutoSize = True,
             .Location = New Point(22, 96)
         }
@@ -209,7 +209,7 @@ Public Class POS_STAFF
             btn.Top = topPos
             btn.Width = Nav.Width - 28
             btn.Height = 48
-            RoundButton(btn, 12)
+            RoundButton(btn, Theme.RadiusLg)
             topPos += 58
         Next
 
@@ -229,7 +229,7 @@ Public Class POS_STAFF
         _btnSettings.Height = 48
         _btnSettings.Top = Nav.Height - 168
         _btnSettings.Anchor = AnchorStyles.Bottom Or AnchorStyles.Left
-        RoundButton(_btnSettings, 12)
+        RoundButton(_btnSettings, Theme.RadiusLg)
         AddHandler _btnSettings.Click,
             Sub()
                 HomePanelBuilder.StopTimer()
@@ -247,7 +247,7 @@ Public Class POS_STAFF
         logout.Height = 48
         logout.Top = Nav.Height - 110
         logout.Anchor = AnchorStyles.Bottom Or AnchorStyles.Left
-        RoundButton(logout, 12)
+        RoundButton(logout, Theme.RadiusLg)
 
         SetActive(home)
         TintLogout()
@@ -300,7 +300,7 @@ Public Class POS_STAFF
         ApplyNavButtonState(_btnSettings, width)
         ApplyNavButtonState(logout, width)
 
-        btnHamburger.BackColor = If(navIsOpen, Color.White, Color.Transparent)
+        btnHamburger.BackColor = If(navIsOpen, Theme.White, Theme.Clear)
         btnHamburger.Location = If(navIsOpen,
                                    New Point(NAV_OPEN_WIDTH - 46, 18),
                                    New Point((NAV_CLOSED_WIDTH - btnHamburger.Width) \ 2, 18))
@@ -335,7 +335,7 @@ Public Class POS_STAFF
             btn.Image = NavIcon(btn, padded:=False)
         End If
 
-        RoundButton(btn, 12)
+        RoundButton(btn, Theme.RadiusLg)
         ' Tooltip so a collapsed icon still says what it does.
         NavTips.SetToolTip(btn, NavCaption(btn))
     End Sub
@@ -355,14 +355,14 @@ Public Class POS_STAFF
     Private Sub ShowStartShiftOverlay()
         ShiftOverlay = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.FromArgb(25, 0, 200, 170)
+            .BackColor = Theme.Alpha(Theme.Brand300, 25)
         }
         Me.Controls.Add(ShiftOverlay)
         ShiftOverlay.BringToFront()
 
         ShiftBox = New Panel With {
             .Size = New Size(320, 200),
-            .BackColor = Color.White
+            .BackColor = Theme.White
         }
         AddHandler ShiftBox.Paint, Sub(s, ev) PanelRenderer.Draw(CType(s, Panel), ev, True)
 
@@ -376,7 +376,7 @@ Public Class POS_STAFF
             End Sub
 
         Dim lblTitle As New Label With {
-            .Text = "Start Shift", .Font = New Font("Segoe UI Semibold", 16, FontStyle.Bold),
+            .Text = "Start Shift", .Font = Theme.SemiboldBold(16),
             .ForeColor = MintDarkTop, .AutoSize = True
         }
         ShiftBox.Controls.Add(lblTitle)
@@ -384,14 +384,14 @@ Public Class POS_STAFF
 
         Dim lblDate As New Label With {
             .Text = DateTime.Now.ToString("MMMM dd, yyyy"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = Color.Gray, .AutoSize = True
+            .Font = Theme.Regular(10), .ForeColor = Theme.N500, .AutoSize = True
         }
         ShiftBox.Controls.Add(lblDate)
         lblDate.Location = New Point((ShiftBox.Width - lblDate.PreferredWidth) \ 2, 70)
 
         lblShiftTime = New Label With {
             .Text = DateTime.Now.ToString("hh:mm tt"),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = MintPrimary, .AutoSize = True
         }
         ShiftBox.Controls.Add(lblShiftTime)
@@ -608,12 +608,12 @@ Public Class POS_STAFF
         Dim totalTime As String = $"{duration.Hours:D2}:{duration.Minutes:D2}:{duration.Seconds:D2}"
 
         Dim endOverlay As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.FromArgb(25, 0, 200, 170)
+            .Dock = DockStyle.Fill, .BackColor = Theme.Alpha(Theme.Brand300, 25)
         }
         Me.Controls.Add(endOverlay)
         endOverlay.BringToFront()
 
-        Dim endBox As New Panel With {.Size = New Size(320, 220), .BackColor = Color.White}
+        Dim endBox As New Panel With {.Size = New Size(320, 220), .BackColor = Theme.White}
         endOverlay.Controls.Add(endBox)
         endBox.Left = (endOverlay.Width - endBox.Width) \ 2
         endBox.Top = (endOverlay.Height - endBox.Height) \ 2
@@ -625,7 +625,7 @@ Public Class POS_STAFF
         AddHandler endBox.Paint, Sub(s, ev) PanelRenderer.Draw(CType(s, Panel), ev, True)
 
         Dim lblTitle As New Label With {
-            .Text = "Shift Ended", .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .Text = "Shift Ended", .Font = Theme.Bold(16),
             .ForeColor = MintDarkTop, .AutoSize = True
         }
         endBox.Controls.Add(lblTitle)
@@ -634,8 +634,8 @@ Public Class POS_STAFF
         For Each info In {("Date: " & endTime.ToString("MMMM dd, yyyy"), 70),
                           ("Time: " & endTime.ToString("hh:mm tt"), 95)}
             Dim lbl As New Label With {
-                .Text = info.Item1, .Font = New Font("Segoe UI", 10),
-                .ForeColor = Color.Gray, .AutoSize = True
+                .Text = info.Item1, .Font = Theme.Regular(10),
+                .ForeColor = Theme.N500, .AutoSize = True
             }
             endBox.Controls.Add(lbl)
             lbl.Location = New Point((endBox.Width - lbl.Width) \ 2, info.Item2)
@@ -643,7 +643,7 @@ Public Class POS_STAFF
 
         Dim lblTotal As New Label With {
             .Text = "Total Time: " & totalTime,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = MintPrimary, .AutoSize = True
         }
         endBox.Controls.Add(lblTotal)
@@ -704,7 +704,7 @@ Public Class POS_STAFF
         End If
 
         btn.Font = Theme.Semibold(12)
-        btn.ForeColor = Color.FromArgb(90, 105, 102)
+        btn.ForeColor = Theme.N600
         btn.TextImageRelation = TextImageRelation.ImageBeforeText
         btn.ImageAlign = ContentAlignment.MiddleLeft
         btn.TextAlign = ContentAlignment.MiddleLeft
@@ -716,15 +716,15 @@ Public Class POS_STAFF
         btn.BackColor = NavBg
         btn.Cursor = Cursors.Hand
 
-        AddHandler btn.MouseEnter, Sub() If btn.Tag <> "active" Then btn.BackColor = NavHover
-        AddHandler btn.MouseLeave, Sub() If btn.Tag <> "active" Then btn.BackColor = NavBg
+        AddHandler btn.MouseEnter, Sub() If btn.Tag <> "active" Then Motion.FadeBack(btn, NavHover)
+        AddHandler btn.MouseLeave, Sub() If btn.Tag <> "active" Then Motion.FadeBack(btn, NavBg)
     End Sub
 
     Private Sub SetActive(btn As Button)
         For Each ctrl As Control In Nav.Controls
             If TypeOf ctrl Is Button AndAlso ctrl IsNot logout Then
                 ctrl.BackColor = NavBg
-                ctrl.ForeColor = Color.FromArgb(90, 105, 102)
+                ctrl.ForeColor = Theme.N600
                 ctrl.Font = Theme.Semibold(12)
                 ctrl.Tag = ""
             End If
@@ -764,11 +764,11 @@ Public Class POS_STAFF
     Private Sub TintLogout()
         ' Solid red so Logout reads as a real, deliberate action rather than a
         ' pale tinted strip. White label + white-tinted icon for contrast.
-        Dim redBg As Color = Color.FromArgb(198, 40, 40)
-        Dim redHoverBg As Color = Color.FromArgb(176, 30, 30)
-        Dim redDownBg As Color = Color.FromArgb(154, 24, 24)
-        logout.ForeColor = Color.White
-        logout.Font = New Font("Segoe UI Semibold", 12, FontStyle.Bold)
+        Dim redBg As Color = Theme.Danger
+        Dim redHoverBg As Color = Theme.DangerText
+        Dim redDownBg As Color = Theme.DangerText
+        logout.ForeColor = Theme.White
+        logout.Font = Theme.SemiboldBold(12)
         logout.BackColor = redBg
         logout.FlatStyle = FlatStyle.Flat
         logout.FlatAppearance.BorderSize = 0
@@ -776,17 +776,17 @@ Public Class POS_STAFF
         logout.FlatAppearance.MouseDownBackColor = redDownBg
         logout.Cursor = Cursors.Hand
         If logout.Image IsNot Nothing Then
-            logout.Image = TintLogoutIcon(logout.Image, Color.White)
+            logout.Image = TintLogoutIcon(logout.Image, Theme.White)
             ' Keep the cached variants in step, or the collapsed rail would fall
             ' back to the untinted (dark-on-red) logout glyph.
             navIconPadded(logout) = logout.Image
             Dim bare As Image = Nothing
             If navIconBare.TryGetValue(logout, bare) AndAlso bare IsNot Nothing Then
-                navIconBare(logout) = TintLogoutIcon(bare, Color.White)
+                navIconBare(logout) = TintLogoutIcon(bare, Theme.White)
             End If
         End If
-        AddHandler logout.MouseEnter, Sub() logout.BackColor = redHoverBg
-        AddHandler logout.MouseLeave, Sub() logout.BackColor = redBg
+        AddHandler logout.MouseEnter, Sub() Motion.FadeBack(logout, redHoverBg)
+        AddHandler logout.MouseLeave, Sub() Motion.FadeBack(logout, redBg)
     End Sub
 
     ' Re-colours the logout glyph to a solid target colour, preserving alpha.
@@ -812,13 +812,13 @@ Public Class POS_STAFF
         btn.FlatStyle = FlatStyle.Flat
         btn.FlatAppearance.BorderSize = 0
         btn.Font = Theme.SemiboldBold(10)
-        btn.ForeColor = Color.White
+        btn.ForeColor = Theme.White
         btn.Cursor = Cursors.Hand
 
         AddHandler btn.Paint,
             Sub(s, ev)
                 Dim rect As Rectangle = btn.ClientRectangle
-                Dim radius As Integer = 12
+                Dim radius As Integer = Theme.RadiusLg
                 Using path As New Drawing2D.GraphicsPath()
                     path.AddArc(0, 0, radius, radius, 180, 90)
                     path.AddArc(rect.Width - radius, 0, radius, radius, 270, 90)
@@ -833,7 +833,7 @@ Public Class POS_STAFF
                         ev.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
-                TextRenderer.DrawText(ev.Graphics, btn.Text, btn.Font, rect, Color.White,
+                TextRenderer.DrawText(ev.Graphics, btn.Text, btn.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
     End Sub

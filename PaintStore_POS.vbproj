@@ -315,18 +315,27 @@
     <Compile Include="Modules\IdleLock.vb" />
     <Compile Include="Modules\StoreSettings.vb" />
     <Compile Include="Modules\Theme.vb" />
+    <Compile Include="UI\Inputs.vb" />
+    <Compile Include="UI\TableStyle.vb" />
+    <Compile Include="UI\ModalFrame.vb" />
+    <Compile Include="UI\ChartStyle.vb" />
+    <Compile Include="UI\Stepper.vb" />
+    <Compile Include="UI\Fmt.vb" />
+    <Compile Include="UI\EmptyState.vb" />
+    <Compile Include="UI\Toast.vb" />
+    <Compile Include="UI\StatusBadge.vb" />
+    <Compile Include="UI\Card.vb" />
+    <Compile Include="UI\Surface.vb" />
+    <Compile Include="UI\Motion.vb" />
+    <Compile Include="UI\Loading.vb" />
+    <Compile Include="UI\Icons.vb" />
+    <Compile Include="UI\AppButton.vb" />
     <Compile Include="Modules\TextFit.vb" />
     <Compile Include="Modules\LiteralAmpersands.vb" />
     <Compile Include="Modules\ScreenHost.vb" />
     <Compile Include="Modules\SupplierPayments.vb" />
     <Compile Include="Dashboard\PROCUREMENT\ProcurementRequestsPanelBuilder.vb" />
     <Compile Include="Dashboard\PROCUREMENT\ProcurementPaymentsPanelBuilder.vb" />
-    <Compile Include="Resources\Dashboard.Designer.vb">
-      <DependentUpon>Dashboard.vb</DependentUpon>
-    </Compile>
-    <Compile Include="Resources\Dashboard.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Dashboard\POS\POS_STAFF.Designer.vb">
       <DependentUpon>POS_STAFF.vb</DependentUpon>
     </Compile>
@@ -350,22 +359,14 @@
       <DependentUpon>Settings.settings</DependentUpon>
       <DesignTimeSharedInput>True</DesignTimeSharedInput>
     </Compile>
-    <Compile Include="Dashboard\AnalyticsPanelBuilder.vb" />
     <Compile Include="Dashboard\POS\TransactionPanelBuilder.vb" />
-    <Compile Include="Dashboard\CategoriesPanelBuilder.vb" />
-    <Compile Include="Dashboard\DashboardCards.vb" />
     <Compile Include="Dashboard\FilterFields.vb" />
     <Compile Include="Dashboard\ACCOUNTANT\AccountantPeriod.vb" />
     <Compile Include="Dashboard\GraphicsExtensions.vb" />
-    <Compile Include="Dashboard\FastMovingPanelBuilder.vb" />
-    <Compile Include="Dashboard\MixPanelBuilder.vb" />
     <Compile Include="Dashboard\PanelRenderer.vb" />
-    <Compile Include="Dashboard\PaymentPanelBuilder.vb" />
-    <Compile Include="Dashboard\RecentPanelBuilder.vb" />
     <Compile Include="Dashboard\SmoothControls.vb">
       <SubType>Component</SubType>
     </Compile>
-    <Compile Include="Dashboard\TopSellingPanelBuilder.vb" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Auth\LogIn.resx">
@@ -436,9 +437,6 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Dashboard\PROCUREMENT\PROCUREMENT_STAFF.resx">
       <DependentUpon>PROCUREMENT_STAFF.vb</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Resources\Dashboard.resx">
-      <DependentUpon>Dashboard.vb</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Dashboard\POS\POS_STAFF.resx">
       <DependentUpon>POS_STAFF.vb</DependentUpon>

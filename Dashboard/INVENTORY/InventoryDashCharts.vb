@@ -33,10 +33,10 @@ Friend NotInheritable Class DashChartColors
     Public Shared ReadOnly StatusLow As Color = ColorTranslator.FromHtml("#fab219")
     Public Shared ReadOnly StatusCritical As Color = ColorTranslator.FromHtml("#ec835a")
     Public Shared ReadOnly StatusOut As Color = ColorTranslator.FromHtml("#d03b3b")
-    Public Shared ReadOnly Track As Color = Color.FromArgb(238, 242, 240)
-    Public Shared ReadOnly Grid As Color = Color.FromArgb(232, 236, 234)
-    Public Shared ReadOnly Baseline As Color = Color.FromArgb(185, 196, 192)
-    Public Shared ReadOnly HoverWash As Color = Color.FromArgb(242, 248, 246)
+    Public Shared ReadOnly Track As Color = Theme.N100
+    Public Shared ReadOnly Grid As Color = Theme.N150
+    Public Shared ReadOnly Baseline As Color = Theme.N300
+    Public Shared ReadOnly HoverWash As Color = Theme.N75
     Public Shared ReadOnly Ink As Color = Theme.DeepInk
     Public Shared ReadOnly Ink2 As Color = Theme.SubText
     Public Shared ReadOnly Ink3 As Color = Theme.FaintText
@@ -69,7 +69,7 @@ Public Class LowStockChart
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
-        BackColor = Color.White
+        BackColor = Theme.White
     End Sub
 
     Public Sub SetItems(items As IEnumerable(Of Item))
@@ -164,7 +164,7 @@ Public Class LowStockChart
             ' Track: the whole row's scale, restock level at RESTOCK_AT.
             Dim barY As Integer = top + (ROW_H - BAR_H) \ 2
             Using br As New SolidBrush(DashChartColors.Track)
-                g.FillRoundedRectangle(br, New Rectangle(trackL, barY, trackW, BAR_H), 4)
+                g.FillRoundedRectangle(br, New Rectangle(trackL, barY, trackW, BAR_H), Theme.RadiusXs)
             End Using
 
             Dim restock As Integer = Math.Max(1, it.Restock)
@@ -179,7 +179,7 @@ Public Class LowStockChart
             Dim tierWord As String = If(isOut, "Out of stock", If(isCritical, "Critical", "Low"))
             If fillW >= 10 Then
                 Using br As New SolidBrush(tierClr)
-                    g.FillRoundedRectangle(br, New Rectangle(trackL, barY, fillW, BAR_H), 4)
+                    g.FillRoundedRectangle(br, New Rectangle(trackL, barY, fillW, BAR_H), Theme.RadiusXs)
                 End Using
             ElseIf isOut Then
                 ' Nothing on hand: a red stub at the baseline so the row is not blank.
@@ -239,7 +239,7 @@ Public Class MovementChart
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
-        BackColor = Color.White
+        BackColor = Theme.White
     End Sub
 
     Public Sub SetDays(days As IEnumerable(Of DayPoint))
@@ -325,7 +325,7 @@ Public Class MovementChart
         Dim lx As Integer = 4
         For Each s In {(DashChartColors.StockIn, "Stock in"), (DashChartColors.StockOut, "Stock out")}
             Using br As New SolidBrush(s.Item1)
-                g.FillRoundedRectangle(br, New Rectangle(lx, 9, 12, 12), 3)
+                g.FillRoundedRectangle(br, New Rectangle(lx, 9, 12, 12), Theme.RadiusXs)
             End Using
             TextRenderer.DrawText(g, s.Item2, Theme.Regular(9.5F), New Point(lx + 17, 6), DashChartColors.Ink2)
             lx += 17 + TextRenderer.MeasureText(s.Item2, Theme.Regular(9.5F)).Width + 14

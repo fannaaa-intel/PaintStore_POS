@@ -34,12 +34,12 @@ Public Class AdminFinancialReportsPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
-    Private Shared ReadOnly AccentAmber As Color = Color.FromArgb(210, 140, 40)
+    Private Shared ReadOnly AccentAmber As Color = Theme.Warning
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
@@ -285,11 +285,11 @@ Public Class AdminFinancialReportsPanelBuilder
         Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 128}
 
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         titleBar.Controls.Add(New Label With {
             .Text = "Financial Reports",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -297,18 +297,18 @@ Public Class AdminFinancialReportsPanelBuilder
 
         Dim pill As New Label With {
             .Text = "Read-only",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = SubText,
-            .BackColor = Color.FromArgb(232, 238, 236),
+            .BackColor = Theme.N150,
             .AutoSize = True,
             .Padding = New Padding(10, 5, 10, 5),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(pill, 12)
+        RoundLabel(pill, Theme.RadiusLg)
 
         ' PDF and Print, each opening a preview first (same as every report screen).
-        Dim btnPrint As Button = MakePillButton("Print", 100, MintDark, Color.White, True)
-        Dim btnPdf As Button = MakePillButton("PDF", 100, MintPrimary, Color.White, True)
+        Dim btnPrint As Button = MakePillButton("Print", 100, MintDark, Theme.White, True)
+        Dim btnPdf As Button = MakePillButton("PDF", 100, MintPrimary, Theme.White, True)
         AddHandler btnPrint.Click, Sub() ExportReport(ReportPrinter.PreviewAction.Print)
         AddHandler btnPdf.Click, Sub() ExportReport(ReportPrinter.PreviewAction.SavePdf)
 
@@ -328,12 +328,12 @@ Public Class AdminFinancialReportsPanelBuilder
 
         ' ── Date range ───────────────────────────────────────────────────────
         Dim filterBar As New Panel With {
-            .Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblFrom As New Label With {
-            .Text = "From", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(SIDE_PAD, 19), .BackColor = Color.Transparent
+            .Text = "From", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(SIDE_PAD, 19), .BackColor = Theme.Clear
         }
         ' Declared first so each picker can nudge the other when the range
         ' inverts; assigned immediately below. The old handlers moved the
@@ -353,9 +353,9 @@ Public Class AdminFinancialReportsPanelBuilder
         boxFrom.Location = New Point(SIDE_PAD + 44, 11)
 
         Dim lblTo As New Label With {
-            .Text = "To", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
+            .Text = "To", .Font = Theme.Regular(9.5F), .ForeColor = SubText,
             .AutoSize = True, .Location = New Point(boxFrom.Right + 16, 19),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         boxTo = FilterFields.MakeDateField(132, _toDate,
@@ -371,11 +371,11 @@ Public Class AdminFinancialReportsPanelBuilder
 
         Dim lblRange As New Label With {
             .Text = "Reporting period: " & RangeLabel(),
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Italic),
+            .Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Italic),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(boxTo.Right + 24, 20),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         filterBar.Controls.AddRange({lblFrom, boxFrom, lblTo, boxTo, lblRange})
@@ -404,7 +404,7 @@ Public Class AdminFinancialReportsPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 3,
             .RowCount = 2,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 2
@@ -438,28 +438,28 @@ Public Class AdminFinancialReportsPanelBuilder
 
         card.Controls.Add(New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         card.Controls.Add(New Label With {
             .Text = value,
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = valueClr,
             .AutoSize = True,
             .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         card.Controls.Add(New Label With {
             .Text = subLabel,
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
             .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return card
     End Function
@@ -478,10 +478,10 @@ Public Class AdminFinancialReportsPanelBuilder
         Dim header As Panel = CardHeader("Sales by Payment Method",
                                          "completed sales, grouped by method")
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
         Dim list As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
 
         If _methods.Count = 0 Then
@@ -531,10 +531,10 @@ Public Class AdminFinancialReportsPanelBuilder
 
         Dim header As Panel = CardHeader("Sales by Day", "newest first")
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
         Dim list As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
 
         If _days.Count = 0 Then
@@ -589,31 +589,31 @@ Public Class AdminFinancialReportsPanelBuilder
 
         Dim lblValue As New Label With {
             .Text = Money(_poCost),
-            .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Font = Theme.Bold(22),
             .ForeColor = AccentAmber,
             .AutoSize = True,
             .Location = New Point(22, 74),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblCount As New Label With {
             .Text = "across " & _poCount.ToString("N0") &
                     If(_poCount = 1, " purchase order", " purchase orders") &
                     "  (excludes Cancelled)",
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(24, 116),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' This is a commitment figure, not cash movement — say so on screen so
         ' it is never read as an expense paid.
         Dim lblCaveat As New Label With {
             .Text = "Ordered cost, not cash paid — payment timing is not tracked here.",
-            .Font = New Font("Segoe UI", 9, FontStyle.Italic),
+            .Font = Theme.GetFont("Segoe UI", 9, FontStyle.Italic),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblValue, lblCount, lblCaveat})
 
@@ -629,23 +629,23 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Function CardHeader(title As String, subtitle As String) As Panel
         Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = CARD_HDR_H, .BackColor = Color.Transparent
+            .Dock = DockStyle.Top, .Height = CARD_HDR_H, .BackColor = Theme.Clear
         }
         header.Controls.Add(New Label With {
             .Text = title,
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 12),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         header.Controls.Add(New Label With {
             .Text = subtitle,
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(24, 34),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         AddHandler header.Paint,
             Sub(s, e)
@@ -660,23 +660,23 @@ Public Class AdminFinancialReportsPanelBuilder
     Private Shared Function BreakdownRow(label As String, subFigure As String,
                                          amount As String, sharePct As Decimal) As Panel
         Dim p As New BufferedPanel With {
-            .Height = BREAK_ROW_H, .BackColor = Color.Transparent
+            .Height = BREAK_ROW_H, .BackColor = Theme.Clear
         }
 
         Dim lblName As New Label With {
             .Text = label,
-            .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(10.5F),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
             .Text = subFigure,
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblAmount As New Label With {
             .Text = amount,
-            .Font = New Font("Segoe UI", 11.5F, FontStyle.Bold),
-            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(11.5F),
+            .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim pct As Single = CSng(Math.Max(0D, Math.Min(100D, sharePct)))
@@ -689,14 +689,14 @@ Public Class AdminFinancialReportsPanelBuilder
                 Dim barW As Integer = CInt((p.Width * 0.42) - barX)
                 If barW > 20 Then
                     Dim track As New Rectangle(barX, BREAK_ROW_H - 14, barW, 5)
-                    Using br As New SolidBrush(Color.FromArgb(232, 240, 237))
-                        g.FillRoundedRectangle(br, track, 2)
+                    Using br As New SolidBrush(Theme.N100)
+                        g.FillRoundedRectangle(br, track, Theme.RadiusXs)
                     End Using
                     Dim fillW As Integer = CInt(barW * pct / 100.0F)
                     If fillW > 3 Then
                         Dim fill As New Rectangle(barX, BREAK_ROW_H - 14, fillW, 5)
                         Using br As New SolidBrush(MintPrimary)
-                            g.FillRoundedRectangle(br, fill, 2)
+                            g.FillRoundedRectangle(br, fill, Theme.RadiusXs)
                         End Using
                     End If
                 End If
@@ -722,15 +722,15 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Function EmptyNote(message As String) As Panel
         Dim p As New Panel With {
-            .Height = 60, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function
@@ -826,7 +826,7 @@ Public Class AdminFinancialReportsPanelBuilder
             .Text = text,
             .Size = New Size(width, 34),
             .FlatStyle = FlatStyle.Flat,
-            .Font = If(isPrimary, New Font("Segoe UI Semibold", 9.5F), New Font("Segoe UI", 9.5F)),
+            .Font = If(isPrimary, Theme.Semibold(9.5F), Theme.Regular(9.5F)),
             .Cursor = Cursors.Hand,
             .BackColor = backClr,
             .ForeColor = foreClr,
@@ -835,9 +835,7 @@ Public Class AdminFinancialReportsPanelBuilder
         b.FlatAppearance.BorderSize = 0
         Dim normalClr As Color = backClr
         Dim hoverClr As Color = If(isPrimary, MintDark,
-            Color.FromArgb(Math.Max(0, backClr.R - 12),
-                           Math.Max(0, backClr.G - 12),
-                           Math.Max(0, backClr.B - 12)))
+            Theme.Darken(backClr, 12))
         AddHandler b.Paint,
             Sub(s, e)
                 Dim bb = CType(s, Button)
@@ -845,17 +843,17 @@ Public Class AdminFinancialReportsPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 8)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

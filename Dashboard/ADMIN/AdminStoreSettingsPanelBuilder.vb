@@ -22,7 +22,7 @@ Public Class AdminStoreSettingsPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -189,12 +189,12 @@ Public Class AdminStoreSettingsPanelBuilder
         Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 72}
 
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Store Settings",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -215,7 +215,7 @@ Public Class AdminStoreSettingsPanelBuilder
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
         Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, 8)
+            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
         End Using
         TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
             TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -237,11 +237,11 @@ Public Class AdminStoreSettingsPanelBuilder
 
         card.Controls.Add(New Label With {
             .Text = "Store Information & Tax",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
 
         _txtName = MakeTextBox(_sName)
@@ -260,21 +260,21 @@ Public Class AdminStoreSettingsPanelBuilder
 
         _chkVatIncl = New CheckBox With {
             .Text = "Prices already include VAT",
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Checked = _sVatIncl,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
         card.Controls.Add(_chkVatIncl)
 
         Dim lblVatHint As New Label With {
             .Text = "",
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.Add(lblVatHint)
 
@@ -426,15 +426,15 @@ Public Class AdminStoreSettingsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = 64, .BackColor = Color.Transparent
+            .Dock = DockStyle.Top, .Height = 64, .BackColor = Theme.Clear
         }
         header.Controls.Add(New Label With {
             .Text = "Payment Methods",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 20),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         AddHandler header.Paint,
             Sub(s, e)
@@ -454,12 +454,12 @@ Public Class AdminStoreSettingsPanelBuilder
             End Sub
 
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
 
         Dim list As New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -467,11 +467,11 @@ Public Class AdminStoreSettingsPanelBuilder
         If _methods.Count = 0 Then
             list.Controls.Add(New Label With {
                 .Text = "No payment methods defined.",
-                .Font = New Font("Segoe UI", 10.5F),
+                .Font = Theme.Regular(10.5F),
                 .ForeColor = FaintText,
                 .AutoSize = True,
                 .Location = New Point(24, 26),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             })
         Else
             Dim y As Integer = PAD_TOP
@@ -503,7 +503,7 @@ Public Class AdminStoreSettingsPanelBuilder
     End Function
 
     Private Shared Function BuildMethodRow(m As PayMethod, height As Integer) As Panel
-        Dim p As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
 
         AddHandler p.Paint,
             Sub(s, e)
@@ -511,7 +511,7 @@ Public Class AdminStoreSettingsPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -521,9 +521,9 @@ Public Class AdminStoreSettingsPanelBuilder
 
         Dim lblName As New Label With {
             .Text = If(m.Name = "", "—", m.Name),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = MintDark,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         ' A sub-line under the name showing what the method IS: its type, and
         ' whether it is hidden from the till. Turns the row from a bare name
@@ -534,13 +534,13 @@ Public Class AdminStoreSettingsPanelBuilder
         If Not String.IsNullOrWhiteSpace(m.Note) Then subLine &= "   -   " & m.Note.Trim()
         Dim lblId As New Label With {
             .Text = subLine,
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = If(m.IsActive, FaintText, AccentRed),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        Dim btnRename As Button = MakeActionButton("Edit", Color.FromArgb(220, 235, 232), MintDark)
-        Dim btnRemove As Button = MakeActionButton("Remove", Color.FromArgb(255, 232, 232), AccentRed)
+        Dim btnRename As Button = MakeActionButton("Edit", Theme.N200, MintDark)
+        Dim btnRemove As Button = MakeActionButton("Remove", Theme.DangerBg, AccentRed)
         AddHandler btnRename.Click, Sub() RenameMethod(m)
         AddHandler btnRemove.Click, Sub() RemoveMethod(m)
 
@@ -797,10 +797,10 @@ Public Class AdminStoreSettingsPanelBuilder
 
     Private Shared Function MakeTextBox(value As String) As TextBox
         Return New TextBox With {
-            .Font = New Font("Segoe UI", 11.0F),
+            .Font = Theme.Regular(11.0F),
             .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg,
-            .ForeColor = Color.FromArgb(35, 50, 46),
+            .ForeColor = Theme.N800,
             .Text = value
         }
     End Function
@@ -808,12 +808,12 @@ Public Class AdminStoreSettingsPanelBuilder
     Private Shared Function AddField(host As Control, labelText As String, input As Control) As FieldUI
         Dim lbl As New Label With {
             .Text = labelText,
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
-        Dim box As New Panel With {.Size = New Size(100, FIELD_H), .BackColor = Color.Transparent}
+        Dim box As New Panel With {.Size = New Size(100, FIELD_H), .BackColor = Theme.Clear}
 
         Dim focused As Boolean = False
         AddHandler box.Paint,
@@ -822,10 +822,10 @@ Public Class AdminStoreSettingsPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = box.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(FieldBg)
-                    g.FillRoundedRectangle(br, rect, 9)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(focused, MintPrimary, FieldBorder), If(focused, 1.8F, 1.0F))
-                    g.DrawRoundedRectangle(p, rect, 9)
+                    g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
                 End Using
             End Sub
         AddHandler input.Enter, Sub()
@@ -856,10 +856,10 @@ Public Class AdminStoreSettingsPanelBuilder
             .Text = text,
             .Size = New Size(width, 38),
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .Cursor = Cursors.Hand,
             .BackColor = MintPrimary,
-            .ForeColor = Color.White
+            .ForeColor = Theme.White
         }
         b.FlatAppearance.BorderSize = 0
         AddHandler b.Paint,
@@ -872,17 +872,17 @@ Public Class AdminStoreSettingsPanelBuilder
                 End Using
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 8)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = MintDark
+                                     Motion.FadeBack(b, MintDark)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = MintPrimary
+                                     Motion.FadeBack(b, MintPrimary)
                                      b.Invalidate()
                                  End Sub
         Return b
@@ -894,15 +894,13 @@ Public Class AdminStoreSettingsPanelBuilder
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
             .Size = New Size(84, 30),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .BackColor = backClr,
             .ForeColor = foreClr
         }
         b.FlatAppearance.BorderSize = 0
         Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Color.FromArgb(Math.Max(0, backClr.R - 14),
-                                               Math.Max(0, backClr.G - 14),
-                                               Math.Max(0, backClr.B - 14))
+        Dim hoverClr As Color = Theme.Darken(backClr, 14)
         AddHandler b.Paint,
             Sub(s, e)
                 Dim bb = CType(s, Button)
@@ -910,17 +908,17 @@ Public Class AdminStoreSettingsPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 7)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b

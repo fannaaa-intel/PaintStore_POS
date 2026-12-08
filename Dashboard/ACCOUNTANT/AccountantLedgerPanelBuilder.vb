@@ -10,7 +10,7 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -19,11 +19,11 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
     Private Shared ReadOnly BadgePOS As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(220, 248, 240))
+        (Theme.Brand700, Theme.Brand100)
     Private Shared ReadOnly BadgeCash As (fore As Color, back As Color) =
-        (Color.FromArgb(140, 80, 0), Color.FromArgb(255, 240, 210))
+        (Theme.WarningText, Theme.CautionBg)
     Private Shared ReadOnly BadgeProcurement As (fore As Color, back As Color) =
-        (Color.FromArgb(30, 90, 180), Color.FromArgb(225, 235, 255))
+        (Theme.Info, Theme.InfoBg)
 
 
     Private Const TAB_JOURNAL As String = "journal"
@@ -521,12 +521,12 @@ Public Class AccountantLedgerPanelBuilder
         Dim titleBar As New Panel With {
             .Height = 72,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Ledger",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -541,7 +541,7 @@ Public Class AccountantLedgerPanelBuilder
         Const SIDE_PAD As Integer = 24
 
         Dim bar As New Panel With {
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Height = 56
         }
 
@@ -553,7 +553,7 @@ Public Class AccountantLedgerPanelBuilder
         Dim host As New FlowLayoutPanel With {
             .FlowDirection = FlowDirection.LeftToRight,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .WrapContents = False,
             .Location = New Point(SIDE_PAD, 11)
         }
@@ -577,10 +577,10 @@ Public Class AccountantLedgerPanelBuilder
                 Sub(active As Boolean)
                     If active Then
                         b.BackColor = MintPrimary
-                        b.ForeColor = Color.White
+                        b.ForeColor = Theme.White
                         b.Font = Theme.SemiboldBold(9.5F)
                     Else
-                        b.BackColor = Color.FromArgb(220, 235, 232)
+                        b.BackColor = Theme.N200
                         b.ForeColor = SubText
                         b.Font = Theme.Regular(9.5F)
                     End If
@@ -594,7 +594,7 @@ Public Class AccountantLedgerPanelBuilder
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                     Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                     Using br As New SolidBrush(bb.BackColor)
-                        e.Graphics.FillRoundedRectangle(br, rect, 8)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                     TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font,
                         bb.ClientRectangle, bb.ForeColor,
@@ -604,7 +604,7 @@ Public Class AccountantLedgerPanelBuilder
             AddHandler b.MouseEnter,
                 Sub()
                     If capKey <> _activeMainTab Then
-                        b.BackColor = Color.FromArgb(210, 240, 235)
+                        b.BackColor = Theme.Brand100
                         b.ForeColor = MintDark
                         b.Invalidate()
                     End If
@@ -612,7 +612,7 @@ Public Class AccountantLedgerPanelBuilder
             AddHandler b.MouseLeave,
                 Sub()
                     If capKey <> _activeMainTab Then
-                        b.BackColor = Color.FromArgb(220, 235, 232)
+                        b.BackColor = Theme.N200
                         b.ForeColor = SubText
                         b.Invalidate()
                     End If
@@ -627,12 +627,12 @@ Public Class AccountantLedgerPanelBuilder
                         Dim nowActive As Boolean = (CStr(btn2.Tag) = _activeMainTab)
                         If nowActive Then
                             btn2.BackColor = MintPrimary
-                            btn2.ForeColor = Color.White
-                            btn2.Font = New Font("Segoe UI Semibold", 9.5F, FontStyle.Bold)
+                            btn2.ForeColor = Theme.White
+                            btn2.Font = Theme.SemiboldBold(9.5F)
                         Else
-                            btn2.BackColor = Color.FromArgb(220, 235, 232)
+                            btn2.BackColor = Theme.N200
                             btn2.ForeColor = SubText
-                            btn2.Font = New Font("Segoe UI", 9.5F)
+                            btn2.Font = Theme.Regular(9.5F)
                         End If
                         btn2.Invalidate()
                     Next
@@ -667,7 +667,7 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim bar As New Panel With {
             .Height = 165 - Theme.KpiSaved,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Padding = New Padding(SIDE_PAD, 16, SIDE_PAD, 0)
         }
 
@@ -675,7 +675,7 @@ Public Class AccountantLedgerPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i = 0 To 3
@@ -686,8 +686,8 @@ Public Class AccountantLedgerPanelBuilder
         Dim kpiDef() As (caption As String, value As String, clr As Color, sub1 As String, srcKey As String) = {
             ("Total Entries", totalCount.ToString("N0"), MintPrimary, "All entries in this period", "all"),
             ("Sales & Returns", posCount.ToString("N0"), MintDeep, "Sales and processed returns", "POS"),
-            ("Purchase Orders", procCount.ToString("N0"), Color.FromArgb(30, 90, 180), "Received purchase orders", "Procurement"),
-            ("Cash Movements", cashCount.ToString("N0"), Color.FromArgb(140, 80, 0), "Cash in/out, drops & refunds", "Cash")
+            ("Purchase Orders", procCount.ToString("N0"), Theme.Info, "Received purchase orders", "Procurement"),
+            ("Cash Movements", cashCount.ToString("N0"), Theme.WarningText, "Cash in/out, drops & refunds", "Cash")
         }
 
         For i As Integer = 0 To 3
@@ -710,16 +710,16 @@ Public Class AccountantLedgerPanelBuilder
                     Dim isActive As Boolean = (_sourceFilter = capSrcKey)
                     Dim rect As New Rectangle(1, 1, p.Width - 3, p.Height - 3)
                     Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-                    Using shadowBrush As New SolidBrush(Color.FromArgb(14, 0, 0, 0))
-                        Using sp = RoundRect(shadowRect, 14)
+                    Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
+                        Using sp = RoundRect(shadowRect, Theme.RadiusLg)
                             g.FillPath(shadowBrush, sp)
                         End Using
                     End Using
-                    Using path = RoundRect(rect, 14)
-                        Using br As New SolidBrush(If(isActive, Color.FromArgb(236, 248, 244), CardBg))
+                    Using path = RoundRect(rect, Theme.RadiusLg)
+                        Using br As New SolidBrush(If(isActive, Theme.Brand50, CardBg))
                             g.FillPath(br, path)
                         End Using
-                        Using pen As New Pen(If(isActive, MintPrimary, Color.FromArgb(210, 220, 216)),
+                        Using pen As New Pen(If(isActive, MintPrimary, Theme.N200),
                                              If(isActive, 2.0F, 1.0F))
                             g.DrawPath(pen, path)
                         End Using
@@ -729,29 +729,29 @@ Public Class AccountantLedgerPanelBuilder
             Dim lblCap As New Label With {
                 .Text = kd.caption,
                 .UseMnemonic = False,
-                .Font = New Font("Segoe UI", 11),
+                .Font = Theme.Regular(11),
                 .ForeColor = SubText,
                 .AutoSize = True,
                 .Location = New Point(22, Theme.KpiCaptionTop),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             Dim lblVal As New Label With {
                 .Text = kd.value,
-                .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+                .Font = Theme.Bold(Theme.KpiValueSize),
                 .ForeColor = kd.clr,
                 .AutoSize = True,
                 .Location = New Point(20, Theme.KpiValueTop),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             Dim lblSub As New Label With {
                 .Text = kd.sub1,
                 .UseMnemonic = False,
-                .Font = New Font("Segoe UI", 10),
+                .Font = Theme.Regular(10),
                 .ForeColor = SubText,
                 .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
                 .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
                 .Location = New Point(22, Theme.KpiSubTop),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             card.Controls.AddRange({lblCap, lblVal, lblSub})
             TextFit.FitWidth(lblVal, card)
@@ -788,28 +788,28 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim lblCap As New Label With {
             .Text = caption,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblVal As New Label With {
             .Text = value,
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
+            .Font = Theme.Bold(Theme.KpiValueSize),
             .ForeColor = valueClr,
             .AutoSize = True,
             .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblSub As New Label With {
             .Text = subLabel,
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
             .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblCap, lblVal, lblSub})
         TextFit.FitWidth(lblVal, card)
@@ -951,7 +951,7 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared Function BuildJournalColHeader() As Panel
         ' Transparent so it composites onto the card's white AA fill (rounds the
         ' top corners). listArea no longer has a Region, so transparency works.
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
 
         Dim lblDate = MakeColLabel("DATE & TIME", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
@@ -989,23 +989,23 @@ Public Class AccountantLedgerPanelBuilder
         Return New Label With {
             .Text = text,
             .UseMnemonic = False,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+            .Font = Theme.Bold(10),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = loc,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
     End Function
 
     Private Shared Function MakeColLabelRight(text As String) As Label
         Return New Label With {
         .Text = text,
-        .Font = New Font("Segoe UI", 10, FontStyle.Bold),
+        .Font = Theme.Bold(10),
         .ForeColor = SubText,
         .AutoSize = False,
         .Height = 18,
         .TextAlign = ContentAlignment.MiddleRight,
-        .BackColor = Color.Transparent
+        .BackColor = Theme.Clear
     }
     End Function
 
@@ -1084,17 +1084,17 @@ Public Class AccountantLedgerPanelBuilder
         ' prevents the time label from overhanging into row 0's space.
         Dim lblDate As New Label With {
             .Text = t.TxnDate.ToString("MM/dd/yy"),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(45, 45, 45),
+            .Font = Theme.Bold(11),
+            .ForeColor = Theme.N800,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblTime As New Label With {
             .Text = t.TxnDate.ToString("h:mm tt"),
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim HEADER_H As Integer = Math.Max(34, 8 + lblDate.Height + lblTime.Height)
@@ -1106,7 +1106,7 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim block As New BufferedPanel With {
             .Height = totalH,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
 
@@ -1115,7 +1115,7 @@ Public Class AccountantLedgerPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf block.Tag Is Boolean AndAlso CBool(block.Tag) Then
                     Dim rect As New Rectangle(8, 3, block.Width - 16, totalH - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -1128,16 +1128,16 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim lblRef As New Label With {
             .Text = t.Ref,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = Color.FromArgb(45, 45, 45),
+            .Font = Theme.Bold(11),
+            .ForeColor = Theme.N800,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim badge As New Label With {
             .Text = t.SourceLabel,
-            .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+            .Font = Theme.Bold(9),
             .ForeColor = srcColors.fore,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4)
         }
@@ -1146,10 +1146,10 @@ Public Class AccountantLedgerPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = badge.ClientRectangle : rc.Inflate(-1, -1)
                 Using br As New SolidBrush(srcColors.back)
-                    e.Graphics.FillRoundedRectangle(br, rc, 10)
+                    e.Graphics.FillRoundedRectangle(br, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(srcColors.fore, 0.7F)
-                    e.Graphics.DrawRoundedRectangle(p, rc, 10)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(e.Graphics, badge.Text, badge.Font, badge.ClientRectangle,
                     badge.ForeColor,
@@ -1167,27 +1167,27 @@ Public Class AccountantLedgerPanelBuilder
 
             Dim lblAcct As New Label With {
         .Text = If(hasAcct, ln.Account, "—"),
-        .Font = New Font("Segoe UI", 11),
+        .Font = Theme.Regular(11),
         .ForeColor = If(Not hasAcct OrElse lineIsEmpty, FaintText, MintDeep),
         .AutoSize = True,
-        .BackColor = Color.Transparent
+        .BackColor = Theme.Clear
     }
             Dim lblDr As New Label With {
         .Text = If(hasDr, Peso & ln.Debit.ToString("N2"), ChrW(8212)),
-        .Font = New Font("Segoe UI", 11),
-        .ForeColor = If(hasDr, Color.FromArgb(60, 70, 68), FaintText),
+        .Font = Theme.Regular(11),
+        .ForeColor = If(hasDr, Theme.N700, FaintText),
         .AutoSize = False,
         .TextAlign = ContentAlignment.MiddleRight,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .Height = LINE_H
     }
             Dim lblCr As New Label With {
         .Text = If(hasCr, Peso & ln.Credit.ToString("N2"), ChrW(8212)),
-        .Font = New Font("Segoe UI", 11),
-        .ForeColor = If(hasCr, Color.FromArgb(60, 70, 68), FaintText),
+        .Font = Theme.Regular(11),
+        .ForeColor = If(hasCr, Theme.N700, FaintText),
         .AutoSize = False,
         .TextAlign = ContentAlignment.MiddleRight,
-        .BackColor = Color.Transparent,
+        .BackColor = Theme.Clear,
         .Height = LINE_H
     }
             block.Controls.AddRange({lblAcct, lblDr, lblCr})
@@ -1328,7 +1328,7 @@ Public Class AccountantLedgerPanelBuilder
 
     Private Shared Function BuildGLColHeader() As Panel
         ' Transparent — see BuildJournalColHeader.
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
 
         Dim lblDate = MakeColLabel("DATE", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
@@ -1490,24 +1490,24 @@ Public Class AccountantLedgerPanelBuilder
         ' Plain Panel now (not BufferedPanel) — no self-painted divider lines.
         ' All divider drawing for the General Ledger tab happens once, centrally,
         ' in _glCard's Paint handler (see PopulateGeneralLedgerRows).
-        Dim p As New Panel With {.Height = 46, .BackColor = Color.FromArgb(244, 248, 246)}
+        Dim p As New Panel With {.Height = 46, .BackColor = Theme.N50}
 
         Dim lblName As New Label With {
             .Text = acctName,
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(11),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 12),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim balSign As String = If(endingBalance < 0, "-", "")
         Dim lblBalance As New Label With {
             .Text = $"Balance: {balSign}{Peso}{Math.Abs(endingBalance):N2}",
-            .Font = New Font("Segoe UI Semibold", 10.5F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(10.5F),
             .ForeColor = If(endingBalance >= 0, MintDeep, AccentRed),
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         AddHandler p.Resize,
@@ -1536,7 +1536,7 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
                 If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                     Dim rect As New Rectangle(8, 3, row.Width - 16, ROW_H - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -1546,23 +1546,23 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
 
         Dim lblDate As New Label With {
             .Text = f.TxnDate.ToString("MM/dd/yy"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = Color.FromArgb(45, 45, 45),
+            .Font = Theme.Regular(11),
+            .ForeColor = Theme.N800,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblRef As New Label With {
             .Text = f.Ref,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim badge As New Label With {
             .Text = f.SourceLabel,
-            .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+            .Font = Theme.Bold(9),
             .ForeColor = srcColors.fore,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoSize = True,
             .Padding = New Padding(8, 3, 8, 3)
         }
@@ -1571,7 +1571,7 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = badge.ClientRectangle : rc.Inflate(-1, -1)
                 Using br As New SolidBrush(srcColors.back)
-                    e.Graphics.FillRoundedRectangle(br, rc, 9)
+                    e.Graphics.FillRoundedRectangle(br, rc, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(e.Graphics, badge.Text, badge.Font, badge.ClientRectangle,
                     badge.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
@@ -1582,30 +1582,30 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
 
         Dim lblDr As New Label With {
     .Text = If(hasDr, Peso & f.Debit.ToString("N2"), ChrW(8212)),
-    .Font = New Font("Segoe UI", 11),
-    .ForeColor = If(hasDr, Color.FromArgb(60, 70, 68), FaintText),
+    .Font = Theme.Regular(11),
+    .ForeColor = If(hasDr, Theme.N700, FaintText),
     .AutoSize = False,
     .TextAlign = ContentAlignment.MiddleRight,
-    .BackColor = Color.Transparent,
+    .BackColor = Theme.Clear,
     .Height = ROW_H - 10
 }
         Dim lblCr As New Label With {
     .Text = If(hasCr, Peso & f.Credit.ToString("N2"), ChrW(8212)),
-    .Font = New Font("Segoe UI", 11),
-    .ForeColor = If(hasCr, Color.FromArgb(60, 70, 68), FaintText),
+    .Font = Theme.Regular(11),
+    .ForeColor = If(hasCr, Theme.N700, FaintText),
     .AutoSize = False,
     .TextAlign = ContentAlignment.MiddleRight,
-    .BackColor = Color.Transparent,
+    .BackColor = Theme.Clear,
     .Height = ROW_H - 10
 }
         Dim balSign As String = If(running < 0, "-", "")
         Dim lblBal As New Label With {
             .Text = $"{balSign}{Peso}{Math.Abs(running):N2}",
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
+            .Font = Theme.Bold(12),
             .ForeColor = If(running >= 0, MintDark, AccentRed),
             .AutoSize = False,
             .TextAlign = ContentAlignment.MiddleRight,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Height = ROW_H - 10
         }
 
@@ -1638,14 +1638,14 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
             Case "POS" : Return BadgePOS
             Case "Procurement" : Return BadgeProcurement
             Case "Cash" : Return BadgeCash
-            Case Else : Return (SubText, Color.FromArgb(238, 238, 238))
+            Case Else : Return (SubText, Theme.N100)
         End Select
     End Function
 
     Private Shared Function BuildPagerBar() As Panel
         Dim wrapper As New Panel With {
     .Height = 52,
-    .BackColor = Color.Transparent
+    .BackColor = Theme.Clear
 }
 
         AddHandler wrapper.Paint,
@@ -1656,7 +1656,7 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
     End Sub
 
         Dim bar As New Panel With {
-        .BackColor = Color.FromArgb(248, 251, 249),
+        .BackColor = Theme.N25,
         .Height = 44,
         .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
     }
@@ -1684,7 +1684,7 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
                 gp.AddArc(0, h - r, r, r, 90, 90)
                 gp.CloseFigure()
 
-                Using fill As New SolidBrush(Color.FromArgb(248, 251, 249))
+                Using fill As New SolidBrush(Theme.N25)
                     g.FillPath(fill, gp)
                 End Using
                 Using pen As New Pen(RowDivider, 1)
@@ -1698,9 +1698,9 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
         .FlatStyle = FlatStyle.Flat,
         .Cursor = Cursors.Hand,
         .Size = New Size(32, 32),
-        .BackColor = Color.FromArgb(220, 235, 232),
+        .BackColor = Theme.N200,
         .ForeColor = MintDark,
-        .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+        .Font = Theme.Bold(14),
         .TextAlign = ContentAlignment.MiddleCenter
     }
         _btnPrev.FlatAppearance.BorderSize = 0
@@ -1710,18 +1710,18 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
         .FlatStyle = FlatStyle.Flat,
         .Cursor = Cursors.Hand,
         .Size = New Size(32, 32),
-        .BackColor = Color.FromArgb(220, 235, 232),
+        .BackColor = Theme.N200,
         .ForeColor = MintDark,
-        .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+        .Font = Theme.Bold(14),
         .TextAlign = ContentAlignment.MiddleCenter
     }
         _btnNext.FlatAppearance.BorderSize = 0
 
         _lblPageInfo = New Label With {
-        .Font = New Font("Segoe UI", 9.5F),
+        .Font = Theme.Regular(9.5F),
         .ForeColor = SubText,
         .AutoSize = True,
-        .BackColor = Color.Transparent
+        .BackColor = Theme.Clear
     }
 
         AddHandler bar.Resize,
@@ -1770,7 +1770,7 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
         Dim applyRegion As Action =
             Sub()
                 If panel.Width > 0 AndAlso panel.Height > 0 Then
-                    panel.Region = New Region(RoundRect(New Rectangle(0, 0, panel.Width, panel.Height), 14))
+                    panel.Region = New Region(RoundRect(New Rectangle(0, 0, panel.Width, panel.Height), Theme.RadiusLg))
                 End If
             End Sub
         AddHandler panel.Resize, Sub() applyRegion()
@@ -1829,15 +1829,15 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
         Dim p As New Panel With {
             .Height = 90,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         Return p
     End Function

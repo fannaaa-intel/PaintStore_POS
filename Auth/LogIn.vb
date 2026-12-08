@@ -7,12 +7,12 @@ Public Class LogIn
     Private MintDark As Color = Theme.Dark
     Private MintPrimary As Color = Theme.Primary
     Private MintBg As Color = Theme.PageBg
-    Private CardBg As Color = Color.White
-    Private CardBorder As Color = Color.FromArgb(205, 212, 208)
+    Private CardBg As Color = Theme.White
+    Private CardBorder As Color = Theme.N300
     Private SubText As Color = Theme.SubText
-    Private TextOnDark As Color = Color.White
-    Private SubTextOnDark As Color = Color.FromArgb(210, 235, 227)
-    Private CheckOnDark As Color = Color.FromArgb(220, 240, 232)
+    Private TextOnDark As Color = Theme.White
+    Private SubTextOnDark As Color = Theme.Brand100
+    Private CheckOnDark As Color = Theme.SuccessBg
 
     Private loginCard As Panel
     Private pnlUser As Panel
@@ -33,10 +33,10 @@ Public Class LogIn
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(Color.FromArgb(18, 0, 168, 142))
+                Using br As New SolidBrush(Theme.Alpha(Theme.Brand500, 18))
                     g.FillEllipse(br, -80, -80, 340, 340)
                 End Using
-                Using br As New SolidBrush(Color.FromArgb(12, 0, 168, 142))
+                Using br As New SolidBrush(Theme.Alpha(Theme.Brand500, 12))
                     g.FillEllipse(br, Me.Width - 200, Me.Height - 200, 340, 340)
                 End Using
 
@@ -56,7 +56,7 @@ Public Class LogIn
                             shadowPath.AddArc(sRect.Right - r3, sRect.Bottom - r3, r3, r3, 0, 90)
                             shadowPath.AddArc(sRect.X, sRect.Bottom - r3, r3, r3, 90, 90)
                             shadowPath.CloseFigure()
-                            Using shBrush As New SolidBrush(Color.FromArgb(3, 10, 40, 34))
+                            Using shBrush As New SolidBrush(Theme.Alpha(Theme.Sidebar, 3))
                                 g.FillPath(shBrush, shadowPath)
                             End Using
                         End Using
@@ -104,10 +104,10 @@ Public Class LogIn
                 Using leftBrush As New SolidBrush(MintDark)
                     g.FillRectangle(leftBrush, cardRect.X, cardRect.Y, splitX - cardRect.X, cardRect.Height)
                 End Using
-                Using c1 As New SolidBrush(Color.FromArgb(28, 255, 255, 255))
+                Using c1 As New SolidBrush(Theme.Alpha(Theme.N0, 28))
                     g.FillEllipse(c1, cardRect.X - 60, cardRect.Y - 60, 200, 200)
                 End Using
-                Using c2 As New SolidBrush(Color.FromArgb(20, 255, 255, 255))
+                Using c2 As New SolidBrush(Theme.Alpha(Theme.N0, 20))
                     g.FillEllipse(c2, cardRect.X - 80, cardRect.Bottom - 160, 240, 240)
                 End Using
                 Using rightBrush As New SolidBrush(CardBg)
@@ -132,8 +132,8 @@ Public Class LogIn
             .Location = New Point(cardW - 36, 8),
             .FlatStyle = FlatStyle.Flat,
             .ForeColor = SubText,
-            .Font = New Font("Segoe UI", 13),
-            .BackColor = Color.Transparent,
+            .Font = Theme.Regular(13),
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
         btnClose.FlatAppearance.BorderSize = 0
@@ -150,7 +150,7 @@ Public Class LogIn
         Dim logoTile As New Panel With {
             .Size = New Size(40, 40),
             .Location = New Point(pad, curY),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         AddHandler logoTile.Paint,
             Sub(s As Object, pe As PaintEventArgs)
@@ -164,7 +164,7 @@ Public Class LogIn
                     path.AddArc(rc.Right - r, rc.Bottom - r, r, r, 0, 90)
                     path.AddArc(rc.X, rc.Bottom - r, r, r, 90, 90)
                     path.CloseFigure()
-                    Using br As New SolidBrush(Color.White)
+                    Using br As New SolidBrush(Theme.White)
                         g.FillPath(br, path)
                     End Using
                 End Using
@@ -176,7 +176,7 @@ Public Class LogIn
             Dim logoImg As New PictureBox With {
                 .Size = New Size(22, 22),
                 .SizeMode = PictureBoxSizeMode.Zoom,
-                .BackColor = Color.Transparent,
+                .BackColor = Theme.Clear,
                 .Location = New Point(9, 9),
                 .Image = Image.FromFile(logoFile)
             }
@@ -195,9 +195,9 @@ Public Class LogIn
             .Text = storeName, .UseMnemonic = False,
             .AutoSize = False, .AutoEllipsis = True,
             .Size = New Size(splitX - pad * 2, 32),
-            .Font = New Font("Segoe UI", 15, FontStyle.Bold),
+            .Font = Theme.Bold(15),
             .ForeColor = TextOnDark,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(pad, curY)
         }
         loginCard.Controls.Add(lblStore)
@@ -205,11 +205,11 @@ Public Class LogIn
 
         Dim lblSub As New Label With {
             .Text = "Point of sale, inventory, and procurement in one place.",
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubTextOnDark,
             .AutoSize = False,
             .Size = New Size(splitX - pad * 2, 60),
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(pad, curY)
         }
         loginCard.Controls.Add(lblSub)
@@ -220,10 +220,10 @@ Public Class LogIn
         For Each f As String In features
             Dim lblCheck As New Label With {
                 .Text = "✓  " & f,
-                .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+                .Font = Theme.Bold(9.5F),
                 .ForeColor = CheckOnDark,
                 .AutoSize = True,
-                .BackColor = Color.Transparent,
+                .BackColor = Theme.Clear,
                 .Location = New Point(pad, featY)
             }
             loginCard.Controls.Add(lblCheck)
@@ -239,10 +239,10 @@ Public Class LogIn
 
         Dim lblWelcome As New Label With {
             .Text = "Welcome back",
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(padL, curY)
         }
         loginCard.Controls.Add(lblWelcome)
@@ -250,10 +250,10 @@ Public Class LogIn
 
         Dim lblWelcomeSub As New Label With {
             .Text = "Log in to continue to your dashboard.",
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(padL, curY)
         }
         loginCard.Controls.Add(lblWelcomeSub)
@@ -262,10 +262,10 @@ Public Class LogIn
         ' ===== USERNAME =====
         Dim lblUser As New Label With {
             .Text = "Username",
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+            .Font = Theme.Bold(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(padL, curY)
         }
         loginCard.Controls.Add(lblUser)
@@ -279,10 +279,10 @@ Public Class LogIn
         ' ===== PASSWORD =====
         Dim lblPass As New Label With {
             .Text = "Password",
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+            .Font = Theme.Bold(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(padL, curY)
         }
         loginCard.Controls.Add(lblPass)
@@ -296,9 +296,9 @@ Public Class LogIn
             .Size = New Size(28, 28),
             .Location = New Point(pnlPass.Left + pnlPass.Width - 36, pnlPass.Top + 9),
             .FlatStyle = FlatStyle.Flat,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .ForeColor = SubText,
-            .Font = New Font("Segoe UI", 11),
+            .Font = Theme.Regular(11),
             .Cursor = Cursors.Hand,
             .Text = "👁"
         }
@@ -311,9 +311,9 @@ Public Class LogIn
         ' ===== FORGOT =====
         Dim lnkForgot As New LinkLabel With {
             .Text = "Forgot password?",
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         lnkForgot.LinkColor = MintPrimary
         lnkForgot.ActiveLinkColor = MintDark
@@ -324,8 +324,8 @@ Public Class LogIn
         ' Caps Lock warning: the commonest reason a correct password "fails",
         ' and each failure counts toward the lockout.
         Dim lblCaps As New Label With {
-            .Text = "Caps Lock is on", .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = Theme.Warning, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = "Caps Lock is on", .Font = Theme.Semibold(9),
+            .ForeColor = Theme.Warning, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(padL + 2, curY), .Visible = False
         }
         loginCard.Controls.Add(lblCaps)
@@ -342,10 +342,10 @@ Public Class LogIn
             .Size = New Size(fieldW, 46),
             .Location = New Point(padL, curY),
             .FlatStyle = FlatStyle.Flat,
-            .ForeColor = Color.White,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .ForeColor = Theme.White,
+            .Font = Theme.Bold(11),
             .Cursor = Cursors.Hand,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         btnLogin.FlatAppearance.BorderSize = 0
         AddHandler btnLogin.Paint,
@@ -369,9 +369,9 @@ Public Class LogIn
                         ' MintPrimary blended 45% toward white -- derived from the
                         ' palette rather than picked, so it stays on-brand while
                         ' reading clearly as unavailable.
-                        fillColor = Color.FromArgb(115, 207, 193)
+                        fillColor = Theme.Brand300
                     ElseIf isHover Then
-                        fillColor = Color.FromArgb(0, 140, 118)
+                        fillColor = Theme.Brand600
                     Else
                         fillColor = MintPrimary
                     End If
@@ -379,7 +379,7 @@ Public Class LogIn
                         pe.Graphics.FillPath(br, path)
                     End Using
                 End Using
-                TextRenderer.DrawText(pe.Graphics, btn.Text, btn.Font, rect, Color.White,
+                TextRenderer.DrawText(pe.Graphics, btn.Text, btn.Font, rect, Theme.White,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler btnLogin.MouseEnter, Sub() btnLogin.Invalidate()
@@ -397,10 +397,10 @@ Public Class LogIn
         ' person's email. Say so here, so nobody hunts for a sign-up link.
         Dim lblNoAccount As New Label With {
             .Text = "No account? Ask your administrator to create one.",
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         loginCard.Controls.Add(lblNoAccount)
         lblNoAccount.Location = New Point(padL + (fieldW - lblNoAccount.PreferredWidth) \ 2, curY + 3)
@@ -411,7 +411,7 @@ Public Class LogIn
         Dim pnl As New Panel With {
             .Size = New Size(w, 46),
             .Location = New Point(x, y),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim txt As New TextBox With {
@@ -421,7 +421,7 @@ Public Class LogIn
             .Text = placeholder,
             .Location = New Point(14, 14),
             .Width = w - 60,
-            .Font = New Font("Segoe UI", 10.5F)
+            .Font = Theme.Regular(10.5F)
         }
         If isPass Then txt.UseSystemPasswordChar = False
 
@@ -702,11 +702,11 @@ Public Class LogIn
             Return
         End If
 
-        Dim MintDarkC As Color = Color.FromArgb(10, 79, 66)
-        Dim MintPrimaryC As Color = Color.FromArgb(0, 168, 142)
-        Dim SubTextC As Color = Color.FromArgb(90, 114, 107)
-        Dim TileBgC As Color = Color.FromArgb(236, 248, 244)
-        Dim BorderC As Color = Color.FromArgb(228, 232, 230)
+        Dim MintDarkC As Color = Theme.Brand800
+        Dim MintPrimaryC As Color = Theme.Brand500
+        Dim SubTextC As Color = Theme.N500
+        Dim TileBgC As Color = Theme.Brand50
+        Dim BorderC As Color = Theme.N150
 
         Dim W As Integer = 420
         Dim H As Integer = 290
@@ -715,7 +715,7 @@ Public Class LogIn
             .FormBorderStyle = FormBorderStyle.None,
             .StartPosition = FormStartPosition.CenterParent,
             .ClientSize = New Size(W, H),
-            .BackColor = Color.White
+            .BackColor = Theme.White
         }
             Using p As New Drawing2D.GraphicsPath()
                 p.AddArc(0, 0, 18, 18, 180, 90)
@@ -736,7 +736,7 @@ Public Class LogIn
 
             dlg.Controls.Add(New Label With {
                 .Text = "Reset your password",
-                .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+                .Font = Theme.Bold(13),
                 .ForeColor = MintDarkC,
                 .AutoSize = True,
                 .Location = New Point(32, 30)
@@ -744,7 +744,7 @@ Public Class LogIn
             dlg.Controls.Add(New Label With {
                 .Text = "Enter your username. We will notify your" & vbCrLf &
                         "administrator, who will issue a new password.",
-                .Font = New Font("Segoe UI", 9.5F),
+                .Font = Theme.Regular(9.5F),
                 .ForeColor = SubTextC,
                 .AutoSize = True,
                 .Location = New Point(32, 62)
@@ -759,7 +759,7 @@ Public Class LogIn
                 .BorderStyle = BorderStyle.None,
                 .BackColor = TileBgC,
                 .ForeColor = MintDarkC,
-                .Font = New Font("Segoe UI", 10.5F),
+                .Font = Theme.Regular(10.5F),
                 .Location = New Point(14, 14),
                 .Width = shell.Width - 28
             }
@@ -787,7 +787,7 @@ Public Class LogIn
                     If txt.Text = "" AndAlso Not txt.Focused Then
                         TextRenderer.DrawText(g, "Your username", txt.Font,
                             New Rectangle(txt.Left, txt.Top - 1, txt.Width, txt.Height + 2),
-                            Color.FromArgb(150, 165, 160),
+                            Theme.N350,
                             TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
                     End If
                 End Sub
@@ -798,8 +798,8 @@ Public Class LogIn
 
             Dim lblErr As New Label With {
                 .Text = "",
-                .Font = New Font("Segoe UI", 8.5F),
-                .ForeColor = Color.FromArgb(198, 40, 40),
+                .Font = Theme.Regular(8.5F),
+                .ForeColor = Theme.Danger,
                 .AutoSize = True,
                 .Location = New Point(34, 166)
             }
@@ -810,9 +810,9 @@ Public Class LogIn
                 .Size = New Size(120, 42),
                 .Location = New Point(32, 200),
                 .FlatStyle = FlatStyle.Flat,
-                .BackColor = Color.FromArgb(240, 245, 243),
+                .BackColor = Theme.N75,
                 .ForeColor = SubTextC,
-                .Font = New Font("Segoe UI Semibold", 10),
+                .Font = Theme.Semibold(10),
                 .Cursor = Cursors.Hand
             }
             btnCancel.FlatAppearance.BorderSize = 0
@@ -825,8 +825,8 @@ Public Class LogIn
                 .Location = New Point(164, 200),
                 .FlatStyle = FlatStyle.Flat,
                 .BackColor = MintPrimaryC,
-                .ForeColor = Color.White,
-                .Font = New Font("Segoe UI Semibold", 10),
+                .ForeColor = Theme.White,
+                .Font = Theme.Semibold(10),
                 .Cursor = Cursors.Hand
             }
             btnSend.FlatAppearance.BorderSize = 0
