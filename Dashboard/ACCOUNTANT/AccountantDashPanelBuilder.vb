@@ -348,52 +348,11 @@ Public Class AccountantDashPanelBuilder
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        }
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr, .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
-
-        ' Stack from the measured heights (display scaling makes text taller
-        ' than the old fixed slots) and shrink the figure until it fits the
-        ' card - on a laptop a quarter of the width is too narrow for a
-        ' 26pt seven-digit amount.
-        AddHandler card.Resize,
-            Sub()
-                If card.Width <= 0 Then Return
-                Dim maxW As Integer = card.Width - 40
-                Dim size As Single = Theme.KpiValueSize
-                Do While size > 12
-                    Dim f As Font = Theme.Bold(size)
-                        If TextRenderer.MeasureText(value, f).Width <= maxW Then Exit Do
-                    size -= 1
-                Loop
-                If Math.Abs(lblVal.Font.Size - size) > 0.1F Then lblVal.Font = Theme.Bold(size)
-                lblVal.Top = lblCap.Bottom + 2
-                lblSub.Top = lblVal.Bottom + 2
-            End Sub
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     ' =========================================================================
     '  BODY — 3 equal columns
     ' =========================================================================
@@ -935,17 +894,8 @@ Public Class AccountantDashPanelBuilder
     '  SHARED HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lbl As New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(20, 28), .BackColor = Theme.Clear
-        }
-        p.Controls.Add(lbl)
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Chart)
     End Function
-
     Private Shared Sub ReflowRows(host As Panel)
         If host Is Nothing Then Return
         Dim w As Integer = host.ClientSize.Width - 4

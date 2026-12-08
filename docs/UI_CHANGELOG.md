@@ -352,3 +352,11 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Hidden-desktop harness at 1146×720 for all nine Procurement pages. Rows on the Dashboard lists
   and Purchase Orders could not be shot: the test database has no approved requests or open POs, and
   it was kept read-only.
+
+## Phase 3: Accountant screens (Dec 8 2026)
+- Dashboard, Income & Expenses, Payables, Sales History: KPI tiles are now KpiCards (icon chip, count-up figure) through PageKit.SummaryCard.
+- Income, Ledger, Payables, Sales History: column headers use TableStyle header labels; pager ‹ › are Secondary icon buttons; empty lists show an EmptyState with an icon.
+- Ledger: KPI tiles stay as they are because they are clickable filters; DEBIT/CREDIT headers now match the other headers.
+- Reports: PDF/Print are AppButtons.
+- Fixes: the "Income & Expenses" title lost its "&"; the Sales History pager overlapped the page text until a resize.
+- No SQL, permission or printout changes. test-checks.sh 35/35.

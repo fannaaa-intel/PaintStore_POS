@@ -226,42 +226,8 @@ Public Class AccountantReportsPanelBuilder
 
     Private Shared Function MakeActionButton(text As String, width As Integer,
                                              rest As Color, hover As Color) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(10),
-            .ForeColor = Theme.White,
-            .BackColor = rest,
-            .Size = New Size(width, 40),
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        b.FlatAppearance.BorderSize = 0
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(bb.Parent.BackColor)
-                    e.Graphics.FillBackground(bg, bb.ClientRectangle)
-                End Using
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle,
-                    bb.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hover)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, rest)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, rest)
     End Function
-
     ' =========================================================================
     '  2. TAB ROW
     ' =========================================================================

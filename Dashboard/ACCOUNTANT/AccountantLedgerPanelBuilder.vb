@@ -783,39 +783,11 @@ Public Class AccountantLedgerPanelBuilder
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Theme.Clear
-        }
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr,
-            .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     Private Shared Sub RenderTabContent()
         If _contentArea Is Nothing Then Return
 
@@ -951,7 +923,7 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared Function BuildJournalColHeader() As Panel
         ' Transparent so it composites onto the card's white AA fill (rounds the
         ' top corners). listArea no longer has a Region, so transparency works.
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim lblDate = MakeColLabel("DATE & TIME", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
@@ -975,38 +947,17 @@ Public Class AccountantLedgerPanelBuilder
             lblCred.Top = 13 : lblCred.Left = crX : lblCred.Width = Math.Max(80, w - crX - 20)
         End Sub
 
-        AddHandler hdr.Paint,
-        Sub(s, e)
-            Using pen As New Pen(RowDivider, 1)
-                e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-            End Using
-        End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .UseMnemonic = False,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     Private Shared Function MakeColLabelRight(text As String) As Label
-        Return New Label With {
-        .Text = text,
-        .Font = Theme.Bold(10),
-        .ForeColor = SubText,
-        .AutoSize = False,
-        .Height = 18,
-        .TextAlign = ContentAlignment.MiddleRight,
-        .BackColor = Theme.Clear
-    }
+        Dim l As Label = TableStyle.HeaderLabel(text, ContentAlignment.MiddleRight)
+        l.Height = 18
+        Return l
     End Function
 
     Private Shared Sub PopulateJournalRows()
@@ -1328,7 +1279,7 @@ Public Class AccountantLedgerPanelBuilder
 
     Private Shared Function BuildGLColHeader() As Panel
         ' Transparent — see BuildJournalColHeader.
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim lblDate = MakeColLabel("DATE", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
@@ -1353,12 +1304,6 @@ Public Class AccountantLedgerPanelBuilder
             lblBal.Top = 13 : lblBal.Left = balX : lblBal.Width = Math.Max(80, w - balX - 20)
         End Sub
 
-        AddHandler hdr.Paint,
-        Sub(s, e)
-            Using pen As New Pen(RowDivider, 1)
-                e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-            End Using
-        End Sub
 
         Return hdr
     End Function
@@ -1693,29 +1638,9 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
             End Using
         End Sub
 
-        _btnPrev = New Button With {
-        .Text = ChrW(8249),
-        .FlatStyle = FlatStyle.Flat,
-        .Cursor = Cursors.Hand,
-        .Size = New Size(32, 32),
-        .BackColor = Theme.N200,
-        .ForeColor = MintDark,
-        .Font = Theme.Bold(14),
-        .TextAlign = ContentAlignment.MiddleCenter
-    }
-        _btnPrev.FlatAppearance.BorderSize = 0
+        _btnPrev = PageKit.PagerButton("‹")
 
-        _btnNext = New Button With {
-        .Text = ChrW(8250),
-        .FlatStyle = FlatStyle.Flat,
-        .Cursor = Cursors.Hand,
-        .Size = New Size(32, 32),
-        .BackColor = Theme.N200,
-        .ForeColor = MintDark,
-        .Font = Theme.Bold(14),
-        .TextAlign = ContentAlignment.MiddleCenter
-    }
-        _btnNext.FlatAppearance.BorderSize = 0
+        _btnNext = PageKit.PagerButton("›")
 
         _lblPageInfo = New Label With {
         .Font = Theme.Regular(9.5F),
@@ -1826,22 +1751,8 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90,
-            .Dock = DockStyle.Top,
-            .BackColor = Theme.Clear
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.List)
     End Function
-
     Private Shared Sub PropagateHover(row As Panel)
         AddHandler row.MouseEnter, Sub() SetRowHover(row, True)
         AddHandler row.MouseLeave, Sub() SetRowHover(row, False)

@@ -277,7 +277,7 @@ Public Class AccountantIncomePanelBuilder
             .BackColor = Theme.Clear
         }
         Dim lblTitle As New Label With {
-            .Text = "Income & Expenses",
+            .Text = "Income & Expenses", .UseMnemonic = False,
             .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
@@ -402,7 +402,7 @@ Public Class AccountantIncomePanelBuilder
     '  COLUMN HEADER
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim labels As Label()
         If _activeTab = "income" Then
@@ -443,29 +443,14 @@ Public Class AccountantIncomePanelBuilder
                 End Sub
         End If
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point,
                                           Optional anchor As AnchorStyles = AnchorStyles.Top Or AnchorStyles.Left) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = Theme.Bold(10),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Theme.Clear,
-            .Anchor = anchor
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  KPI BAR
     ' =========================================================================
@@ -532,33 +517,11 @@ Public Class AccountantIncomePanelBuilder
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        }
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr, .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     ' =========================================================================
     '  FIX 7: PAGER BAR
     ' =========================================================================
@@ -589,29 +552,9 @@ Public Class AccountantIncomePanelBuilder
                 bar.Height = wrapper.Height
             End Sub
 
-        _btnPrev = New Button With {
-            .Text = "‹",
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32),
-            .BackColor = Theme.N200,
-            .ForeColor = MintDark,
-            .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnPrev.FlatAppearance.BorderSize = 0
+        _btnPrev = PageKit.PagerButton("‹")
 
-        _btnNext = New Button With {
-            .Text = "›",
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32),
-            .BackColor = Theme.N200,
-            .ForeColor = MintDark,
-            .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnNext.FlatAppearance.BorderSize = 0
+        _btnNext = PageKit.PagerButton("›")
 
         _lblPageInfo = New Label With {
             .Font = Theme.Regular(9.5F),
@@ -934,16 +877,8 @@ Public Class AccountantIncomePanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lbl As New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(20, 28), .BackColor = Theme.Clear
-        }
-        p.Controls.Add(lbl)
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Calculator)
     End Function
-
     Private Shared Sub ReflowRows(host As Panel)
         If host Is Nothing Then Return
         Dim w As Integer = host.ClientSize.Width - 4
