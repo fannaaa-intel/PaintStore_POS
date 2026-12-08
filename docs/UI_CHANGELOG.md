@@ -367,3 +367,8 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Admin Dashboard, Financial Reports and Procurement Overview KPI tiles keep their current look (delta/period layouts).
 - Fixes: pager text overlapped the next button on Activity Log and the three Overview pages; "Store Information & Tax" lost its "&"; the Color Formulas empty state was clipped.
 - No SQL, permission or printout changes. test-checks.sh 35/35.
+
+## Shared: AdminApprovalModal (Dec 8 2026)
+- Rebuilt on DialogShell: danger-tone lock header, AppTextBox fields (password with reveal), footer buttons, scrim. Esc cancels, Enter approves.
+- The Approve button is disabled while the credentials are checked. Same checks, messages and activity-log entries as before.
+- No longer uses PaymentMethodModal.MakeField/MakeButton/RoundedPath.
