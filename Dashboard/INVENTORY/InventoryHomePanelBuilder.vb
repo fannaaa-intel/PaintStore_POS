@@ -6,8 +6,8 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 '  InventoryHomePanelBuilder  —  the Inventory dashboard
 '
-'    1. Greeting + live clock
-'    2. Four stat cards (Total / In Stock / Low / Out) -> Item List, filtered
+'    1. Greeting + a restock badge (the clock is in the shell's top bar)
+'    2. Four KPI cards (Total / In Stock / Low / Out) -> Item List, filtered
 '    3. Two charts (owner's revision, Nov 2026 -- they replace the Quick
 '       Actions bar and the Low & Out of Stock / Recent Stock Movements lists):
 '         Low & Out of Stock      items at or below restock level, worst first;
@@ -28,43 +28,14 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 Public Class InventoryHomePanelBuilder
 
-    Private Shared ReadOnly MintDark As Color = Theme.Dark
-    Private Shared ReadOnly MintPrimary As Color = Theme.Primary
-    Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Theme.White
-    Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
-    Private Shared ReadOnly SubText As Color = Theme.SubText
-    Private Shared ReadOnly TileBg As Color = Theme.TileBg
-    Private Shared ReadOnly MintGreen As Color = Theme.Success
-    Private Shared ReadOnly AccentYellow As Color = Theme.Caution
-    Private Shared ReadOnly AccentRed As Color = Theme.Danger
-
     Private Const MOVE_DAYS As Integer = 14
     Private Const LOW_ROWS As Integer = 8
     Private Const CHART_MIN_H As Integer = 360
 
-    ' ── LIVE CONTROLS ──────────────────────────────────────────────────────────
+    ' Kept for INVENTORY_STAFF, which calls StopTimer before every screen
+    ' switch; the clock it drove now lives in the shell's top bar.
     Private Shared clockTimer As Timer
-    Private Shared lblClock As Label
     Private Shared shiftStartTime As DateTime
-
-    ' ── ICONS ──────────────────────────────────────────────────────────────────
-    Private Shared ReadOnly IconNotif As String = "notification.png"
-    Private Shared ReadOnly IconActivity As String = "recent.png"
-    Private Shared ReadOnly IconClock As String = "clock.png"
-
-    ' Cleared (and disposed) at the top of every LoadHome.
-    Private Shared ReadOnly IconCache As New Dictionary(Of String, Image)
-
-    Private Shared Function GetIcon(path As String) As Image
-        If String.IsNullOrEmpty(path) OrElse Not IO.File.Exists(path) Then Return Nothing
-        If Not IconCache.ContainsKey(path) Then
-            Using fs As New IO.FileStream(path, IO.FileMode.Open, IO.FileAccess.Read)
-                IconCache(path) = Image.FromStream(fs)
-            End Using
-        End If
-        Return IconCache(path)
-    End Function
 
     ' =========================================================================
     '  DATA
@@ -164,247 +135,170 @@ Public Class InventoryHomePanelBuilder
     ' =========================================================================
     Public Shared Sub LoadHome(container As Panel, shiftStart As DateTime)
         shiftStartTime = shiftStart
-
         StopTimer()
-        AddHandler container.Disposed, Sub() StopTimer()
-
-        ImageCache.ClearAndDispose(IconCache, container)
 
         container.SuspendLayout()
         container.Controls.Clear()
-        container.BackColor = MintBg
-
-        Dim scroll As New Panel With {
-            .Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = MintBg,
-            .Padding = New Padding(0, 22, 24, 8)
-        }
-        container.Controls.Add(scroll)
-
-        Dim wrap As New Panel With {.BackColor = Theme.Clear, .Left = 18, .Top = 0}
-        scroll.Controls.Add(wrap)
+        container.BackColor = Theme.PageBg
 
         Dim data As DashData = LoadData()
 
-        Const GAP As Integer = 16
-        Const CARD_INSET As Integer = 3
+        ' The cards keep Card.Inset round their shape for the shadow, so the
+        ' page padding is reduced by it and the insets make the gaps.
+        Dim inset As Integer = Card.Inset
+        Dim pad As Integer = Math.Max(0, Theme.PagePad - inset)
+        Dim scroll As New Panel With {
+            .Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = Theme.PageBg,
+            .Padding = New Padding(pad, Math.Max(0, Theme.Dense(Theme.S5, Theme.S3) - inset), pad, pad)}
+        container.Controls.Add(scroll)
 
-        ' ── 1. TOP BAR ───────────────────────────────────────────────────────
-        Dim topBar As New Panel With {.Height = 100, .Top = 0, .Left = 0, .BackColor = Theme.Clear}
+        Dim headerH As Integer = Theme.Dense(68, 60)
+        Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim grid As New TableLayoutPanel With {
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 3, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0),
+            .Height = headerH + kpiH + CHART_MIN_H}
+        grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
+        grid.RowStyles.Add(New RowStyle(SizeType.Absolute, headerH))
+        grid.RowStyles.Add(New RowStyle(SizeType.Absolute, kpiH))
+        grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        scroll.Controls.Add(grid)
 
+        ' ── 1. GREETING + RESTOCK BADGE ──────────────────────────────────────
+        ' The shell's top bar has the live clock, so the page no longer keeps one.
         Dim firstName As String = If(Session.CurrentFullName, "")
         If firstName.Contains(" ") Then firstName = firstName.Split(" "c)(0)
-
+        Dim header As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Margin = New Padding(inset, 0, inset, 0)}
         Dim lblGreet As New Label With {
-            .Text = GetGreeting() & If(firstName <> "", ", " & firstName, "") & "!",
-            .Font = Theme.Bold(28),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(0, 4), .UseMnemonic = False
-        }
+            .Text = Fmt.Greeting() & If(firstName <> "", ", " & firstName, ""),
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(0, 0), .UseMnemonic = False}
         Dim lblDate As New Label With {
-            .Text = DateTime.Now.ToString("MMMM dd, yyyy — dddd") & "   •   Inventory",
-            .Font = Theme.Regular(12), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(2, 60)
-        }
-
-        Dim clockChip As New BufferedPanel With {.Size = New Size(190, 64), .BackColor = CardBg}
-        AddHandler clockChip.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        Dim lblClockTag As New Label With {
-            .Text = "CURRENT TIME", .Font = Theme.Bold(8),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(58, 12)
-        }
-        lblClock = New Label With {
-            .Text = DateTime.Now.ToString("hh:mm tt"), .Font = Theme.Bold(16),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(58, 30)
-        }
-        Dim clockImg As Image = GetIcon(IconClock)
-        Dim clockIcon As Control
-        If clockImg IsNot Nothing Then
-            clockIcon = New PictureBox With {
-                .Image = clockImg, .SizeMode = PictureBoxSizeMode.Zoom, .Size = New Size(20, 20),
-                .BackColor = Theme.Clear, .Location = New Point(25, 22)
-            }
+            .Text = DateTime.Now.ToString("dddd") & ", " & Fmt.Date(DateTime.Now) & "   ·   Inventory",
+            .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True,
+            .Location = New Point(1, lblGreet.Bottom + 2)}
+        Dim need As Integer = data.Low + data.Out
+        Dim badgeText As String
+        Dim badgeTone As Tone
+        If data.Failed Then
+            badgeText = "Figures unavailable" : badgeTone = Tone.Neutral
+        ElseIf need = 0 Then
+            badgeText = "All stocked" : badgeTone = Tone.Success
         Else
-            clockIcon = New Label With {
-                .Text = "🕐", .Font = Theme.Regular(15), .ForeColor = MintDark,
-                .BackColor = Theme.Clear, .AutoSize = False,
-                .Size = New Size(38, 38), .TextAlign = ContentAlignment.MiddleCenter,
-                .Location = New Point(14, 14)
-            }
+            badgeText = need & If(need = 1, " item needs", " items need") & " restocking"
+            badgeTone = If(data.Out > 0, Tone.Danger, Tone.Warning)
         End If
-        clockChip.Controls.AddRange({lblClockTag, lblClock, clockIcon})
-        topBar.Controls.AddRange({lblGreet, lblDate, clockChip})
-        wrap.Controls.Add(topBar)
-
-        clockTimer = New Timer With {.Interval = 1000}
-        AddHandler clockTimer.Tick,
+        Dim stockBadge As New StatusBadge With {.Text = badgeText, .BadgeTone = badgeTone, .Cursor = Cursors.Hand}
+        AddHandler stockBadge.Click, Sub() NavigateFromHome(stockBadge, "lowStock")
+        header.Controls.AddRange({lblGreet, lblDate, stockBadge})
+        AddHandler header.Resize,
             Sub()
-                If lblClock IsNot Nothing AndAlso Not lblClock.IsDisposed Then
-                    lblClock.Text = DateTime.Now.ToString("hh:mm tt")
-                End If
+                lblDate.Top = lblGreet.Bottom + 2
+                stockBadge.Location = New Point(header.Width - stockBadge.Width,
+                                                lblGreet.Top + (lblGreet.Height - stockBadge.Height) \ 2)
             End Sub
-        clockTimer.Start()
+        grid.Controls.Add(header, 0, 0)
 
-        ' ── 2. STAT ROW ──────────────────────────────────────────────────────
-        Dim statRow As New TableLayoutPanel With {
-            .Top = topBar.Bottom + GAP, .Left = 0, .Height = Theme.KpiH,
-            .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.Clear,
-            .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
-        }
+        ' ── 2. KPI ROW -> Item List, filtered ────────────────────────────────
+        Dim kpiRow As New TableLayoutPanel With {
+            .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0)}
         For i = 0 To 3
-            statRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
+            kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
         Next
-        ' Without a row style the row sized itself to the cards' default 100px,
-        ' so in a shorter row the cards' bottom edge was cut off.
-        statRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+        kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
-        Dim statData() As (title As String, value As Integer, subtitle As String, badge As String, valColor As Color, target As String) = {
-            ("Total Products", data.Total, "Active items", "Items", MintDark, ""),
-            ("In Stock", data.InStock, "Comfortably above restock", "Good", MintGreen, "in"),
-            ("Low Stock", data.Low, "At or near restock level", "Low", AccentYellow, "low"),
-            ("Out of Stock", data.Out, "Zero on hand", "Out", AccentRed, "out")
+        Dim kpis() As (caption As String, value As Integer, foot As String, glyph As String, tone As Tone, target As String) = {
+            ("Total products", data.Total, "Active items", Icons.Box, Tone.Brand, ""),
+            ("In stock", data.InStock, "Comfortably above restock", Icons.Completed, Tone.Success, "in"),
+            ("Low stock", data.Low, "At or near restock level", Icons.Warning, Tone.Warning, "low"),
+            ("Out of stock", data.Out, "Zero on hand", Icons.ErrorBadge, Tone.Danger, "out")
         }
-
         For i As Integer = 0 To 3
-            Dim sd = statData(i)
-            Dim card As New BufferedPanel With {
-                .Dock = DockStyle.Fill, .BackColor = CardBg,
-                .Margin = New Padding(0, 0, If(i < 3, 12, 0), 0),
-                .Cursor = Cursors.Hand
-            }
-            AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-            Dim lTitle As New Label With {
-                .Text = sd.title, .Font = Theme.Regular(11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop)
-            }
-            Dim lValue As New Label With {
-                .Text = If(data.Failed, "—", sd.value.ToString("N0")),
-                .Font = Theme.Bold(Theme.KpiValueSize),
-                .ForeColor = sd.valColor, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop)
-            }
-            Dim lSub As New Label With {
-                .Text = sd.subtitle, .Font = Theme.Regular(10),
-                .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop)
-            }
-            Dim badge As New Label With {
-                .Text = sd.badge, .Font = Theme.Bold(9),
-                .ForeColor = sd.valColor, .BackColor = TileBg,
-                .AutoSize = True, .Padding = New Padding(6, 3, 6, 3)
-            }
-            card.Controls.AddRange({lTitle, lValue, lSub, badge})
-            AddHandler card.Resize,
-                Sub()
-                    badge.Left = card.Width - badge.Width - 14
-                    badge.Top = Theme.KpiCaptionTop
-                End Sub
-
-            Dim capStatus As String = sd.target
-            Dim capCard As BufferedPanel = card
-            Dim openFiltered As EventHandler = Sub(s, e) OpenItemListFiltered(capCard, "", capStatus)
-            AddHandler card.Click, openFiltered
-            For Each child As Control In card.Controls
-                child.Cursor = Cursors.Hand
-                AddHandler child.Click, openFiltered
-            Next
-            statRow.Controls.Add(card, i, 0)
+            Dim k = kpis(i)
+            Dim card As New KpiCard With {
+                .Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = k.caption,
+                .Glyph = k.glyph, .ChipTone = k.tone, .Footnote = k.foot, .Clickable = True}
+            If data.Failed Then card.Formatter = Function(v) "—"
+            card.Value = k.value
+            Tips.Set(card, "Open the Item List" & If(k.target = "", "", " filtered to " & k.caption.ToLowerInvariant()))
+            Dim capStatus As String = k.target
+            AddHandler card.Click, Sub(s, e) OpenItemListFiltered(CType(s, Control), "", capStatus)
+            kpiRow.Controls.Add(card, i, 0)
         Next
-        wrap.Controls.Add(statRow)
+        grid.Controls.Add(kpiRow, 0, 1)
 
         ' ── 3. CHART ROW ─────────────────────────────────────────────────────
         Dim chartRow As New TableLayoutPanel With {
-            .Top = statRow.Bottom + GAP, .Left = 0, .Height = CHART_MIN_H,
-            .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.Clear,
-            .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
-        }
-        chartRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-        chartRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-        chartRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0)}
+        chartRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
+        chartRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
+        chartRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
         ' Low & Out of Stock
         Dim lowChart As New LowStockChart With {.Dock = DockStyle.Fill}
         lowChart.SetItems(data.LowItems)
         AddHandler lowChart.ItemClicked, Sub(pid As Integer) OpenStockAdjustment(lowChart, pid)
-        Dim lowCount As Integer = data.Low + data.Out
         Dim lowSub As String
-        If lowCount = 0 Then
+        If need = 0 Then
             lowSub = "Nothing at or near its restock level"
-        ElseIf lowCount > data.LowItems.Count Then
+        ElseIf need > data.LowItems.Count Then
             ' The chart shows as many of the worst as fit the card, which can be
             ' fewer than were loaded ("Worst 8 of 12" over seven rows), so the
             ' total is stated and "View all" lists every one.
-            lowSub = lowCount & " items, worst first  ·  bar = on hand, line = restock level"
+            lowSub = need & " items, worst first  ·  bar = on hand, line = restock level"
         Else
-            lowSub = lowCount & If(lowCount = 1, " item", " items") & "  ·  bar = on hand, line = restock level"
+            lowSub = need & If(need = 1, " item", " items") & "  ·  bar = on hand, line = restock level"
         End If
-        Dim lowCard As Panel = MakeChartCard("Low & Out of Stock", lowSub, IconNotif, "!", lowChart,
-                                             New Padding(2, 0, 8, 0), CARD_INSET,
-                                             "View all", Sub() NavigateFromHome(lowChart, "lowStock"))
+        chartRow.Controls.Add(MakeChartCard("Low & Out of Stock", lowSub, Icons.Warning,
+                                            If(data.Out > 0, Tone.Danger, Tone.Warning), lowChart,
+                                            "View all", Sub() NavigateFromHome(lowChart, "lowStock")), 0, 0)
 
         ' Stock Movements
         Dim moveChart As New MovementChart With {.Dock = DockStyle.Fill}
         moveChart.SetDays(data.Days)
         AddHandler moveChart.ChartClicked, Sub() NavigateFromHome(moveChart, "history")
-        Dim moveCard As Panel = MakeChartCard("Stock Movements",
-                                              "Units in and out per day, last " & MOVE_DAYS & " days",
-                                              IconActivity, "↻", moveChart,
-                                              New Padding(8, 0, 2, 0), CARD_INSET,
-                                              "History", Sub() NavigateFromHome(moveChart, "history"))
-
-        chartRow.Controls.Add(lowCard, 0, 0)
-        chartRow.Controls.Add(moveCard, 1, 0)
-        wrap.Controls.Add(chartRow)
+        chartRow.Controls.Add(MakeChartCard("Stock Movements",
+                                            "Units in and out per day, last " & MOVE_DAYS & " days",
+                                            Icons.Sync, Tone.Info, moveChart,
+                                            "History", Sub() NavigateFromHome(moveChart, "history")), 1, 0)
+        grid.Controls.Add(chartRow, 0, 2)
 
         ' ── LAYOUT ───────────────────────────────────────────────────────────
-        ' wrap is 40px narrower than the scroll viewport and sits at Left=18.
-        ' The chart row fills the height left on screen, down to CHART_MIN_H.
+        ' The chart row fills the height left on screen, down to CHART_MIN_H,
+        ' so on a laptop the whole dashboard fits without scrolling.
         Dim layoutAll As Action =
             Sub()
-                Dim w As Integer = Math.Max(scroll.ClientSize.Width - 40, 100)
-                wrap.Width = w
-                topBar.Width = w
-                clockChip.Left = topBar.Width - clockChip.Width - 4
-                statRow.Width = w
-                chartRow.Width = w
-                Dim avail As Integer = scroll.ClientSize.Height - scroll.Padding.Top - scroll.Padding.Bottom -
-                                       chartRow.Top - 6
-                chartRow.Height = Math.Max(CHART_MIN_H, avail)
-                wrap.Height = chartRow.Bottom + 6
+                Dim avail As Integer = scroll.ClientSize.Height - scroll.Padding.Vertical
+                grid.Height = Math.Max(headerH + kpiH + CHART_MIN_H, avail)
             End Sub
         AddHandler scroll.Resize, Sub() layoutAll()
         layoutAll()
 
         container.ResumeLayout(True)
-        ' A scrollbar that appears after the first pass narrows the viewport.
         layoutAll()
     End Sub
 
-    ' A white card: icon + title + subtitle, an optional link at the right,
-    ' then the chart filling the rest.
-    Private Shared Function MakeChartCard(title As String, subtitle As String, iconPath As String,
-                                          fallbackIcon As String, chart As Control, margin As Padding,
-                                          inset As Integer, linkText As String, onLink As Action) As Panel
-        Dim card As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Margin = margin,
-            .Padding = New Padding(inset)
-        }
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
+    ' A card: chip + title + subtitle, a link at the right, then the chart
+    ' filling the rest.
+    Private Shared Function MakeChartCard(title As String, subtitle As String, glyph As String, tone As Tone,
+                                          chart As Control, linkText As String, onLink As Action) As Card
+        Dim card As New Card With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        ' Inside the white shape, clear of its rounded corners.
+        card.Padding = New Padding(Card.Inset + 1, Card.Inset - 1, Card.Inset + 1, Card.Inset + Theme.RadiusLg \ 2)
 
-        Dim header As Panel = MakeCardHeader(title, iconPath, fallbackIcon, subtitle)
-        If linkText <> "" Then
-            Dim lnk As New Label With {
-                .Text = linkText & "  ›", .Font = Theme.Semibold(10),
-                .ForeColor = MintPrimary, .AutoSize = True, .Cursor = Cursors.Hand,
-                .BackColor = Theme.Clear
-            }
-            AddHandler lnk.Click, Sub() onLink()
-            AddHandler lnk.MouseEnter, Sub() lnk.ForeColor = Theme.Deep
-            AddHandler lnk.MouseLeave, Sub() lnk.ForeColor = MintPrimary
-            header.Controls.Add(lnk)
-            AddHandler header.Resize, Sub() lnk.Location = New Point(header.Width - lnk.Width - 18, 22)
-        End If
+        Dim lnk As AppButton = AppButton.Create(linkText, ButtonVariant.Ghost, "", Sub() onLink(), AppButtonSize.Sm)
+        lnk.TabStop = False
+        lnk.SurfaceColor = Theme.N0
+        Dim header As Panel = CardHeader.Create(title, glyph, subtitle, tone, lnk.Width + Theme.S4)
+        header.Controls.Add(lnk)
+        AddHandler header.Resize,
+            Sub() lnk.Location = New Point(header.Width - lnk.Width - Theme.S3, (header.Height - lnk.Height) \ 2)
 
         Dim body As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(18, 12, 18, 14)
-        }
+            .Dock = DockStyle.Fill, .BackColor = Theme.N0,
+            .Padding = New Padding(Theme.S4, Theme.S3, Theme.S4, Theme.S3)}
         body.Controls.Add(chart)
         card.Controls.Add(body)
         card.Controls.Add(header)
@@ -456,69 +350,6 @@ Public Class InventoryHomePanelBuilder
         Dim dbl As Double
         If Double.TryParse(o.ToString(), dbl) Then Return CInt(dbl)
         Return 0
-    End Function
-
-    Private Shared Function MakeCardHeader(title As String, iconPath As String, fallbackIcon As String,
-                                           Optional subtitle As String = "") As Panel
-        Dim header As New BufferedPanel With {
-            .Height = If(subtitle = "", 60, 70), .Dock = DockStyle.Top, .BackColor = Theme.Clear
-        }
-
-        Dim iconBox As New Panel With {
-            .Size = New Size(36, 36), .BackColor = Theme.Brand50,
-            .Location = New Point(20, 14)
-        }
-        AddHandler iconBox.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(CType(s, Panel).BackColor)
-                    e.Graphics.FillEllipse(br, 0, 0, 35, 35)
-                End Using
-            End Sub
-        Dim img As Image = GetIcon(iconPath)
-        If img IsNot Nothing Then
-            Dim pb As New PictureBox With {
-                .Image = img, .SizeMode = PictureBoxSizeMode.Zoom,
-                .Size = New Size(22, 22), .BackColor = Theme.Clear
-            }
-            iconBox.Controls.Add(pb)
-            pb.Location = New Point((iconBox.Width - pb.Width) \ 2, (iconBox.Height - pb.Height) \ 2)
-        Else
-            iconBox.Controls.Add(New Label With {
-                .Text = fallbackIcon, .Font = Theme.Bold(14), .ForeColor = MintPrimary,
-                .AutoSize = False, .Size = iconBox.Size, .TextAlign = ContentAlignment.MiddleCenter,
-                .BackColor = Theme.Clear, .Location = New Point(0, 0)
-            })
-        End If
-
-        Dim titleLbl As New Label With {
-            .Text = title, .Font = Theme.Bold(14),
-            .ForeColor = MintDark, .AutoSize = True, .UseMnemonic = False,
-            .Location = New Point(64, If(subtitle = "", 18, 10))
-        }
-        header.Controls.AddRange({iconBox, titleLbl})
-        If subtitle <> "" Then
-            header.Controls.Add(New Label With {
-                .Text = subtitle, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
-                .AutoSize = True, .UseMnemonic = False, .Location = New Point(65, 40),
-                .BackColor = Theme.Clear
-            })
-        End If
-
-        AddHandler header.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Using pen As New Pen(CardBorder, 1)
-                    e.Graphics.DrawLine(pen, 0, header.Height - 1, CType(s, Panel).Width, header.Height - 1)
-                End Using
-            End Sub
-        Return header
-    End Function
-
-    Private Shared Function GetGreeting() As String
-        Dim h As Integer = DateTime.Now.Hour
-        If h < 12 Then Return "Good Morning"
-        If h < 17 Then Return "Good Afternoon"
-        Return "Good Evening"
     End Function
 
     Public Shared Sub StopTimer()

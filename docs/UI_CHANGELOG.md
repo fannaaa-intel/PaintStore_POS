@@ -254,3 +254,61 @@ are unchanged. All POS keys are kept as before, and **F8** was added as a second
 - Hidden-desktop harness at 1146×720 for Transaction, Home, Sales, Cash Drawer (open shift and no
   shift), Returns (empty, loaded and not found), all six payment dialogs, Start of Shift, the cash-amount
   dialog and the print preview.
+
+## Phase 3 — Inventory
+
+All Inventory pages follow the POS page pattern. There is no big page title, because the breadcrumb already
+shows it. Each page has an action row with a one-line summary and the buttons on the right, then a row of
+KPI cards, then the content card. Queries, rules and permissions are unchanged.
+
+### Shared piece
+- `CardHeader.Create` takes an optional `reserveRight`, so a header can leave room for a link button.
+
+### Home
+- A greeting line, plus a badge on the right: "All stocked", "N items need restocking" or "Figures
+  unavailable". Clicking the badge opens Low Stock.
+- Four clickable KPI cards (count-up) that open the Item List with that filter.
+- Chart cards with a card header and a "View all" link. Empty charts show an empty-state picture
+  ("All stocked up", "No stock movements"). The clock and the PNG icons are gone.
+
+### Item List
+- Action row: a search box and **Add Item**. The KPI cards act as status filters, and the selected card is
+  outlined. Categories are `FilterTabs`.
+- Table: grey header band, status badges in the rows, and an empty state when nothing matches.
+- Add / Edit / View dialog: rounded frame with an outline, a white header with an icon chip and a close
+  button, framed fields with a green focus ring, and a footer with Cancel, Save and Delete (red ghost).
+  Delete asks with a red confirm. Save and delete show a toast.
+
+### Stock Levels
+- A summary strip shows total units and total value, with count-up. The four tier cards (Normal, Low,
+  Critical, Out) filter the table. Category tabs, status badges and an empty state.
+
+### Low Stock
+- Actions: Copy order list, My Requests, New Request. Three KPI cards: items, units short, value to
+  restock. "Copied" feedback is now a toast. Empty state: "Nothing to restock".
+
+### Stock Adjustment
+- Fields have a green focus ring. **Save Adjustment** and **Clear** are standard buttons. Saving asks
+  first, and the confirm is red when stock goes down. Success is a toast. Fixed the clipped reorder hint.
+
+### Put Away
+- The list shows a "Pending" badge and a truck empty state. The form has an icon back button, a large
+  heading and a **Confirm Stock In** primary button.
+
+### Transaction History
+- KPI cards (count, in, out, net; net turns red or green with its sign), one filter row with a debounced
+  search box, the grey header band, an empty state, and icon pager buttons.
+
+### Reports
+- The report tabs are `FilterTabs` in the title row, with **PDF** and **Print** on the right. The
+  From / To and filter labels match the rest of the app. The report output is unchanged.
+
+### Size
+- 10 files: 759 lines added, 1,605 removed (−846 net).
+
+### Verified
+- Build: 0 errors, 0 warnings. `test-checks.sh`: 35 passed, 0 failed.
+- Hidden-desktop harness at 1146×720 for Home, Item List (plus the Add, Edit and View dialogs), Stock
+  Levels, Low Stock (empty), Stock Adjustment (empty and selected), Put Away (list and form), History and
+  Reports. Low Stock rows were not shot: the test database has no low-stock items, and it was kept
+  read-only.

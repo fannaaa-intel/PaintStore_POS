@@ -60,7 +60,7 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared ReadOnly CardBg As Color = Theme.White
     ' Tint for the table's column-header band — a touch off white so the header
     ' reads as part of the card rather than as a separate strip above it.
-    Private Shared ReadOnly HeaderBandBg As Color = Theme.N25
+    Private Shared ReadOnly HeaderBandBg As Color = Theme.N100
     ' Must match the radius PanelRenderer.Draw uses for the card border, so the
     ' header band's top corners sit exactly on that curve.
     Private Const CARD_RADIUS As Integer = Theme.RadiusLg
@@ -93,6 +93,9 @@ Public Class InventoryStockLevelPanelBuilder
 
     Private Shared ReadOnly Peso As String = ChrW(8369)
     Private Const PaintCategory As String = "Paint"
+
+    ' Page margin left and right of the summary strip, KPI row, tabs and table.
+    Private Shared ReadOnly PAGE_X As Integer = Theme.PagePad
 
     ' Tier keys (kept lowercase so they never collide with the Color constants).
     Private Const TierHealthy As String = "healthy"
@@ -148,8 +151,8 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared lblSubtitle As Label
     Private Shared lblShowing As Label
     Private Shared searchBox As TextBox
-    Private Shared kpiCards As New List(Of (panel As Panel, tier As String, valueLbl As Label))
-    Private Shared chipMap As New Dictionary(Of String, Panel)
+    Private Shared kpiCards As New List(Of (card As KpiCard, tier As String))
+    Private Shared catTabs As FilterTabs
     Private Shared activeRows As New List(Of Panel)
     Private Shared lblTotalUnits As Label
     Private Shared lblTotalValue As Label
@@ -171,7 +174,6 @@ Public Class InventoryStockLevelPanelBuilder
         activeTier = If(tierFilter, "")
         searchTerm = ""
         kpiCards.Clear()
-        chipMap.Clear()
         activeRows.Clear()
         ImageCache.ClearAndDispose(thumbCache, containerRef)
 
@@ -226,7 +228,7 @@ Public Class InventoryStockLevelPanelBuilder
         listCard.Controls.Add(colHead)
 
         Dim listHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 8, 24, 20)
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PAGE_X, Theme.S2, PAGE_X, PAGE_X)
         }
         listHost.Controls.Add(listCard)
 
@@ -238,7 +240,6 @@ Public Class InventoryStockLevelPanelBuilder
         container.ResumeLayout()
 
         RefreshKpiVisuals()
-        RefreshChipVisuals()
         RefreshSummary()
         RenderRows()
     End Sub
@@ -360,297 +361,174 @@ Public Class InventoryStockLevelPanelBuilder
     '  TOP REGION
     ' =========================================================================
     Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {.Height = Theme.Dense(430, 302), .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
+        ' Action row (summary line + search), a slim units / value strip, the
+        ' health-tier KPI cards (they filter the table), then category tabs.
+        ' The page title is the shell's breadcrumb.
+        Dim inset As Integer = Card.Inset
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
+        Dim actionH As Integer = Theme.ControlH + Theme.S3
+        Dim stripH As Integer = Theme.Dense(52, 44)
+        Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim tabsH As Integer = Theme.ButtonSmH + Theme.S2
+        Dim region As New Panel With {
+            .Height = top0 + actionH + stripH + Theme.S3 - inset + kpiH + tabsH, .BackColor = Theme.PageBg}
 
-        Dim lblTitle As New Label With {
-            .Text = "Stock Levels", .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
         lblSubtitle = New Label With {
-            .Text = SubtitleText(), .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(26, 64)
-        }
-        region.Controls.AddRange({lblTitle, lblSubtitle})
+            .Text = SubtitleText(), .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
 
         ' ---- Search box ----
-        Dim searchWrap As New BufferedPanel With {.Size = New Size(230, 38), .BackColor = CardBg}
-        AddHandler searchWrap.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusMd)
-                    Using br As New SolidBrush(CardBg)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                    Using pen As New Pen(CardBorder, 1)
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        Dim searchIcon As New Panel With {.Size = New Size(14, 14), .Location = New Point(12, 12), .BackColor = Theme.Clear}
-        AddHandler searchIcon.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(SubText, 1.6F)
-                    e.Graphics.DrawEllipse(pen, 0, 0, 9, 9)
-                    e.Graphics.DrawLine(pen, 9, 9, 13, 13)
-                End Using
-            End Sub
-        searchBox = New TextBox With {
-            .BorderStyle = BorderStyle.None, .Font = Theme.Regular(11),
-            .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(32, 9), .Width = 186
-        }
-        SetCue(searchBox, "Search name or SKU…")
+        Dim search As New AppTextBox With {
+            .Glyph = Icons.Search, .Placeholder = "Search name or SKU", .Width = Theme.Dense(240, 210)}
+        searchBox = search.Field
         AddHandler searchBox.TextChanged,
             Sub()
-                Dim cue As String = CStr(If(searchBox.Tag, ""))
-                searchTerm = If(searchBox.Text = cue, "", searchBox.Text.Trim())
+                searchTerm = searchBox.Text.Trim()
                 RenderRows()
             End Sub
-        searchWrap.Controls.AddRange({searchIcon, searchBox})
-        region.Controls.Add(searchWrap)
-
-
-        Dim PositionTopRight As Action =
-            Sub()
-                searchWrap.Top = 22
-                searchWrap.Left = region.Width - 24 - searchWrap.Width
+        AddHandler searchBox.KeyDown,
+            Sub(s, e)
+                If e.KeyCode = Keys.Escape Then searchBox.Text = ""
             End Sub
-        AddHandler region.Resize, Sub() PositionTopRight()
-        PositionTopRight()
+        region.Controls.AddRange({lblSubtitle, search})
 
-        ' ---- SUMMARY BAND (units + value) ----
-        Dim summaryRow As Panel = BuildSummaryBand()
-        summaryRow.Left = 24
-        summaryRow.Top = 92
-        summaryRow.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        AddHandler region.Resize, Sub() summaryRow.Width = region.Width - 48
-        summaryRow.Width = region.Width - 48
-        region.Controls.Add(summaryRow)
+        ' ---- SUMMARY STRIP (units + value) ----
+        Dim strip As Panel = BuildSummaryBand(stripH)
+        strip.Top = top0 + actionH
+        region.Controls.Add(strip)
 
         ' ---- KPI / HEALTH-TIER FILTER ROW ----
         Dim kpiRow As TableLayoutPanel = BuildKpiRow()
-        kpiRow.Left = 24
-        kpiRow.Top = summaryRow.Bottom + Theme.Dense(16, 12)
-        AddHandler region.Resize, Sub() kpiRow.Width = region.Width - 48
-        kpiRow.Width = region.Width - 48
+        kpiRow.Height = kpiH
+        kpiRow.Top = strip.Bottom + Theme.S3 - inset
         region.Controls.Add(kpiRow)
+        ' The search box reserves an (unused) error line below itself; keep
+        ' the strip and cards above it so it cannot cover their top edge.
+        strip.BringToFront()
+        kpiRow.BringToFront()
 
-        ' ---- CATEGORY CHIPS ----
-        Dim chipFlow As New FlowLayoutPanel With {
-            .Left = 22, .Top = kpiRow.Bottom + 10, .Height = 44, .AutoSize = False, .WrapContents = False,
-            .BackColor = Theme.Clear, .Padding = New Padding(0),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
-        AddHandler region.Resize, Sub() chipFlow.Width = region.Width - 44
-        chipFlow.Width = region.Width - 44
+        ' ---- CATEGORY TABS ----
+        Dim names As New List(Of String) From {"All"}
+        names.AddRange(categories.Select(Function(c) c.name))
+        catTabs = New FilterTabs(names, Math.Max(0, names.IndexOf(activeCategory)))
+        AddHandler catTabs.SelectedChanged,
+            Sub(s, i)
+                activeCategory = If(i = 0, "", catTabs.SelectedText)
+                RenderRows()
+            End Sub
+        region.Controls.Add(catTabs)
 
-        chipFlow.Controls.Add(MakeChip("All", ""))
-        For Each c In categories
-            chipFlow.Controls.Add(MakeChip(c.name, c.name))
-        Next
-        region.Controls.Add(chipFlow)
-
+        Dim layoutTop As Action =
+            Sub()
+                Dim w As Integer = region.Width - PAGE_X * 2
+                search.Location = New Point(PAGE_X + w - search.Width, top0)
+                lblSubtitle.Location = New Point(PAGE_X, top0 + (Theme.ControlH - lblSubtitle.Height) \ 2)
+                strip.Left = PAGE_X
+                strip.Width = w
+                kpiRow.Left = PAGE_X - inset
+                kpiRow.Width = w + inset * 2
+                catTabs.Location = New Point(PAGE_X, kpiRow.Bottom + Theme.S1)
+            End Sub
+        AddHandler region.Resize, Sub() layoutTop()
+        layoutTop()
         Return region
     End Function
 
     Private Shared Function SubtitleText() As String
         Return items.Count.ToString() & If(items.Count = 1, " active product", " active products") &
-               "   " & ChrW(8226) & "   Stock-health monitor"
+               "   ·   Stock-health monitor"
     End Function
 
     ' =========================================================================
-    '  SUMMARY BAND  (total units | total value)
+    '  SUMMARY STRIP  (total units | inventory value)
     ' =========================================================================
-    Private Shared Function BuildSummaryBand() As Panel
-        Dim band As New TableLayoutPanel With {
-            .Height = 142, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
-        band.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-        band.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50))
-        band.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-
-        ' --- Card 1: Total stock units ---
-        Dim unitsCard As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Margin = New Padding(0, 0, 6, 0)
-        }
-        AddHandler unitsCard.Paint, Sub(s, e) PaintStatCard(CType(s, Panel), e)
+    ' One white card, two figures side by side, each behind a small chip. The
+    ' figures count up when they change.
+    Private Shared Function BuildSummaryBand(h As Integer) As Panel
+        Dim band As New BufferedPanel With {.Height = h, .BackColor = Theme.N0}
+        AddHandler band.Paint,
+            Sub(s, e)
+                PanelRenderer.Draw(band, e, True)
+                Dim g = e.Graphics
+                Dim chip As Integer = Theme.Dense(28, 26)
+                Dim cy As Integer = (band.Height - chip) \ 2
+                ModalFrame.DrawChip(g, Theme.S4, cy, Tone.Brand, Icons.Box, chip)
+                ModalFrame.DrawChip(g, band.Width \ 2 + Theme.S4, cy, Tone.Info, Icons.Calculator, chip)
+                Using pen As New Pen(Theme.N150, 1)
+                    g.DrawLine(pen, band.Width \ 2, Theme.S3, band.Width \ 2, band.Height - Theme.S3)
+                End Using
+            End Sub
+        Dim textX As Integer = Theme.S4 + Theme.Dense(28, 26) + Theme.S3
         Dim lblUnitsCap As New Label With {
-            .Text = "Total Stock Units", .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        }
+            .Text = "Total stock units", .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear}
         lblTotalUnits = New Label With {
-            .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 40), .BackColor = Theme.Clear
-        }
-        Dim lblUnitsSub As New Label With {
-            .Text = "On hand across catalog", .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-        }
-        unitsCard.Controls.AddRange({lblUnitsCap, lblTotalUnits, lblUnitsSub})
-
-        ' --- Card 2: Total inventory value ---
-        Dim valueCard As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Margin = New Padding(6, 0, 0, 0)
-        }
-        AddHandler valueCard.Paint, Sub(s, e) PaintStatCard(CType(s, Panel), e)
+            .Text = "0", .Font = Theme.FontH2, .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear}
         Dim lblValueCap As New Label With {
-            .Text = "Inventory Value", .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        }
+            .Text = "Inventory value", .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear}
         lblTotalValue = New Label With {
-            .Text = Peso & "0.00", .Font = Theme.Bold(22),
-            .ForeColor = MintPrimary, .AutoSize = True, .Location = New Point(20, 44), .BackColor = Theme.Clear
-        }
-        Dim lblValueSub As New Label With {
-            .Text = "Qty " & ChrW(215) & " unit price", .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-        }
-        valueCard.Controls.AddRange({lblValueCap, lblTotalValue, lblValueSub})
-
-        band.Controls.Add(unitsCard, 0, 0)
-        band.Controls.Add(valueCard, 1, 0)
-
-        ' Short screen: this band becomes a one-line strip ("Total Stock Units
-        ' 1,235"), so the product table gets the height instead of two full
-        ' rows of cards (only 3 products were visible at 1366x768).
-        If Theme.Compact Then
-            band.Height = 50
-            InlineStat(unitsCard, lblUnitsCap, lblTotalUnits, lblUnitsSub)
-            InlineStat(valueCard, lblValueCap, lblTotalValue, lblValueSub)
-        End If
-        Return band
-    End Function
-
-    ' Caption and figure side by side on one line; the note moves to a tooltip.
-    Private Shared ReadOnly InlineValueFont As Font = Theme.Bold(15)
-    Private Shared Sub InlineStat(card As Panel, cap As Label, value As Label, note As Label)
-        note.Visible = False
-        value.Font = InlineValueFont
+            .Text = Peso & "0.00", .Font = Theme.FontH2, .ForeColor = Theme.Brand700, .AutoSize = True, .BackColor = Theme.Clear}
+        band.Controls.AddRange({lblUnitsCap, lblTotalUnits, lblValueCap, lblTotalValue})
+        Tips.Set(lblUnitsCap, "On hand across the catalog")
+        Tips.Set(lblValueCap, "Quantity " & ChrW(215) & " unit price")
         Dim place As Action =
             Sub()
-                cap.Top = (card.Height - cap.PreferredHeight) \ 2
-                value.Left = cap.Left + cap.PreferredWidth + 12
-                value.Top = (card.Height - value.PreferredHeight) \ 2
+                Dim half As Integer = band.Width \ 2
+                For Each pair In {(lblUnitsCap, lblTotalUnits, 0), (lblValueCap, lblTotalValue, half)}
+                    pair.Item1.Location = New Point(pair.Item3 + textX, (band.Height - pair.Item1.Height) \ 2)
+                    pair.Item2.Location = New Point(pair.Item1.Right + Theme.S2, (band.Height - pair.Item2.Height) \ 2)
+                Next
             End Sub
-        AddHandler card.Resize, Sub() place()
-        AddHandler value.TextChanged, Sub() place()
+        AddHandler band.Resize, Sub() place()
+        AddHandler lblTotalUnits.TextChanged, Sub() place()
+        AddHandler lblTotalValue.TextChanged, Sub() place()
         place()
-        Dim tip As New ToolTip()
-        tip.SetToolTip(card, note.Text)
-        tip.SetToolTip(cap, note.Text)
-        AddHandler card.Disposed, Sub() tip.Dispose()
-    End Sub
-
-    Private Shared Sub PaintStatCard(panel As Panel, e As PaintEventArgs)
-        PanelRenderer.Draw(panel, e, True)
-    End Sub
+        Return band
+    End Function
 
     ' =========================================================================
     '  KPI ROW  (health-tier cards that double as filters)
     ' =========================================================================
     Private Shared Function BuildKpiRow() As TableLayoutPanel
         Dim kpiRow As New TableLayoutPanel With {
-            .Height = Theme.Dense(132, Theme.KpiH), .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
+            .Height = Theme.KpiH + Card.Inset * 2, .ColumnCount = 4, .RowCount = 1,
+            .BackColor = Theme.PageBg, .Margin = New Padding(0), .Padding = New Padding(0)}
         For i = 0 To 3
             kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
         Next
         kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim kpiDef() As (title As String, tier As String, clr As Color, sub1 As String, badge As String) = {
-            ("Normal", TierHealthy, HealthyClr, "Comfortable stock", "OK"),
-            ("Low", TierLow, LowClr, "Near restock level", "Low"),
-            ("Critical", TierCritical, CriticalClr, "At or below restock level", "Crit"),
-            ("Out of Stock", TierOut, OutClr, "Zero on hand", "Out")
+        Dim kpiDef() As (caption As String, tier As String, foot As String, glyph As String, tone As Tone) = {
+            ("Normal", TierHealthy, "Comfortable stock", Icons.Completed, Tone.Success),
+            ("Low", TierLow, "Near restock level", Icons.TrendDown, Tone.Caution),
+            ("Critical", TierCritical, "At or below restock level", Icons.Warning, Tone.Warning),
+            ("Out of stock", TierOut, "Zero on hand", Icons.ErrorBadge, Tone.Danger)
         }
-
         For i As Integer = 0 To 3
             Dim kd = kpiDef(i)
-            Dim card As New BufferedPanel With {
-                .Dock = DockStyle.Fill, .BackColor = CardBg, .Cursor = Cursors.Hand,
-                .Margin = New Padding(If(i = 0, 0, 6), 0, If(i = 3, 0, 6), 0)
-            }
+            Dim card As New KpiCard With {
+                .Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = kd.caption,
+                .Glyph = kd.glyph, .ChipTone = kd.tone, .Footnote = kd.foot, .Clickable = True}
+            Tips.Set(card, "Show only " & kd.caption.ToLowerInvariant() & " items (click again to clear)")
             Dim capTier As String = kd.tier
-            AddHandler card.Paint, Sub(s, e) PaintKpiCard(CType(s, Panel), e, capTier = activeTier)
-
-            Dim lblK As New Label With {
-                .Text = kd.title, .Font = Theme.Regular(11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-            }
-            Dim lblV As New Label With {
-                .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize),
-                .ForeColor = kd.clr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
-            }
-            Dim lblS As New Label With {
-                .Text = kd.sub1, .Font = Theme.Regular(10),
-                .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.Dense(92, Theme.KpiSubTop)), .BackColor = Theme.Clear
-            }
-            card.Controls.AddRange({lblK, lblV, lblS})
-
-            If kd.badge <> "" Then
-                Dim badge As New Label With {
-                    .Text = kd.badge, .Font = Theme.Bold(9),
-                    .ForeColor = kd.clr, .BackColor = TileBg, .AutoSize = True,
-                    .Padding = New Padding(6, 3, 6, 3), .Anchor = AnchorStyles.Right Or AnchorStyles.Top
-                }
-                card.Controls.Add(badge)
-                AddHandler card.Resize,
-                    Sub()
-                        badge.Left = card.Width - badge.Width - 14
-                        badge.Top = Theme.KpiCaptionTop
-                    End Sub
-            End If
-
-            Dim onClick As EventHandler =
+            AddHandler card.Click,
                 Sub(s, e)
                     activeTier = If(activeTier = capTier, "", capTier)
                     RefreshKpiVisuals()
                     RenderRows()
                 End Sub
-            AddHandler card.Click, onClick
-            For Each child As Control In card.Controls
-                child.Cursor = Cursors.Hand
-                AddHandler child.Click, onClick
-            Next
-
-            kpiCards.Add((card, kd.tier, lblV))
+            kpiCards.Add((card, kd.tier))
             kpiRow.Controls.Add(card, i, 0)
         Next
-
         Return kpiRow
     End Function
-
-    Private Shared Sub PaintKpiCard(panel As Panel, e As PaintEventArgs, active As Boolean)
-        Dim g = e.Graphics
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Dim rect As New Rectangle(1, 1, panel.Width - 3, panel.Height - 3)
-        ' Soft shadow to match the Home cards (PanelRenderer.Draw).
-        Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-        Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
-            Using sp = RoundRect(shadowRect, Theme.RadiusLg)
-                g.FillPath(shadowBrush, sp)
-            End Using
-        End Using
-        Using path = RoundRect(rect, Theme.RadiusLg)
-            Using br As New SolidBrush(If(active, TileBg, CardBg))
-                g.FillPath(br, path)
-            End Using
-            Using pen As New Pen(If(active, MintPrimary, Theme.N200), If(active, 2.0F, 1.0F))
-                g.DrawPath(pen, path)
-            End Using
-        End Using
-    End Sub
 
     Private Shared Sub RefreshKpiVisuals()
         Dim vals() As Integer = {CountTier(TierHealthy), CountTier(TierLow), CountTier(TierCritical), CountTier(TierOut)}
         For i = 0 To kpiCards.Count - 1
-            kpiCards(i).valueLbl.Text = vals(i).ToString()
-            kpiCards(i).panel.Invalidate()
+            kpiCards(i).card.Value = vals(i)
+            kpiCards(i).card.Selected = (kpiCards(i).tier = activeTier)
         Next
         If lblSubtitle IsNot Nothing Then lblSubtitle.Text = SubtitleText()
     End Sub
@@ -658,57 +536,8 @@ Public Class InventoryStockLevelPanelBuilder
     Private Shared Sub RefreshSummary()
         Dim totalUnits As Integer = items.Sum(Function(p) p.StockQty)
         Dim totalValue As Decimal = items.Sum(Function(p) p.LineValue)
-        If lblTotalUnits IsNot Nothing Then lblTotalUnits.Text = totalUnits.ToString("N0")
-        If lblTotalValue IsNot Nothing Then lblTotalValue.Text = Peso & totalValue.ToString("N2")
-    End Sub
-
-    ' =========================================================================
-    '  CATEGORY CHIPS
-    ' =========================================================================
-    Private Shared Function MakeChip(text As String, catKey As String) As Panel
-        Dim font As Font = Theme.Bold(10)
-        Dim w As Integer = TextRenderer.MeasureText(text, font).Width + 28
-        Dim chip As New BufferedPanel With {
-            .Size = New Size(w, 30), .Margin = New Padding(0, 0, 8, 0), .Cursor = Cursors.Hand,
-            .BackColor = Theme.Clear, .Tag = catKey
-        }
-        Dim lbl As New Label With {
-            .Text = text, .Font = font, .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .ForeColor = MintDark
-        }
-        AddHandler chip.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                Dim isActive As Boolean = (catKey = activeCategory)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusXl)
-                    Using br As New SolidBrush(If(isActive, MintDark, TileBg))
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-            End Sub
-        chip.Controls.Add(lbl)
-
-        Dim onClick As EventHandler =
-            Sub(s, e)
-                activeCategory = catKey
-                RefreshChipVisuals()
-                RenderRows()
-            End Sub
-        AddHandler chip.Click, onClick
-        AddHandler lbl.Click, onClick
-        chipMap(catKey) = chip
-        Return chip
-    End Function
-
-    Private Shared Sub RefreshChipVisuals()
-        For Each kv In chipMap
-            Dim chip = kv.Value
-            chip.Invalidate()
-            For Each c As Control In chip.Controls
-                If TypeOf c Is Label Then c.ForeColor = If(kv.Key = activeCategory, Theme.White, MintDark)
-            Next
-        Next
+        KpiCard.CountUp(lblTotalUnits, totalUnits, Function(v) v.ToString("N0"))
+        KpiCard.CountUp(lblTotalValue, totalValue, Function(v) Peso & v.ToString("N2"))
     End Sub
 
     ' =========================================================================
@@ -720,7 +549,7 @@ Public Class InventoryStockLevelPanelBuilder
         ' this strip in the page tone made the card look open at the top, as if the
         ' header sat outside the box. The tint is drawn in Paint below, clipped to
         ' the card's top corner radius so the border stays closed.
-        Dim head As New BufferedPanel With {.Height = 40, .BackColor = Theme.Clear, .Padding = New Padding(0)}
+        Dim head As New BufferedPanel With {.Height = Theme.HeaderRowH, .BackColor = Theme.Clear, .Padding = New Padding(0)}
         Dim inner As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 7, .RowCount = 1,
             .BackColor = Theme.Clear, .Padding = New Padding(16, 0, 16, 0)
@@ -739,13 +568,11 @@ Public Class InventoryStockLevelPanelBuilder
         ' default 3px cell margin shifts header text off its column. Col 0 is
         ' padded to clear the row thumbnail so PRODUCT sits over the item name.
         For i = 0 To 6
-            inner.Controls.Add(New Label With {
-                .Text = titles(i).t, .Font = Theme.Bold(8.5F),
-                .ForeColor = SubText, .Dock = DockStyle.Fill, .TextAlign = titles(i).align,
-                .BackColor = Theme.Clear,
-                .Margin = New Padding(0),
-                .Padding = New Padding(If(i = 0, 52, 0), 0, 0, 0)
-            }, i, 0)
+            Dim h As Label = TableStyle.HeaderLabel(titles(i).t, titles(i).align)
+            h.Dock = DockStyle.Fill
+            h.Margin = New Padding(0)
+            h.Padding = New Padding(If(i = 0, 52, 0), 0, 0, 0)
+            inner.Controls.Add(h, i, 0)
         Next
         head.Controls.Add(inner)
         AddHandler head.Paint,
@@ -832,10 +659,13 @@ Public Class InventoryStockLevelPanelBuilder
         Dim list = FilteredItems()
 
         If list.Count = 0 Then
-            Dim empty As New Label With {
-                .Text = "No products match your filters.", .Font = Theme.Regular(11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 24), .BackColor = Theme.Clear
-            }
+            Dim empty As EmptyState
+            If items.Count = 0 Then
+                empty = EmptyState.Create("No products yet", "Items added in the Item List appear here.", Icons.Box)
+            Else
+                empty = EmptyState.Create("No products match", "Try another tier, category or search.", Icons.Search)
+            End If
+            empty.Dock = DockStyle.Fill
             rowsHost.Controls.Add(empty)
         Else
             Dim top As Integer = 0
@@ -1016,12 +846,7 @@ Public Class InventoryStockLevelPanelBuilder
         ' Col 4 — status badge (center)
         Dim cStatus As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim st = StatusOf(it)
-        Dim badge As New Label With {
-            .Text = st.text, .Font = Theme.Bold(8.5F),
-            .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
-            .Padding = New Padding(10, 4, 10, 4), .TextAlign = ContentAlignment.MiddleCenter
-        }
-        RoundLabel(badge, Theme.RadiusLg)
+        Dim badge As New StatusBadge With {.Text = st.text}
         cStatus.Controls.Add(badge)
         AddHandler cStatus.Resize,
             Sub()

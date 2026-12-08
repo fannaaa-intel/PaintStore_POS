@@ -93,10 +93,9 @@ Public Class InventoryLowStockPanelBuilder
 
     ' Small uppercase column caption.
     Private Shared Function ColCap(text As String) As Label
-        Return New Label With {
-            .Text = text, .Font = Theme.Semibold(8.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
-        }
+        Dim l As Label = TableStyle.HeaderLabel(text)
+        l.AutoSize = True
+        Return l
     End Function
 
     ' ── PRODUCT MODEL ─────────────────────────────────────────────────────────────
@@ -150,9 +149,12 @@ Public Class InventoryLowStockPanelBuilder
     ' ── CONTROL REFERENCES ────────────────────────────────────────────────────────
     Private Shared rowsHost As Panel
     Private Shared lblSubtitle As Label
-    Private Shared lblKpiItems As Label
-    Private Shared lblKpiShort As Label
-    Private Shared lblKpiValue As Label
+    Private Shared kpiItems As KpiCard
+    Private Shared kpiShort As KpiCard
+    Private Shared kpiValue As KpiCard
+
+    ' Page margin left and right of the action row, KPI row and list.
+    Private Shared ReadOnly PAGE_X As Integer = Theme.PagePad
 
     Private Shared ReadOnly thumbCache As New Dictionary(Of String, Image)
 
@@ -180,7 +182,7 @@ Public Class InventoryLowStockPanelBuilder
 
         ' ---- Scrolling list of grouped sections ----
         Dim listHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PAGE_X, Theme.S2, PAGE_X, PAGE_X)
         }
         rowsHost = New Panel With {
             .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True, .Padding = New Padding(0)
@@ -274,162 +276,86 @@ Public Class InventoryLowStockPanelBuilder
     End Function
 
     ' =========================================================================
-    '  TOP REGION  (title + KPIs + Refresh + Copy order list)
+    '  TOP REGION  (summary + actions + KPIs)
     ' =========================================================================
     Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {.Height = 240 - (124 - Theme.Dense(124, Theme.KpiH)), .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
+        ' Action row (summary + Copy order list, My Requests, New Request),
+        ' then three KPI cards. The page title is the shell's breadcrumb.
+        Dim inset As Integer = Card.Inset
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
+        Dim actionH As Integer = Theme.ControlH + Theme.S3
+        Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim region As New Panel With {.Height = top0 + actionH + kpiH, .BackColor = Theme.PageBg}
 
-        Dim lblTitle As New Label With {
-            .Text = "Low Stock Alerts", .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
         lblSubtitle = New Label With {
-            .Text = SubtitleText(), .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(26, 64)
-        }
-        region.Controls.AddRange({lblTitle, lblSubtitle})
+            .Text = SubtitleText(), .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
 
         ' ---- New purchase request ----
         ' Requesting used to be possible only one product at a time, from the
         ' pill on each alert row. This opens the real request form, where the
         ' whole basket goes to the approver as a single request.
-        Dim btnNewRequest As New Button With {
-            .Text = "+  New Request", .Size = New Size(150, 38),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnNewRequest.FlatAppearance.BorderSize = 0
-        RoundControl(btnNewRequest, Theme.RadiusMd)
-        AddHandler btnNewRequest.MouseEnter,
-            Sub() btnNewRequest.BackColor = Theme.Brand700
-        AddHandler btnNewRequest.MouseLeave,
-            Sub() btnNewRequest.BackColor = MintDeep
-        AddHandler btnNewRequest.Click,
+        Dim btnNewRequest = AppButton.Create("New Request", ButtonVariant.Primary, Icons.Add,
             Sub()
                 If PurchaseRequestModal.Show() AndAlso containerRef IsNot Nothing Then
                     LoadLowStock(containerRef)
                 End If
-            End Sub
-        region.Controls.Add(btnNewRequest)
+            End Sub)
 
         ' ---- My requests ----
         ' Where the requester follows what happened to what they sent, and
         ' edits or removes a request while it is still waiting for approval.
-        Dim btnMine As New Button With {
-            .Text = "My Requests", .Size = New Size(140, 38),
-            .FlatStyle = FlatStyle.Flat, .BackColor = CardBg, .ForeColor = MintDark,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnMine.FlatAppearance.BorderColor = CardBorder
-        RoundControl(btnMine, Theme.RadiusMd)
-        AddHandler btnMine.Click,
+        Dim btnMine = AppButton.Create("My Requests", ButtonVariant.Secondary, Icons.List,
             Sub()
                 If MyRequestsModal.Show() AndAlso containerRef IsNot Nothing Then
                     LoadLowStock(containerRef)
                 End If
-            End Sub
-        region.Controls.Add(btnMine)
+            End Sub)
 
-        ' ---- Copy order summary button ----
-        Dim btnCopy As New Button With {
-            .Text = "  Copy order list", .Size = New Size(150, 38),
-            .FlatStyle = FlatStyle.Flat, .BackColor = CardBg, .ForeColor = MintDark,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnCopy.FlatAppearance.BorderColor = CardBorder
-        RoundControl(btnCopy, Theme.RadiusMd)
-        AddHandler btnCopy.Click, Sub() CopyOrderSummary()
-        region.Controls.Add(btnCopy)
+        ' ---- Copy order summary ----
+        Dim btnCopy = AppButton.Create("Copy order list", ButtonVariant.Secondary, Icons.Copy, Sub() CopyOrderSummary())
+        Tips.Set(btnCopy, "Copy a plain-text order list to paste into a message to the supplier")
+        region.Controls.AddRange({lblSubtitle, btnNewRequest, btnMine, btnCopy})
 
-        ' Layout right-to-left: [+ New Request]  [My Requests]  [Copy order list]
-        Dim positionRight As Action =
-            Sub()
-                btnNewRequest.Top = 22
-                btnNewRequest.Left = region.Width - 24 - btnNewRequest.Width
-
-                btnMine.Top = 22
-                btnMine.Left = btnNewRequest.Left - 10 - btnMine.Width
-
-                btnCopy.Top = 22
-                btnCopy.Left = btnMine.Left - 10 - btnCopy.Width
-
-            End Sub
-        AddHandler region.Resize, Sub() positionRight()
-        positionRight()
-
-        ' ---- KPI row: items to reorder / units short / estimated value ----
+        ' ---- KPI row: items to restock / units short / estimated value ----
         Dim kpiRow As New TableLayoutPanel With {
-            .Left = 24, .Top = 96, .Height = Theme.Dense(124, Theme.KpiH), .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
+            .Left = PAGE_X - inset, .Top = top0 + actionH, .Height = kpiH, .ColumnCount = 3, .RowCount = 1,
+            .BackColor = Theme.PageBg, .Margin = New Padding(0), .Padding = New Padding(0)}
         For i = 0 To 2
             kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.33F))
         Next
         kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-
-        ' FIX B: MakeKpiCard no longer takes a ByRef parameter that was never
-        ' assigned internally. The label reference is returned via card.Tag and
-        ' extracted by the caller — same mechanism, cleaner signature.
-        Dim card1 As Panel = MakeKpiCard("Items To Restock", "0", MintDark, "Near or below restock level")
-        lblKpiItems = CType(card1.Tag, Label)
-
-        Dim card2 As Panel = MakeKpiCard("Units Short", "0", CriticalClr, "Below restock level")
-        lblKpiShort = CType(card2.Tag, Label)
-
-        Dim card3 As Panel = MakeKpiCard("Estimated Value", Peso & "0.00", MintPrimary, "Suggested order " & ChrW(215) & " price")
-        lblKpiValue = CType(card3.Tag, Label)
-
-        card1.Margin = New Padding(0, 0, 6, 0)
-        card2.Margin = New Padding(6, 0, 6, 0)
-        card3.Margin = New Padding(6, 0, 0, 0)
-        kpiRow.Controls.Add(card1, 0, 0)
-        kpiRow.Controls.Add(card2, 1, 0)
-        kpiRow.Controls.Add(card3, 2, 0)
-
-        AddHandler region.Resize, Sub() kpiRow.Width = region.Width - 48
-        kpiRow.Width = region.Width - 48
+        kpiItems = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Items to restock",
+            .Glyph = Icons.Box, .ChipTone = Tone.Warning, .Footnote = "Near or below restock level"}
+        kpiShort = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Units short",
+            .Glyph = Icons.TrendDown, .ChipTone = Tone.Danger, .Footnote = "Below restock level"}
+        kpiValue = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Estimated value",
+            .Glyph = Icons.Calculator, .ChipTone = Tone.Brand, .Footnote = "Suggested order " & ChrW(215) & " price",
+            .Formatter = Function(v) Fmt.Peso(v)}
+        kpiRow.Controls.Add(kpiItems, 0, 0)
+        kpiRow.Controls.Add(kpiShort, 1, 0)
+        kpiRow.Controls.Add(kpiValue, 2, 0)
         region.Controls.Add(kpiRow)
 
+        ' Layout right-to-left: [Copy order list]  [My Requests]  [+ New Request]
+        Dim layoutTop As Action =
+            Sub()
+                Dim w As Integer = region.Width - PAGE_X * 2
+                btnNewRequest.Location = New Point(PAGE_X + w - btnNewRequest.Width, top0)
+                btnMine.Location = New Point(btnNewRequest.Left - Theme.S2 - btnMine.Width, top0)
+                btnCopy.Location = New Point(btnMine.Left - Theme.S2 - btnCopy.Width, top0)
+                lblSubtitle.Location = New Point(PAGE_X, top0 + (Theme.ControlH - lblSubtitle.Height) \ 2)
+                kpiRow.Width = w + inset * 2
+            End Sub
+        AddHandler region.Resize, Sub() layoutTop()
+        layoutTop()
         Return region
     End Function
 
-    ' FIX B: ByRef parameter removed — it was declared but never assigned inside
-    ' the function. The caller reads the label back from card.Tag, which works
-    ' correctly. Removing ByRef eliminates the misleading signature without
-    ' changing any observable behaviour.
-    Private Shared Function MakeKpiCard(caption As String, value As String,
-                                        valueClr As Color, sub1 As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-
-        Dim lblCap As New Label With {
-            .Text = caption, .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        }
-        Dim lblVal As New Label With {
-            .Text = value, .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr, .AutoSize = True, .Location = New Point(20, Theme.Dense(40, Theme.KpiValueTop)), .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = sub1, .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.Dense(88, Theme.KpiSubTop)), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        card.Tag = lblVal   ' caller reads this to get the live-update reference
-        Return card
-    End Function
-
     Private Shared Function SubtitleText() As String
-        If items.Count = 0 Then Return "Everything is stocked " & ChrW(8226) & "   Purchase plan"
+        If items.Count = 0 Then Return "Everything is stocked   ·   Purchase plan"
         Return items.Count.ToString() & If(items.Count = 1, " item needs", " items need") &
-               " restocking   " & ChrW(8226) & "   Purchase plan"
+               " restocking   ·   Purchase plan"
     End Function
 
     Private Shared Sub RefreshKpis()
@@ -440,9 +366,9 @@ Public Class InventoryLowStockPanelBuilder
             short_ += it.UnitsShort
             value += it.RestockValue
         Next
-        If lblKpiItems IsNot Nothing Then lblKpiItems.Text = count.ToString("N0")
-        If lblKpiShort IsNot Nothing Then lblKpiShort.Text = short_.ToString("N0")
-        If lblKpiValue IsNot Nothing Then lblKpiValue.Text = Peso & value.ToString("N2")
+        If kpiItems IsNot Nothing Then kpiItems.Value = count
+        If kpiShort IsNot Nothing Then kpiShort.Value = short_
+        If kpiValue IsNot Nothing Then kpiValue.Value = value
         If lblSubtitle IsNot Nothing Then lblSubtitle.Text = SubtitleText()
     End Sub
 
@@ -497,7 +423,7 @@ Public Class InventoryLowStockPanelBuilder
 
         If items.Count = 0 Then
             Dim ok As Panel = BuildEmptyState()
-            ok.Location = New Point(0, 20)
+            ok.Location = New Point(0, 4)
             ok.Width = rowsHost.ClientSize.Width - 4
             ok.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             rowsHost.Controls.Add(ok)
@@ -572,18 +498,12 @@ Public Class InventoryLowStockPanelBuilder
     End Sub
 
     Private Shared Function BuildEmptyState() As Panel
-        Dim card As New BufferedPanel With {.Height = 160, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Height = Theme.Dense(240, 200), .BackColor = CardBg, .Padding = New Padding(Theme.RadiusLg)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = "All stocked up", .Font = Theme.Bold(15),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Theme.Clear
-        }
-        Dim sub_ As New Label With {
-            .Text = "No products are at or below their restock level. Nothing to order right now.",
-            .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lbl, sub_})
+        Dim empty = EmptyState.Create("All stocked up",
+            "No products are at or below their restock level. Nothing to order right now.", Icons.Completed)
+        empty.Dock = DockStyle.Fill
+        card.Controls.Add(empty)
         Return card
     End Function
 
@@ -635,12 +555,7 @@ Public Class InventoryLowStockPanelBuilder
 
         ' STATUS badge
         Dim st = StatusOf(it)
-        Dim badge As New Label With {
-            .Text = st.text, .Font = Theme.Bold(8),
-            .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
-            .Padding = New Padding(9, 4, 9, 4)
-        }
-        RoundLabel(badge, Theme.RadiusMd)
+        Dim badge As New StatusBadge With {.Text = st.text}
         row.Controls.Add(badge)
 
         ' LINE VALUE + suggested order qty
@@ -860,8 +775,7 @@ Public Class InventoryLowStockPanelBuilder
     ' Builds a plain-text purchase list and copies it to the clipboard.
     Private Shared Sub CopyOrderSummary()
         If items.Count = 0 Then
-            AppModal.Show("There's nothing to restock right now.", "Nothing To Copy",
-                          MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Toast.Info(containerRef, "There's nothing to restock right now.")
             Return
         End If
 
@@ -898,9 +812,7 @@ Public Class InventoryLowStockPanelBuilder
 
         Try
             Clipboard.SetText(sb.ToString())
-            AppModal.Show("Order list copied to the clipboard." & Environment.NewLine &
-                          "Paste it into an email or message to your supplier.",
-                          "Copied", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Toast.Success(containerRef, "Order list copied. Paste it into a message to your supplier.")
         Catch ex As Exception
             AppModal.Show("Could not access the clipboard:" & Environment.NewLine & ErrorLog.ForUser(ex),
                           "Copy Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning)

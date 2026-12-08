@@ -133,7 +133,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
     Private Shared lblPreviewSub As Label
     Private Shared lblModeHint As Label
     Private Shared lblReasonInfo As Label    ' contextual sentence below the reason picker
-    Private Shared btnSave As Panel
+    Private Shared btnSave As AppButton
     Private Shared reasonCards As New List(Of (panel As Panel, reason As String))
     Private Shared modeTabs As New List(Of (panel As Panel, mode As String))
 
@@ -162,9 +162,9 @@ Public Class InventoryStockAdjustmentPanelBuilder
             .Dock = DockStyle.Fill, .BackColor = MintBg, .AutoScroll = True, .Padding = New Padding(0)
         }
         Dim body As New Panel With {.Location = New Point(0, 0), .BackColor = Theme.Clear, .AutoSize = False, .AutoScroll = False}
-        body.Width = Math.Max(720, container.ClientSize.Width - 48)
-        body.Location = New Point(24, 16)
-        AddHandler scroller.Resize, Sub() body.Width = Math.Max(720, scroller.ClientSize.Width - 48)
+        body.Width = Math.Max(720, container.ClientSize.Width - Theme.PagePad * 2)
+        body.Location = New Point(Theme.PagePad, 0)
+        AddHandler scroller.Resize, Sub() body.Width = Math.Max(720, scroller.ClientSize.Width - Theme.PagePad * 2)
         ' ---- Left column: target + form. Right column: history. ----
         Dim columns As New TableLayoutPanel With {
             .Location = New Point(0, 8), .ColumnCount = 2, .RowCount = 1,
@@ -248,28 +248,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
     End Sub
 
     Private Shared Function BuildHeader() As Panel
-        Dim region As New Panel With {.Height = 108, .BackColor = MintBg, .Padding = New Padding(24, 0, 24, 0)}
-        Dim lblTitle As New Label With {
-            .Text = "Stock Adjustment", .Font = Theme.Bold(26),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 14)
-        }
-        ' Placed under the title's real height (a 26pt label is ~48px), not at a
-        ' fixed y that let the title paint over it.
+        ' The shell's breadcrumb names the page; this row keeps the explainer.
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
+        Dim region As New Panel With {.Height = top0 + Theme.ControlH, .BackColor = MintBg}
         Dim lblSub As New Label With {
-            .Text = "Reconcile stock counts, enter a new item's first stock, record losses " &
-                    ChrW(8226) & " every change is logged",
-            .Font = Theme.Regular(12), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(26, 14 + lblTitle.PreferredHeight + 2)
-        }
-
-        region.Controls.AddRange({lblTitle, lblSub})
-
-        Dim PositionRefresh As Action =
-            Sub()
-            End Sub
-        AddHandler region.Resize, Sub() PositionRefresh()
-        PositionRefresh()
-
+            .Text = "Reconcile stock counts, enter a new item's first stock, record losses   ·   every change is logged",
+            .Font = Theme.FontBody, .ForeColor = Theme.N600, .AutoSize = True, .BackColor = Theme.Clear,
+            .UseMnemonic = False}
+        lblSub.Location = New Point(Theme.PagePad, top0 + (Theme.ControlH - lblSub.PreferredHeight) \ 2)
+        region.Controls.Add(lblSub)
         Return region
     End Function
 
@@ -492,8 +479,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
             "Apply this adjustment to """ & selected.Name & """?" & Environment.NewLine & Environment.NewLine &
             ReasonLabel(activeReason) & "   " & SignedText(delta) & Environment.NewLine &
             "Stock: " & selected.StockQty & "  " & ChrW(8594) & "  " & newQty
-        If AppModal.Show(confirmText, "Confirm Adjustment",
-                         MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+        ' Removing stock is the destructive direction, so it asks in red.
+        If Not AppModal.Confirm(confirmText, "Confirm Adjustment", "Apply", danger:=(delta < 0)) Then
             Return
         End If
 
@@ -506,8 +493,7 @@ Public Class InventoryStockAdjustmentPanelBuilder
             BuildHistory()
             RefreshFormEnabled()
             UpdatePreview()
-            AppModal.Show("Stock updated. New quantity: " & newQty & ".",
-                          "Saved", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Toast.Success(containerRef, "Stock updated. New quantity: " & newQty & ".")
         End If
     End Sub
 
@@ -579,8 +565,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
         If selected Is Nothing Then
             ' ---- Search mode ----
             Dim lblPrompt As New Label With {
-                .Text = "Find a product to adjust", .Font = Theme.Bold(12),
-                .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
+                .Text = "Find a product to adjust", .Font = Theme.FontH2,
+                .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
             }
             card.Controls.Add(lblPrompt)
 
@@ -597,6 +583,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
                     Dim term As String = If(box.Text = cue, "", box.Text.Trim())
                     RenderSearchResults(term)
                 End Sub
+            AddHandler box.GotFocus, Sub() searchWrap.Invalidate()
+            AddHandler box.LostFocus, Sub() searchWrap.Invalidate()
             searchWrap.Controls.Add(box)
             card.Controls.Add(searchWrap)
 
@@ -704,7 +692,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
                     lblQtyVal.Left = card.Width - lblQtyVal.Width - 22
                     lblQtyVal.Top = lblQtyCap.Bottom - 4
                     lblReorder.Left = card.Width - lblReorder.Width - 24
-                    lblReorder.Top = lblQtyVal.Bottom - 6
+                    lblReorder.Top = lblQtyVal.Bottom - 2
+                    lblReorder.BringToFront()
                     btnChange.Left = card.Width - btnChange.Width - 24
                     btnChange.Top = lblReorder.Bottom + 4
                 End Sub
@@ -837,15 +826,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblHeading As New Label With {
-            .Text = "New adjustment", .Font = Theme.Bold(13),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
+            .Text = "New adjustment", .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblHeading)
 
         ' ---- Reason picker ----
         Dim lblReasonCap As New Label With {
-            .Text = "REASON", .Font = Theme.Bold(9),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 54), .BackColor = Theme.Clear
+            .Text = "Reason", .Font = Theme.Semibold(8.5F),
+            .ForeColor = Theme.N700, .AutoSize = True, .Location = New Point(20, 54), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblReasonCap)
 
@@ -865,15 +854,15 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
         ' ---- Contextual reason explanation (updates when reason changes) ----
         lblReasonInfo = New Label With {
-            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = True, .Location = New Point(20, 132), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblReasonInfo)
 
         ' ---- Quantity section ----
         Dim lblQtyCap As New Label With {
-            .Text = "QUANTITY", .Font = Theme.Bold(9),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 162), .BackColor = Theme.Clear
+            .Text = "Quantity", .Font = Theme.Semibold(8.5F),
+            .ForeColor = Theme.N700, .AutoSize = True, .Location = New Point(20, 162), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblQtyCap)
 
@@ -890,6 +879,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
         }
         SetCue(qtyBox, "0")
         AddHandler qtyBox.TextChanged, Sub() UpdatePreview()
+        AddHandler qtyBox.GotFocus, Sub() qtyWrap.Invalidate()
+        AddHandler qtyBox.LostFocus, Sub() qtyWrap.Invalidate()
         qtyWrap.Controls.Add(qtyBox)
         card.Controls.Add(qtyWrap)
 
@@ -901,8 +892,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
         ' ---- Note ----
         Dim lblNoteCap As New Label With {
-            .Text = "NOTE (REQUIRED)", .Font = Theme.Bold(9),
-            .ForeColor = FaintText, .AutoSize = True, .Location = New Point(20, 244), .BackColor = Theme.Clear
+            .Text = "Note (required)", .Font = Theme.Semibold(8.5F),
+            .ForeColor = Theme.N700, .AutoSize = True, .Location = New Point(20, 244), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblNoteCap)
 
@@ -917,6 +908,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
             .MaxLength = 150, .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         SetCue(noteBox, "e.g. recount correction, broken in transit, expired stock…")
+        AddHandler noteBox.GotFocus, Sub() noteWrap.Invalidate()
+        AddHandler noteBox.LostFocus, Sub() noteWrap.Invalidate()
         noteWrap.Controls.Add(noteBox)
         AddHandler card.Resize,
             Sub()
@@ -953,14 +946,16 @@ Public Class InventoryStockAdjustmentPanelBuilder
         card.Controls.Add(previewWrap)
 
         ' ---- Actions ----
-        btnSave = MakePrimaryButton("Save Adjustment")
+        btnSave = AppButton.Create("Save Adjustment", ButtonVariant.Primary, Icons.Save, Nothing, AppButtonSize.Lg)
+        btnSave.SurfaceColor = CardBg
         btnSave.Location = New Point(20, 412)
         btnSave.Anchor = AnchorStyles.Left Or AnchorStyles.Top
         AddHandler btnSave.Click, Sub() OnSaveClicked()
         card.Controls.Add(btnSave)
 
-        Dim btnCancel As Panel = MakeSecondaryButton("Clear")
-        btnCancel.Location = New Point(196, 412)
+        Dim btnCancel = AppButton.Create("Clear", ButtonVariant.Secondary, "", Nothing, AppButtonSize.Lg)
+        btnCancel.SurfaceColor = CardBg
+        btnCancel.Location = New Point(btnSave.Right + Theme.S2, 412)
         AddHandler btnCancel.Click,
             Sub()
                 If qtyBox IsNot Nothing Then qtyBox.Text = ""
@@ -1092,8 +1087,16 @@ Public Class InventoryStockAdjustmentPanelBuilder
 
     Private Shared Sub RefreshFormEnabled()
         Dim hasProduct As Boolean = (selected IsNot Nothing)
-        If qtyBox IsNot Nothing Then qtyBox.Enabled = hasProduct
-        If noteBox IsNot Nothing Then noteBox.Enabled = hasProduct
+        If qtyBox IsNot Nothing Then
+            qtyBox.Enabled = hasProduct
+            qtyBox.BackColor = If(hasProduct, Theme.N0, Theme.N50)
+            If qtyBox.Parent IsNot Nothing Then qtyBox.Parent.Invalidate()
+        End If
+        If noteBox IsNot Nothing Then
+            noteBox.Enabled = hasProduct
+            noteBox.BackColor = If(hasProduct, Theme.N0, Theme.N50)
+            If noteBox.Parent IsNot Nothing Then noteBox.Parent.Invalidate()
+        End If
         If btnSave IsNot Nothing Then
             btnSave.Enabled = hasProduct
             btnSave.Tag = If(hasProduct, "on", "off")
@@ -1141,8 +1144,8 @@ Public Class InventoryStockAdjustmentPanelBuilder
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim lblH As New Label With {
-            .Text = "Recent movements", .Font = Theme.Bold(13),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
+            .Text = "Recent movements", .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(20, 16), .BackColor = Theme.Clear
         }
         card.Controls.Add(lblH)
 
@@ -1158,18 +1161,14 @@ Public Class InventoryStockAdjustmentPanelBuilder
         card.Controls.Add(listWrap)
 
         If selected Is Nothing Then
-            Dim none As New Label With {
-                .Text = "Select a product to see its history.", .Font = Theme.Regular(10),
-                .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Theme.Clear
-            }
+            Dim none = EmptyState.Create("No product selected", "Pick a product to see its recent movements.", Icons.History)
+            none.Dock = DockStyle.Fill
             listWrap.Controls.Add(none)
         Else
             Dim rows = LoadHistory(selected.Id)
             If rows.Count = 0 Then
-                Dim none As New Label With {
-                    .Text = "No movements recorded yet.", .Font = Theme.Regular(10),
-                    .ForeColor = FaintText, .AutoSize = True, .Location = New Point(8, 8), .BackColor = Theme.Clear
-                }
+                Dim none = EmptyState.Create("No movements yet", "Sales, receipts and adjustments for this item appear here.", Icons.History)
+                none.Dock = DockStyle.Fill
                 listWrap.Controls.Add(none)
             Else
                 Dim top As Integer = 0
@@ -1255,61 +1254,18 @@ Public Class InventoryStockAdjustmentPanelBuilder
         PanelRenderer.Draw(panel, e, True)
     End Sub
 
+    ' An input box: N400 hairline, Brand600 while its field has focus, and
+    ' a softer fill when the field is disabled (no product picked yet).
     Private Shared Sub PaintPill(panel As Panel, e As PaintEventArgs)
-        Dim g = e.Graphics
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Using path = RoundRect(New Rectangle(0, 0, panel.Width - 1, panel.Height - 1), Theme.RadiusMd)
-            Using br As New SolidBrush(CardBg)
-                g.FillPath(br, path)
-            End Using
-            Using pen As New Pen(CardBorder, 1)
-                g.DrawPath(pen, path)
-            End Using
-        End Using
+        Surface.HighQuality(e.Graphics)
+        Dim r As New Rectangle(0, 0, panel.Width - 1, panel.Height - 1)
+        Dim field As Control = If(panel.Controls.Count > 0, panel.Controls(0), Nothing)
+        Dim enabled As Boolean = field Is Nothing OrElse field.Enabled
+        Dim focused As Boolean = panel.ContainsFocus
+        Surface.Fill(e.Graphics, r, Theme.RadiusMd, If(enabled, Theme.N0, Theme.N50))
+        Surface.Stroke(e.Graphics, r, Theme.RadiusMd,
+                       If(focused, Theme.Brand600, If(enabled, Theme.N400, Theme.N200)), If(focused, 1.5F, 1.0F))
     End Sub
-
-    Private Shared Function MakePrimaryButton(text As String) As Panel
-        Dim btn As New BufferedPanel With {
-            .Size = New Size(164, 48), .Cursor = Cursors.Hand, .BackColor = CardBg, .Tag = "on"
-        }
-        AddHandler btn.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                Dim isOn As Boolean = (CStr(If(p.Tag, "on")) <> "off")
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusLg)
-                    Using br As New SolidBrush(If(isOn, MintPrimary, Theme.N300))
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-                TextRenderer.DrawText(e.Graphics, text, Theme.Bold(12),
-                    p.ClientRectangle, Theme.White, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler btn.MouseEnter, Sub() btn.Invalidate()
-        Return btn
-    End Function
-
-    Private Shared Function MakeSecondaryButton(text As String) As Panel
-        Dim btn As New BufferedPanel With {
-            .Size = New Size(110, 48), .Cursor = Cursors.Hand, .BackColor = CardBg
-        }
-        AddHandler btn.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusLg)
-                    Using br As New SolidBrush(CardBg)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                    Using pen As New Pen(CardBorder, 1.4F)
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                TextRenderer.DrawText(e.Graphics, text, Theme.Bold(11),
-                    p.ClientRectangle, MintDark, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        Return btn
-    End Function
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {

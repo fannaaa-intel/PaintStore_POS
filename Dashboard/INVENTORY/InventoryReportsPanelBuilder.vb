@@ -76,7 +76,6 @@ Public Class InventoryReportsPanelBuilder
     Private Shared _doc As ReportPrinter.ReportDoc
     Private Shared _loadFailed As Boolean = False
 
-    Private Shared _tabHost As FlowLayoutPanel
     Private Shared _filterBar As Panel
     Private Shared _contentHost As Panel
 
@@ -113,15 +112,12 @@ Public Class InventoryReportsPanelBuilder
             .Dock = DockStyle.Fill, .BackColor = MintBg,
             .Padding = New Padding(SIDE_PAD, 4, SIDE_PAD, 20)
         }
-        _filterBar = New Panel With {.Dock = DockStyle.Top, .Height = 56, .BackColor = MintBg}
-        Dim tabRow As Panel = BuildTabRow()
-        tabRow.Dock = DockStyle.Top
+        _filterBar = New Panel With {.Dock = DockStyle.Top, .Height = FilterFields.FIELD_H + Theme.S3 * 2, .BackColor = MintBg}
         Dim titleBar As Panel = BuildTitleBar()
         titleBar.Dock = DockStyle.Top
 
         _container.Controls.Add(_contentHost)
         _container.Controls.Add(_filterBar)
-        _container.Controls.Add(tabRow)
         _container.Controls.Add(titleBar)
         _container.ResumeLayout()
 
@@ -129,92 +125,40 @@ Public Class InventoryReportsPanelBuilder
         Regenerate()
     End Sub
 
+    ' Report tabs on the left, PDF and Print on the right. The page title is
+    ' the shell's breadcrumb.
     Private Shared Function BuildTitleBar() As Panel
-        Dim bar As New Panel With {.BackColor = MintBg, .Height = 76}
-        bar.Controls.Add(New Label With {
-            .Text = "Reports", .Font = Theme.Bold(28),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear,
-            .Location = New Point(SIDE_PAD - 4, 14)
-        })
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
+        Dim bar As New Panel With {.BackColor = MintBg, .Height = top0 + Theme.ControlH}
+
+        Dim tabBar As New FilterTabs(Tabs.Select(Function(t) t.label),
+                                   Math.Max(0, Array.FindIndex(Tabs, Function(t) t.key = _activeTab)))
+        AddHandler tabBar.SelectedChanged,
+            Sub(s, i)
+                Dim key As String = Tabs(i).key
+                If _activeTab = key Then Return
+                _activeTab = key
+                RebuildFilters()
+                Regenerate()
+            End Sub
 
         ' PDF and Print each open a preview first.
-        Dim btnPrint As Button = MakeActionButton("Print", 110, MintDark, MintDeep)
-        Dim btnPdf As Button = MakeActionButton("PDF", 110, MintPrimary, MintDeep)
-        AddHandler btnPrint.Click, Sub() PreviewReport(ReportPrinter.PreviewAction.Print)
-        AddHandler btnPdf.Click, Sub() PreviewReport(ReportPrinter.PreviewAction.SavePdf)
+        Dim btnPrint = AppButton.Create("Print", ButtonVariant.Primary, Icons.Print,
+                                        Sub() PreviewReport(ReportPrinter.PreviewAction.Print))
+        Dim btnPdf = AppButton.Create("PDF", ButtonVariant.Secondary, Icons.Download,
+                                      Sub() PreviewReport(ReportPrinter.PreviewAction.SavePdf))
+        Tips.Set(btnPdf, "Preview, then save as a PDF with signature lines")
+        Tips.Set(btnPrint, "Preview, then print with signature lines")
 
         AddHandler bar.Resize,
             Sub()
-                Dim cy As Integer = (bar.Height - btnPrint.Height) \ 2
-                btnPrint.Location = New Point(bar.Width - btnPrint.Width - SIDE_PAD, cy)
-                btnPdf.Location = New Point(btnPrint.Left - btnPdf.Width - 10, cy)
+                btnPrint.Location = New Point(bar.Width - btnPrint.Width - SIDE_PAD, top0)
+                btnPdf.Location = New Point(btnPrint.Left - btnPdf.Width - Theme.S2, top0)
+                tabBar.Location = New Point(SIDE_PAD, top0 + (Theme.ControlH - tabBar.Height) \ 2)
             End Sub
-        bar.Controls.AddRange({btnPdf, btnPrint})
+        bar.Controls.AddRange({tabBar, btnPdf, btnPrint})
         Return bar
     End Function
-
-    Private Shared Function BuildTabRow() As Panel
-        Dim bar As New Panel With {.BackColor = MintBg, .Height = 52}
-        _tabHost = New FlowLayoutPanel With {
-            .FlowDirection = FlowDirection.LeftToRight, .AutoSize = True, .WrapContents = False,
-            .BackColor = Theme.Clear, .Location = New Point(SIDE_PAD, 6)
-        }
-        For Each t In Tabs
-            Dim key As String = t.key
-            Dim b As New Button With {
-                .Text = t.label, .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-                .Height = 38, .Margin = New Padding(0, 0, 8, 0), .Tag = key,
-                .Font = Theme.Semibold(10)
-            }
-            ' NoPrefix: without it "Damage & Adjustments" draws as "Damage _Adjustments".
-            b.Width = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.NoPrefix).Width + 40
-            b.FlatAppearance.BorderSize = 0
-            AddHandler b.Paint,
-                Sub(s, e)
-                    Dim bb = CType(s, Button)
-                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                    Using bg As New SolidBrush(MintBg)
-                        e.Graphics.FillBackground(bg, bb.ClientRectangle)
-                    End Using
-                    Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                    Using br As New SolidBrush(bb.BackColor)
-                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                    End Using
-                    TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                        TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
-                End Sub
-            AddHandler b.MouseEnter,
-                Sub()
-                    If key <> _activeTab Then
-                        b.BackColor = Theme.Wash
-                        b.Invalidate()
-                    End If
-                End Sub
-            AddHandler b.MouseLeave, Sub() StyleTabs()
-            AddHandler b.Click,
-                Sub()
-                    If _activeTab = key Then Return
-                    _activeTab = key
-                    StyleTabs()
-                    RebuildFilters()
-                    Regenerate()
-                End Sub
-            _tabHost.Controls.Add(b)
-        Next
-        StyleTabs()
-        bar.Controls.Add(_tabHost)
-        Return bar
-    End Function
-
-    Private Shared Sub StyleTabs()
-        If _tabHost Is Nothing Then Return
-        For Each c As Control In _tabHost.Controls
-            Dim active As Boolean = CStr(c.Tag) = _activeTab
-            c.BackColor = If(active, MintPrimary, TabIdle)
-            c.ForeColor = If(active, Theme.White, SubText)
-            c.Invalidate()
-        Next
-    End Sub
 
     ' Every report takes From / To and Category; only Stock Movements has a Type.
     Private Shared Sub RebuildFilters()
@@ -225,11 +169,11 @@ Public Class InventoryReportsPanelBuilder
         _filterBar.Controls.Clear()
 
         Dim x As Integer = SIDE_PAD
-        Const TOP_Y As Integer = 10
+        Const TOP_Y As Integer = Theme.S3
         Dim addLabel As Action(Of String) =
             Sub(text As String)
                 Dim l As New Label With {
-                    .Text = text, .Font = Theme.Semibold(10), .ForeColor = SubText,
+                    .Text = text, .Font = Theme.FontBody, .ForeColor = Theme.N600,
                     .AutoSize = True, .BackColor = Theme.Clear
                 }
                 l.Location = New Point(x, TOP_Y + (FilterFields.FIELD_H - l.PreferredHeight) \ 2)
@@ -746,38 +690,5 @@ Public Class InventoryReportsPanelBuilder
         ReportPrinter.Preview(doc, companyName:=ReportPrinter.CompanyName(),
                               preparedBy:=Session.CurrentFullName, action:=action)
     End Sub
-
-    Private Shared Function MakeActionButton(text As String, width As Integer,
-                                             rest As Color, hover As Color) As Button
-        Dim b As New Button With {
-            .Text = text, .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(10),
-            .ForeColor = Theme.White, .BackColor = rest, .Size = New Size(width, 40),
-            .Cursor = Cursors.Hand, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        b.FlatAppearance.BorderSize = 0
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(bb.Parent.BackColor)
-                    e.Graphics.FillBackground(bg, bb.ClientRectangle)
-                End Using
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle,
-                    bb.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hover)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, rest)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
-    End Function
 
 End Class

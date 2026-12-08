@@ -62,7 +62,7 @@ Public Class InventoryItemListPanelBuilder
     Private Shared ReadOnly CardBg As Color = Theme.White
     ' Tint for the table's column-header band — a touch off white so the header
     ' reads as part of the card rather than as a separate strip above it.
-    Private Shared ReadOnly HeaderBandBg As Color = Theme.N25
+    Private Shared ReadOnly HeaderBandBg As Color = Theme.N100
     ' Must match the radius PanelRenderer.Draw uses for the card border, so the
     ' header band's top corners sit exactly on that curve.
     Private Const CARD_RADIUS As Integer = Theme.RadiusLg
@@ -82,7 +82,8 @@ Public Class InventoryItemListPanelBuilder
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly TileBg As Color = Theme.TileBg
-    Private Shared ReadOnly FieldBg As Color = Theme.N25
+    ' Fill of a read-only or disabled field in the Add/Edit dialog.
+    Private Shared ReadOnly FieldBg As Color = Theme.N50
     Private Shared ReadOnly MintGreen As Color = Theme.Success
     Private Shared ReadOnly AccentYellow As Color = Theme.Caution
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
@@ -91,23 +92,8 @@ Public Class InventoryItemListPanelBuilder
     Private Shared ReadOnly Peso As String = ChrW(8369)
     Private Const PaintCategory As String = "Paint"
 
-    ' Borderless dialog that still casts a native OS drop shadow.
-    Private Class ShadowDialog
-        Inherits Form
-        Public Sub New()
-            SetStyle(ControlStyles.OptimizedDoubleBuffer Or
-                     ControlStyles.AllPaintingInWmPaint Or
-                     ControlStyles.ResizeRedraw, True)
-        End Sub
-        Protected Overrides ReadOnly Property CreateParams As CreateParams
-            Get
-                Const CS_DROPSHADOW As Integer = &H20000
-                Dim cp = MyBase.CreateParams
-                cp.ClassStyle = cp.ClassStyle Or CS_DROPSHADOW
-                Return cp
-            End Get
-        End Property
-    End Class
+    ' Page margin left and right of the KPI row, tabs and table card.
+    Private Shared ReadOnly PAGE_X As Integer = Theme.PagePad
 
     ' Where uploaded product images live (created on demand).
     Private Shared ReadOnly ImageRoot As String =
@@ -153,8 +139,8 @@ Public Class InventoryItemListPanelBuilder
     Private Shared lblSubtitle As Label
     Private Shared lblShowing As Label
     Private Shared searchBox As TextBox
-    Private Shared kpiCards As New List(Of (panel As Panel, status As String, valueLbl As Label))
-    Private Shared chipMap As New Dictionary(Of String, Panel)
+    Private Shared kpiCards As New List(Of (card As KpiCard, status As String))
+    Private Shared catTabs As FilterTabs
     Private Shared activeRows As New List(Of Panel)
 
     ' Thumbnail cache so we don't re-decode the same file on every render.
@@ -172,7 +158,6 @@ Public Class InventoryItemListPanelBuilder
         activeStatus = If(statusFilter, "")
         searchTerm = ""
         kpiCards.Clear()
-        chipMap.Clear()
         activeRows.Clear()
 
         LoadData()
@@ -225,7 +210,7 @@ Public Class InventoryItemListPanelBuilder
         listCard.Controls.Add(colHead)
 
         Dim listHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 8, 24, 20)
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PAGE_X, Theme.S2, PAGE_X, PAGE_X)
         }
         listHost.Controls.Add(listCard)
 
@@ -237,7 +222,6 @@ Public Class InventoryItemListPanelBuilder
         container.ResumeLayout()
 
         RefreshKpiVisuals()
-        RefreshChipVisuals()
         RenderRows()
     End Sub
 
@@ -299,11 +283,7 @@ Public Class InventoryItemListPanelBuilder
     Private Shared Sub ReloadAndRefresh()
         ImageCache.ClearAndDispose(thumbCache, containerRef)
         searchTerm = ""
-        If searchBox IsNot Nothing Then
-            Dim cue As String = CStr(If(searchBox.Tag, ""))
-            searchBox.Text = cue
-            searchBox.ForeColor = FaintText
-        End If
+        If searchBox IsNot Nothing Then searchBox.Text = ""
         LoadData()
         RefreshKpiVisuals()
         RenderRows()
@@ -313,243 +293,110 @@ Public Class InventoryItemListPanelBuilder
     '  TOP REGION
     ' =========================================================================
     Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {.Height = 306 - Theme.KpiSaved - Theme.Dense(0, 22), .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
+        ' Action row (summary, search, Add Item), KPI cards that filter by
+        ' status, then the category tabs. The page title is the shell's
+        ' breadcrumb, so the page no longer repeats it.
+        Dim inset As Integer = Card.Inset
+        Dim actionH As Integer = Theme.ControlH + Theme.S3
+        Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim tabsH As Integer = Theme.ButtonSmH + Theme.S2
+        Dim region As New Panel With {
+            .Height = Theme.Dense(Theme.S5, Theme.S3) + actionH + kpiH + tabsH,
+            .BackColor = Theme.PageBg}
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
 
-        Dim lblTitle As New Label With {
-            .Text = "Item List", .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
         lblSubtitle = New Label With {
-            .Text = SubtitleText(), .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(26, 64)
-        }
-        region.Controls.AddRange({lblTitle, lblSubtitle})
+            .Text = SubtitleText(), .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
 
         ' ---- Search box ----
-        Dim searchWrap As New BufferedPanel With {.Size = New Size(230, 38), .BackColor = CardBg}
-        AddHandler searchWrap.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusMd)
-                    Using br As New SolidBrush(CardBg) : e.Graphics.FillPath(br, path) : End Using
-                    Using pen As New Pen(CardBorder, 1) : e.Graphics.DrawPath(pen, path) : End Using
-                End Using
-            End Sub
-        Dim searchIcon As New Panel With {.Size = New Size(14, 14), .Location = New Point(12, 12), .BackColor = Theme.Clear}
-        AddHandler searchIcon.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(SubText, 1.6F)
-                    e.Graphics.DrawEllipse(pen, 0, 0, 9, 9)
-                    e.Graphics.DrawLine(pen, 9, 9, 13, 13)
-                End Using
-            End Sub
-        searchBox = New TextBox With {
-            .BorderStyle = BorderStyle.None, .Font = Theme.Regular(11),
-            .ForeColor = MintDark, .BackColor = CardBg, .Location = New Point(32, 9), .Width = 186
-        }
-        SetCue(searchBox, "Search name or SKU…")
+        Dim search As New AppTextBox With {
+            .Glyph = Icons.Search, .Placeholder = "Search name or SKU", .Width = Theme.Dense(240, 210)}
+        searchBox = search.Field
         AddHandler searchBox.TextChanged,
             Sub()
-                Dim cue As String = CStr(If(searchBox.Tag, ""))
-                searchTerm = If(searchBox.Text = cue, "", searchBox.Text.Trim())
+                searchTerm = searchBox.Text.Trim()
                 RenderRows()
             End Sub
-        searchWrap.Controls.AddRange({searchIcon, searchBox})
+        AddHandler searchBox.KeyDown,
+            Sub(s, e)
+                If e.KeyCode = Keys.Escape Then searchBox.Text = ""
+            End Sub
 
         ' ---- Add Item button ----
-        Dim btnAdd As New Button With {
-            .Text = "  + Add Item", .Size = New Size(120, 38),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
-            .Font = Theme.SemiboldBold(10), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        btnAdd.FlatAppearance.BorderSize = 0
-        btnAdd.FlatAppearance.MouseOverBackColor = MintDeep
-        RoundControl(btnAdd, Theme.RadiusMd)
-        AddHandler btnAdd.Click, Sub() ShowItemDialog(0, False)
+        Dim btnAdd = AppButton.Create("Add Item", ButtonVariant.Primary, Icons.Add, Sub() ShowItemDialog(0, False))
+        region.Controls.AddRange({lblSubtitle, search, btnAdd})
 
-        region.Controls.AddRange({searchWrap, btnAdd})
-
-        ' Layout: [searchWrap] [+ Add Item]  — right-aligned.
-        Dim PositionTopRight As Action =
-            Sub()
-                btnAdd.Top = 22
-                btnAdd.Left = region.Width - 24 - btnAdd.Width
-
-
-                searchWrap.Top = 22
-                searchWrap.Left = btnAdd.Left - 10 - searchWrap.Width
-            End Sub
-        AddHandler region.Resize, Sub() PositionTopRight()
-        PositionTopRight()
-
-        ' ---- KPI ROW ----
+        ' ---- KPI ROW: a card is a status filter; click it again to clear ----
         Dim kpiRow As New TableLayoutPanel With {
-            .Left = 24, .Top = 92, .Height = Theme.KpiH, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
+            .Left = PAGE_X - inset, .Top = top0 + actionH, .Height = kpiH, .ColumnCount = 4, .RowCount = 1,
+            .BackColor = Theme.PageBg, .Margin = New Padding(0), .Padding = New Padding(0)}
         For i = 0 To 3
             kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25))
         Next
         kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim kpiDef() As (title As String, status As String, clr As Color, sub1 As String, badge As String) = {
-            ("Total Products", "", MintDark, "Active items", "Items"),
-            ("In Stock", "in", MintGreen, "Comfortably above restock", "Good"),
-            ("Low Stock", "low", AccentYellow, "At or near restock level", "Low"),
-            ("Out of Stock", "out", AccentRed, "Zero on hand", "Out")
+        Dim kpiDef() As (caption As String, status As String, foot As String, glyph As String, tone As Tone) = {
+            ("Total products", "", "Active items", Icons.Box, Tone.Brand),
+            ("In stock", "in", "Comfortably above restock", Icons.Completed, Tone.Success),
+            ("Low stock", "low", "At or near restock level", Icons.Warning, Tone.Warning),
+            ("Out of stock", "out", "Zero on hand", Icons.ErrorBadge, Tone.Danger)
         }
-
         For i As Integer = 0 To 3
             Dim kd = kpiDef(i)
-            Dim card As New BufferedPanel With {
-                .Dock = DockStyle.Fill, .BackColor = CardBg, .Cursor = Cursors.Hand,
-                .Margin = New Padding(If(i = 0, 0, 6), 0, If(i = 3, 0, 6), 0)
-            }
+            Dim card As New KpiCard With {
+                .Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = kd.caption,
+                .Glyph = kd.glyph, .ChipTone = kd.tone, .Footnote = kd.foot, .Clickable = True}
+            Tips.Set(card, If(kd.status = "", "Show every item", "Show only " & kd.caption.ToLowerInvariant() & " (click again to clear)"))
             Dim capStatus As String = kd.status
-            AddHandler card.Paint, Sub(s, e) PaintKpiCard(CType(s, Panel), e, capStatus = activeStatus)
-
-            Dim lblK As New Label With {
-                .Text = kd.title, .Font = Theme.Regular(11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-            }
-            Dim lblV As New Label With {
-                .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize),
-                .ForeColor = kd.clr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
-            }
-            Dim lblS As New Label With {
-                .Text = kd.sub1, .Font = Theme.Regular(10),
-                .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-            }
-            card.Controls.AddRange({lblK, lblV, lblS})
-
-            If kd.badge <> "" Then
-                Dim badge As New Label With {
-                    .Text = kd.badge, .Font = Theme.Bold(9),
-                    .ForeColor = kd.clr, .BackColor = TileBg, .AutoSize = True,
-                    .Padding = New Padding(6, 3, 6, 3), .Anchor = AnchorStyles.Right Or AnchorStyles.Top
-                }
-                card.Controls.Add(badge)
-                AddHandler card.Resize,
-                    Sub()
-                        badge.Left = card.Width - badge.Width - 14
-                        badge.Top = Theme.KpiCaptionTop
-                    End Sub
-            End If
-
-            Dim onClick As EventHandler =
+            AddHandler card.Click,
                 Sub(s, e)
                     activeStatus = If(activeStatus = capStatus, "", capStatus)
                     RefreshKpiVisuals()
                     RenderRows()
                 End Sub
-            AddHandler card.Click, onClick
-            For Each child As Control In card.Controls
-                child.Cursor = Cursors.Hand
-                AddHandler child.Click, onClick
-            Next
-
-            kpiCards.Add((card, kd.status, lblV))
+            kpiCards.Add((card, kd.status))
             kpiRow.Controls.Add(card, i, 0)
         Next
-        AddHandler region.Resize, Sub() kpiRow.Width = region.Width - 48
-        kpiRow.Width = region.Width - 48
         region.Controls.Add(kpiRow)
+        ' The search box reserves an (unused) error line below itself; keep
+        ' the cards above it so it cannot cover their top edge.
+        kpiRow.BringToFront()
 
-        ' ---- CATEGORY CHIPS ----
-        Dim chipFlow As New FlowLayoutPanel With {
-            .Left = 22, .Top = 92 + Theme.KpiH + Theme.Dense(16, 10), .Height = 44, .AutoSize = False, .WrapContents = False,
-            .BackColor = Theme.Clear, .Padding = New Padding(0),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
-        AddHandler region.Resize, Sub() chipFlow.Width = region.Width - 44
-        chipFlow.Width = region.Width - 44
+        ' ---- CATEGORY TABS ----
+        Dim names As New List(Of String) From {"All"}
+        names.AddRange(categories.Select(Function(c) c.name))
+        Dim sel As Integer = Math.Max(0, names.IndexOf(activeCategory))
+        catTabs = New FilterTabs(names, sel)
+        AddHandler catTabs.SelectedChanged,
+            Sub(s, i)
+                activeCategory = If(i = 0, "", catTabs.SelectedText)
+                RenderRows()
+            End Sub
+        region.Controls.Add(catTabs)
 
-        chipFlow.Controls.Add(MakeChip("All", ""))
-        For Each c In categories
-            chipFlow.Controls.Add(MakeChip(c.name, c.name))
-        Next
-        region.Controls.Add(chipFlow)
-
+        Dim layoutTop As Action =
+            Sub()
+                Dim w As Integer = region.Width - PAGE_X * 2
+                btnAdd.Location = New Point(PAGE_X + w - btnAdd.Width, top0)
+                search.Location = New Point(btnAdd.Left - Theme.S2 - search.Width, top0)
+                lblSubtitle.Location = New Point(PAGE_X, top0 + (Theme.ControlH - lblSubtitle.Height) \ 2)
+                kpiRow.Width = w + inset * 2
+                catTabs.Location = New Point(PAGE_X, kpiRow.Bottom + Theme.S1)
+            End Sub
+        AddHandler region.Resize, Sub() layoutTop()
+        layoutTop()
         Return region
     End Function
 
     Private Shared Function SubtitleText() As String
         Return items.Count.ToString() & If(items.Count = 1, " active product", " active products") &
-               "   " & ChrW(8226) & "   Inventory catalog"
+               "   ·   Inventory catalog"
     End Function
-
-    ' =========================================================================
-    '  CATEGORY CHIPS
-    ' =========================================================================
-    Private Shared Function MakeChip(text As String, catKey As String) As Panel
-        Dim font As Font = Theme.Bold(10)
-        Dim w As Integer = TextRenderer.MeasureText(text, font).Width + 28
-        Dim chip As New BufferedPanel With {
-            .Size = New Size(w, 30), .Margin = New Padding(0, 0, 8, 0), .Cursor = Cursors.Hand,
-            .BackColor = Theme.Clear, .Tag = catKey
-        }
-        Dim lbl As New Label With {
-            .Text = text, .Font = font, .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear, .ForeColor = MintDark
-        }
-        AddHandler chip.Paint,
-            Sub(s, e)
-                Dim p = CType(s, Panel)
-                Dim isActive As Boolean = (catKey = activeCategory)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path = RoundRect(New Rectangle(0, 0, p.Width - 1, p.Height - 1), Theme.RadiusXl)
-                    Using br As New SolidBrush(If(isActive, MintDark, TileBg)) : e.Graphics.FillPath(br, path) : End Using
-                End Using
-            End Sub
-        chip.Controls.Add(lbl)
-
-        Dim onClick As EventHandler =
-            Sub(s, e)
-                activeCategory = catKey
-                RefreshChipVisuals()
-                RenderRows()
-            End Sub
-        AddHandler chip.Click, onClick
-        AddHandler lbl.Click, onClick
-        chipMap(catKey) = chip
-        Return chip
-    End Function
-
-    Private Shared Sub RefreshChipVisuals()
-        For Each kv In chipMap
-            Dim chip = kv.Value
-            chip.Invalidate()
-            For Each c As Control In chip.Controls
-                If TypeOf c Is Label Then c.ForeColor = If(kv.Key = activeCategory, Theme.White, MintDark)
-            Next
-        Next
-    End Sub
 
     ' =========================================================================
     '  KPI VISUALS
     ' =========================================================================
-    Private Shared Sub PaintKpiCard(panel As Panel, e As PaintEventArgs, active As Boolean)
-        Dim g = e.Graphics
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Dim rect As New Rectangle(1, 1, panel.Width - 3, panel.Height - 3)
-        Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-        Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
-            Using sp = RoundRect(shadowRect, Theme.RadiusLg)
-                g.FillPath(shadowBrush, sp)
-            End Using
-        End Using
-        Using path = RoundRect(rect, Theme.RadiusLg)
-            Using br As New SolidBrush(If(active, TileBg, CardBg)) : g.FillPath(br, path) : End Using
-            Using pen As New Pen(If(active, MintPrimary, Theme.N200), If(active, 2.0F, 1.0F))
-                g.DrawPath(pen, path)
-            End Using
-        End Using
-    End Sub
-
     Private Shared Sub RefreshKpiVisuals()
         Dim total = items.Count
         Dim inStock = items.Where(Function(p) Not LowStockAlert.NeedsRestock(p.StockQty, p.ReorderLevel)).Count()
@@ -557,8 +404,10 @@ Public Class InventoryItemListPanelBuilder
         Dim outOfStock = items.Where(Function(p) p.StockQty <= 0).Count()
         Dim vals() As Integer = {total, inStock, low, outOfStock}
         For i = 0 To kpiCards.Count - 1
-            kpiCards(i).valueLbl.Text = vals(i).ToString()
-            kpiCards(i).panel.Invalidate()
+            kpiCards(i).card.Value = vals(i)
+            ' The selected filter card gets the Brand outline; "Total" is
+            ' selected when no status filter is on.
+            kpiCards(i).card.Selected = (kpiCards(i).status = activeStatus)
         Next
         If lblSubtitle IsNot Nothing Then lblSubtitle.Text = SubtitleText()
     End Sub
@@ -572,7 +421,7 @@ Public Class InventoryItemListPanelBuilder
         ' this strip in the page tone made the card look open at the top, as if the
         ' header sat outside the box. The tint is drawn in Paint below, clipped to
         ' the card's top corner radius so the border stays closed.
-        Dim head As New BufferedPanel With {.Height = 40, .BackColor = Theme.Clear, .Padding = New Padding(0)}
+        Dim head As New BufferedPanel With {.Height = Theme.HeaderRowH, .BackColor = Theme.Clear, .Padding = New Padding(0)}
         Dim inner As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 6, .RowCount = 1,
             .BackColor = Theme.Clear, .Padding = New Padding(16, 0, 16, 0)
@@ -590,13 +439,11 @@ Public Class InventoryItemListPanelBuilder
         ' default 3px cell margin shifts header text off its column. Col 0 is
         ' padded to clear the row thumbnail so PRODUCT sits over the item name.
         For i = 0 To 5
-            inner.Controls.Add(New Label With {
-                .Text = titles(i).t, .Font = Theme.Bold(8.5F),
-                .ForeColor = SubText, .Dock = DockStyle.Fill, .TextAlign = titles(i).align,
-                .BackColor = Theme.Clear,
-                .Margin = New Padding(0),
-                .Padding = New Padding(If(i = 0, 52, 0), 0, 0, 0)
-            }, i, 0)
+            Dim h As Label = TableStyle.HeaderLabel(titles(i).t, titles(i).align)
+            h.Dock = DockStyle.Fill
+            h.Margin = New Padding(0)
+            h.Padding = New Padding(If(i = 0, 52, 0), 0, 0, 0)
+            inner.Controls.Add(h, i, 0)
         Next
         head.Controls.Add(inner)
         AddHandler head.Paint,
@@ -678,10 +525,13 @@ Public Class InventoryItemListPanelBuilder
         Dim list = FilteredItems()
 
         If list.Count = 0 Then
-            Dim empty As New Label With {
-                .Text = "No products match your filters.", .Font = Theme.Regular(11),
-                .ForeColor = SubText, .AutoSize = True, .Location = New Point(20, 24), .BackColor = Theme.Clear
-            }
+            Dim empty As EmptyState
+            If items.Count = 0 Then
+                empty = EmptyState.Create("No products yet", "Add your first item to start the catalog.", Icons.Box)
+            Else
+                empty = EmptyState.Create("No products match", "Try another category, status or search.", Icons.Search)
+            End If
+            empty.Dock = DockStyle.Fill
             rowsHost.Controls.Add(empty)
         Else
             Dim top As Integer = 0
@@ -866,12 +716,7 @@ Public Class InventoryItemListPanelBuilder
         ' Col 4 — status badge (center)
         Dim cStatus As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim st = StatusOf(it)
-        Dim badge As New Label With {
-            .Text = st.text, .Font = Theme.Bold(8.5F),
-            .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
-            .Padding = New Padding(10, 4, 10, 4), .TextAlign = ContentAlignment.MiddleCenter
-        }
-        RoundLabel(badge, Theme.RadiusLg)
+        Dim badge As New StatusBadge With {.Text = st.text}
         cStatus.Controls.Add(badge)
         AddHandler cStatus.Resize,
             Sub()
@@ -972,54 +817,45 @@ Public Class InventoryItemListPanelBuilder
 
         Dim pickedImagePath As String = If(existing IsNot Nothing, existing.ImagePath, "")
 
-        Dim f As New ShadowDialog With {
+        ' Same frame as every dialog (DialogShell): white card, RadiusXl corners,
+        ' scrim behind, a chip + title header and an N25 footer band.
+        Dim f As New Form With {
             .FormBorderStyle = FormBorderStyle.None, .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False, .Width = 540, .Height = 732,
-            .MinimizeBox = False, .MaximizeBox = False,
-            .KeyPreview = True, .Padding = New Padding(2)
+            .BackColor = Theme.N0, .ShowInTaskbar = False, .Width = 540, .Height = 732,
+            .MinimizeBox = False, .MaximizeBox = False, .Font = Theme.FontBody,
+            .KeyPreview = True, .Padding = New Padding(0)
         }
-        AddHandler f.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.None
-                Using pen As New Pen(Theme.N300, 1)
-                    e.Graphics.DrawRectangle(pen, 0, 0, f.Width - 1, f.Height - 1)
-                End Using
-                Using pen As New Pen(Theme.N100, 1)
-                    e.Graphics.DrawRectangle(pen, 1, 1, f.Width - 3, f.Height - 3)
-                End Using
-            End Sub
+        Dim dwmRounded As Boolean = False
+        AddHandler f.Paint, Sub(s, e) ModalFrame.DrawOutline(e.Graphics, f, dwmRounded)
 
-        ' ---- Gradient header band ----
-        Dim header As New Panel With {.Dock = DockStyle.Top, .Height = 86, .BackColor = MintDark}
+        Dim titleText As String = If(viewOnly, "Product Details", If(editing, "Edit Item", "Add Item"))
+        f.Text = titleText
+        Dim headerSub As String = If(viewOnly, "Read-only view", "Fill in the product information below")
+        Dim headH As Integer = Theme.Dense(76, 68)
+        Dim header As New BufferedPanel With {.Dock = DockStyle.Top, .Height = headH, .BackColor = Theme.N0}
         AddHandler header.Paint,
             Sub(s, e)
-                If header.Width <= 0 Then Return
-                Using lg As New LinearGradientBrush(header.ClientRectangle, MintDark, MintDeep, 25.0F)
-                    e.Graphics.FillBackground(lg, header.ClientRectangle)
+                Dim g = e.Graphics
+                Dim chip As Integer = 36
+                Dim x As Integer = ModalFrame.DrawChip(g, 28, (headH - chip) \ 2, Tone.Brand,
+                                                       If(viewOnly, Icons.Eye, If(editing, Icons.Edit, Icons.Box)), chip)
+                Dim w As Integer = header.Width - x - 64
+                TextRenderer.DrawText(g, titleText, Theme.FontH2, New Rectangle(x, 0, w, headH \ 2 + 1), Theme.N900,
+                    TextFormatFlags.Left Or TextFormatFlags.Bottom Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+                TextRenderer.DrawText(g, headerSub, Theme.FontSmall, New Rectangle(x, headH \ 2 + 2, w, headH \ 2 - 2), Theme.N500,
+                    TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix)
+                Using pen As New Pen(Theme.N150, 1)
+                    g.DrawLine(pen, 0, headH - 1, header.Width, headH - 1)
                 End Using
             End Sub
-        Dim titleText As String = If(viewOnly, "Product Details", If(editing, "Edit Item", "Add Item"))
-        Dim headerSub As String = If(viewOnly, "Read-only view", "Fill in the product information below")
-        Dim lblHdr As New Label With {
-            .Text = titleText, .Font = Theme.Bold(16),
-            .ForeColor = Theme.White, .AutoSize = True, .Location = New Point(28, 20), .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = headerSub, .Font = Theme.Regular(9.5F), .ForeColor = Theme.Brand100,
-            .AutoSize = True, .Location = New Point(29, 50), .BackColor = Theme.Clear
-        }
-        header.Controls.AddRange({lblHdr, lblSub})
 
-        Dim btnX As New Label With {
-            .Text = ChrW(10005).ToString(), .Font = Theme.Regular(12), .ForeColor = Theme.Brand100,
-            .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
-        }
-        AddHandler btnX.Click, Sub() f.Close()
-        AddHandler btnX.MouseEnter, Sub() btnX.ForeColor = Theme.White
-        AddHandler btnX.MouseLeave, Sub() btnX.ForeColor = Theme.Brand100
+        Dim btnX = AppButton.IconOnly(Icons.Close, "Close (Esc)", ButtonVariant.Ghost, Sub() f.Close())
+        btnX.TabStop = False
+        btnX.SurfaceColor = Theme.N0
+        header.Width = f.Width
+        btnX.Location = New Point(header.Width - btnX.Width - Theme.S4, (headH - btnX.Height) \ 2)
+        btnX.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         header.Controls.Add(btnX)
-        AddHandler header.Resize, Sub() btnX.Location = New Point(header.Width - 36, 16)
-        btnX.Location = New Point(header.Width - 36, 16)
         f.Controls.Add(header)
 
         ' ---- Scrollable body ----
@@ -1069,27 +905,23 @@ Public Class InventoryItemListPanelBuilder
         body.Controls.Add(mediaCard)
 
         Dim lblMediaTitle As New Label With {
-            .Text = "Appearance", .Font = Theme.Bold(9.5F),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(16, 14), .BackColor = Theme.Clear
+            .Text = "Appearance", .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(16, 14), .BackColor = Theme.Clear
         }
         Dim lblMediaHint As New Label With {
-            .Text = "", .Font = Theme.Regular(8.5F), .ForeColor = SubText,
+            .Text = "", .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = True, .Location = New Point(16, 34), .BackColor = Theme.Clear
         }
         mediaCard.Controls.AddRange({lblMediaTitle, lblMediaHint})
 
         ' --- Colour controls (Paint) ---
-        Dim swColor As New Panel With {.Size = New Size(84, 84), .Location = New Point(16, 62), .BackColor = MintPrimary, .Cursor = Cursors.Hand}
+        Dim swColor As New Panel With {.Size = New Size(84, 84), .Location = New Point(16, 62), .BackColor = FieldBg, .Cursor = Cursors.Hand}
         Dim txtHex As New TextBox With {
-            .Font = Theme.Regular(11), .Location = New Point(116, 70), .Width = 150,
-            .BorderStyle = BorderStyle.FixedSingle, .ForeColor = MintDark
+            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None, .ForeColor = Theme.N900, .BackColor = Theme.N0
         }
-        Dim btnPick As New Button With {
-            .Text = "Pick colour", .Size = New Size(120, 34), .Location = New Point(116, 104),
-            .FlatStyle = FlatStyle.Flat, .BackColor = CardBg, .ForeColor = MintDark,
-            .Font = Theme.Semibold(9), .Cursor = Cursors.Hand
-        }
-        btnPick.FlatAppearance.BorderColor = CardBorder
+        Dim btnPick As Button = AppButton.Create("Pick colour", ButtonVariant.Secondary, Icons.Edit, Nothing, AppButtonSize.Sm)
+        btnPick.Location = New Point(116, 110)
+        CType(btnPick, AppButton).SurfaceColor = FieldBg
         AddHandler swColor.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
@@ -1109,22 +941,18 @@ Public Class InventoryItemListPanelBuilder
             End Sub
         AddHandler btnPick.Click, Sub() openColorPicker()
         AddHandler swColor.Click, Sub() openColorPicker()
-        mediaCard.Controls.AddRange({swColor, txtHex, btnPick})
+        mediaCard.Controls.Add(swColor)
+        FramedBox(mediaCard, 116, 64, 150, txtHex)
+        mediaCard.Controls.Add(btnPick)
 
         ' --- Image controls (non-Paint) ---
         Dim imgBox As New Panel With {.Size = New Size(120, 120), .Location = New Point(16, 40), .BackColor = CardBg, .Cursor = Cursors.Hand}
-        Dim btnBrowse As New Button With {
-            .Text = "Choose image…", .Size = New Size(150, 34), .Location = New Point(152, 56),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(9), .Cursor = Cursors.Hand
-        }
-        btnBrowse.FlatAppearance.BorderSize = 0
-        Dim btnRemove As New Button With {
-            .Text = "Remove", .Size = New Size(150, 30), .Location = New Point(152, 94),
-            .FlatStyle = FlatStyle.Flat, .BackColor = CardBg, .ForeColor = AccentRed,
-            .Font = Theme.Semibold(9), .Cursor = Cursors.Hand
-        }
-        btnRemove.FlatAppearance.BorderColor = CardBorder
+        Dim btnBrowse As Button = AppButton.Create("Choose image", ButtonVariant.Secondary, Icons.Folder, Nothing, AppButtonSize.Sm)
+        btnBrowse.Location = New Point(152, 60)
+        CType(btnBrowse, AppButton).SurfaceColor = FieldBg
+        Dim btnRemove As Button = AppButton.Create("Remove", ButtonVariant.DangerGhost, Icons.Delete, Nothing, AppButtonSize.Sm)
+        btnRemove.Location = New Point(152, 60 + Theme.ButtonSmH + Theme.S2)
+        CType(btnRemove, AppButton).SurfaceColor = FieldBg
         AddHandler imgBox.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
@@ -1183,7 +1011,7 @@ Public Class InventoryItemListPanelBuilder
             Sub()
                 Dim isPaint As Boolean = String.Equals(CStr(If(cboCat.SelectedItem, "")), PaintCategory, StringComparison.OrdinalIgnoreCase)
                 swColor.Visible = isPaint
-                txtHex.Visible = isPaint
+                txtHex.Parent.Visible = isPaint     ' the field's framed box
                 btnPick.Visible = isPaint AndAlso Not viewOnly
                 imgBox.Visible = Not isPaint
                 btnBrowse.Visible = (Not isPaint) AndAlso Not viewOnly
@@ -1194,15 +1022,15 @@ Public Class InventoryItemListPanelBuilder
                     If isPaint Then
                         txtType.Enabled = True
                         txtType.ReadOnly = False
-                        txtType.BackColor = Theme.White
-                        txtType.ForeColor = MintDark
+                        txtType.BackColor = Theme.N0
+                        txtType.ForeColor = Theme.N900
                         If txtType.Text = "Not applicable for this category" Then txtType.Text = ""
                     Else
                         txtType.Text = "Not applicable for this category"
                         txtType.ReadOnly = True
                         txtType.Enabled = False
                         txtType.BackColor = FieldBg
-                        txtType.ForeColor = FaintText
+                        txtType.ForeColor = Theme.N500
                     End If
                 End If
             End Sub
@@ -1217,7 +1045,7 @@ Public Class InventoryItemListPanelBuilder
 
         txtSku.ReadOnly = True
         txtSku.BackColor = FieldBg
-        txtSku.ForeColor = SubText
+        txtSku.ForeColor = Theme.N600
         txtSku.TabStop = False
 
         AddHandler cboCat.SelectedIndexChanged,
@@ -1244,8 +1072,8 @@ Public Class InventoryItemListPanelBuilder
         ' Says what the number does, so it is not mistaken for an order quantity.
         If Not viewOnly Then
             body.Controls.Add(New Label With {
-                .Text = "Low-stock alert at or below this qty",
-                .Font = Theme.Regular(7.5F), .ForeColor = FaintText,
+                .Text = "Alert at or below this qty",
+                .Font = Theme.FontSmall, .ForeColor = Theme.N500,
                 .AutoSize = True, .Location = New Point(rightX, y + 50), .BackColor = Theme.Clear
             })
         End If
@@ -1255,10 +1083,11 @@ Public Class InventoryItemListPanelBuilder
         ' so every unit on the shelf has a logged movement behind it.
         If Not viewOnly Then
             numStock.Enabled = False
+            numStock.BackColor = FieldBg
             Dim lblStockLock As New Label With {
-                .Text = If(editing, "Locked " & ChrW(8226) & " change in Stock Adjustment",
-                                    "Starts at 0 " & ChrW(8226) & " add the first stock in Stock Adjustment"),
-                .Font = Theme.Regular(7.5F), .ForeColor = FaintText,
+                .Text = If(editing, "Locked  ·  change in Stock Adjustment",
+                                    "Starts at 0  ·  set in Stock Adjustment"),
+                .Font = Theme.FontSmall, .ForeColor = Theme.N500,
                 .AutoSize = True, .Location = New Point(L, y + 50), .BackColor = Theme.Clear
             }
             body.Controls.Add(lblStockLock)
@@ -1271,31 +1100,20 @@ Public Class InventoryItemListPanelBuilder
         y += 16
 
         ' ---- Footer with buttons ----
-        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = 72, .BackColor = CardBg}
+        Dim footer As New Panel With {.Dock = DockStyle.Bottom, .Height = Theme.ControlH + Theme.S4 * 2, .BackColor = Theme.N25}
         AddHandler footer.Paint,
             Sub(s, e)
-                Using pen As New Pen(CardBorder, 1) : e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0) : End Using
+                Using pen As New Pen(Theme.N150, 1) : e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0) : End Using
             End Sub
-        Dim btnCancel As New Button With {
-            .Text = If(viewOnly, "Close", "Cancel"), .Size = New Size(120, 42),
-            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N50, .ForeColor = MintDark,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-        RoundControl(btnCancel, Theme.RadiusMd)
-        AddHandler btnCancel.Click, Sub() f.Close()
+        Dim btnCancel As AppButton = AppButton.Create(If(viewOnly, "Close", "Cancel"), ButtonVariant.Secondary, "", Sub() f.Close())
+        btnCancel.Width = Math.Max(96, btnCancel.Width)
+        btnCancel.SurfaceColor = Theme.N25
         footer.Controls.Add(btnCancel)
 
-        Dim btnSave As Button = Nothing
+        Dim btnSave As AppButton = Nothing
         If Not viewOnly Then
-            btnSave = New Button With {
-                .Text = If(editing, "Save Changes", "Add Item"), .Size = New Size(140, 42),
-                .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
-                .Font = Theme.SemiboldBold(10), .Cursor = Cursors.Hand
-            }
-            btnSave.FlatAppearance.BorderSize = 0
-            btnSave.FlatAppearance.MouseOverBackColor = MintDeep
-            RoundControl(btnSave, Theme.RadiusMd)
+            btnSave = AppButton.Create(If(editing, "Save Changes", "Add Item"), ButtonVariant.Primary, Icons.Check)
+            btnSave.SurfaceColor = Theme.N25
             AddHandler btnSave.Click,
                 Sub()
                     Dim isPaint As Boolean = String.Equals(CStr(If(cboCat.SelectedItem, "")), PaintCategory, StringComparison.OrdinalIgnoreCase)
@@ -1307,27 +1125,26 @@ Public Class InventoryItemListPanelBuilder
                                 hexToSave, imgToSave, txtPrice, txtCost, numReorder, newId) Then
                         f.Close()
                         ReloadAndRefresh()
-                        If newId > 0 Then OfferFirstStock(newId, txtName.Text.Trim())
+                        If newId > 0 Then
+                            OfferFirstStock(newId, txtName.Text.Trim())
+                        Else
+                            Toast.Success(containerRef, "Changes to " & txtName.Text.Trim() & " saved.")
+                        End If
                     End If
                 End Sub
             footer.Controls.Add(btnSave)
         End If
 
-        Dim btnDelete As Button = Nothing
+        Dim btnDelete As AppButton = Nothing
         If editing AndAlso Not viewOnly Then
-            btnDelete = New Button With {
-                .Text = "Delete", .Size = New Size(110, 42),
-                .FlatStyle = FlatStyle.Flat, .BackColor = Theme.DangerBg, .ForeColor = AccentRed,
-                .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
-            }
-            btnDelete.FlatAppearance.BorderSize = 0
-            btnDelete.FlatAppearance.MouseOverBackColor = Theme.DangerBg
-            RoundControl(btnDelete, Theme.RadiusMd)
+            btnDelete = AppButton.Create("Delete", ButtonVariant.DangerGhost, Icons.Delete)
+            btnDelete.SurfaceColor = Theme.N25
             AddHandler btnDelete.Click,
                 Sub()
                     If DeleteItem(productId, txtName.Text.Trim()) Then
                         f.Close()
                         ReloadAndRefresh()
+                        Toast.Success(containerRef, txtName.Text.Trim() & " deleted.")
                     End If
                 End Sub
             footer.Controls.Add(btnDelete)
@@ -1344,13 +1161,14 @@ Public Class InventoryItemListPanelBuilder
 
         Dim layoutFooter As Action =
             Sub()
+                Dim top As Integer = Theme.S4
                 If btnSave IsNot Nothing Then
-                    btnSave.Location = New Point(footer.Width - 24 - btnSave.Width, 16)
-                    btnCancel.Location = New Point(btnSave.Left - 12 - btnCancel.Width, 16)
+                    btnSave.Location = New Point(footer.Width - 28 - btnSave.Width, top)
+                    btnCancel.Location = New Point(btnSave.Left - Theme.S2 - btnCancel.Width, top)
                 Else
-                    btnCancel.Location = New Point(footer.Width - 24 - btnCancel.Width, 16)
+                    btnCancel.Location = New Point(footer.Width - 28 - btnCancel.Width, top)
                 End If
-                If btnDelete IsNot Nothing Then btnDelete.Location = New Point(24, 16)
+                If btnDelete IsNot Nothing Then btnDelete.Location = New Point(28, top)
             End Sub
         AddHandler footer.Resize, Sub() layoutFooter()
         layoutFooter()
@@ -1384,7 +1202,7 @@ Public Class InventoryItemListPanelBuilder
         ' hardcoded guess. Edit mode is taller than view mode (it adds the stock
         ' lock hint), and hand-computed heights kept leaving dead space above the
         ' footer or forcing a needless scrollbar. y is the true content bottom.
-        Dim chromeH As Integer = header.Height + footer.Height + f.Padding.Vertical
+        Dim chromeH As Integer = header.Height + footer.Height
         Dim wantH As Integer = y + chromeH
         Dim maxH As Integer = Screen.FromPoint(Cursor.Position).WorkingArea.Height - 40
         f.Height = Math.Min(wantH, maxH)
@@ -1395,6 +1213,8 @@ Public Class InventoryItemListPanelBuilder
                 f.Invalidate(True)
                 f.Update()
             End Sub
+        dwmRounded = ModalFrame.RoundCorners(f, Theme.RadiusXl)
+        ModalFrame.Attach(f)
         f.ShowDialog()
     End Sub
 
@@ -1545,11 +1365,11 @@ Public Class InventoryItemListPanelBuilder
         If productId <= 0 Then Return False
 
         Dim shownName As String = If(String.IsNullOrEmpty(productName), "this product", """" & productName & """")
-        If AppModal.Show(
+        If Not AppModal.Confirm(
             "Delete " & shownName & "?" & Environment.NewLine & Environment.NewLine &
             "It will be removed from the item list and the POS catalog. Past sales and " &
             "reports that reference it are kept intact.",
-            "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+            "Confirm Delete", "Delete", danger:=True) Then
             Return False
         End If
 
@@ -1631,44 +1451,64 @@ Public Class InventoryItemListPanelBuilder
     ' =========================================================================
     '  DIALOG FIELD HELPERS
     ' =========================================================================
+    ' A field: Small Semibold caption, then the input inside a painted
+    ' rounded box (N400 border, Brand600 when focused), like AppTextBox.
     Private Shared Function AddField(host As Control, caption As String, x As Integer, y As Integer, w As Integer) As TextBox
-        host.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Bold(9), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(x, y), .BackColor = Theme.Clear
-        })
+        host.Controls.Add(DialogShell.FieldLabel(caption, x, y))
         Dim tb As New TextBox With {
-            .Font = Theme.Regular(10.5F), .Location = New Point(x, y + 22), .Width = w,
-            .BorderStyle = BorderStyle.FixedSingle, .ForeColor = MintDark
+            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
+            .ForeColor = Theme.N900, .BackColor = Theme.N0
         }
-        host.Controls.Add(tb)
+        FramedBox(host, x, y + 22, w, tb)
         Return tb
     End Function
 
     Private Shared Function AddCombo(host As Control, caption As String, x As Integer, y As Integer, w As Integer) As ComboBox
-        host.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Bold(9), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(x, y), .BackColor = Theme.Clear
-        })
+        host.Controls.Add(DialogShell.FieldLabel(caption, x, y))
         Dim cbo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.Regular(10.5F),
-            .Location = New Point(x, y + 22), .Width = w, .FlatStyle = FlatStyle.Flat
+            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N0, .ForeColor = Theme.N900
         }
-        host.Controls.Add(cbo)
+        FramedBox(host, x, y + 22, w, cbo)
         Return cbo
     End Function
 
     Private Shared Function AddNumeric(host As Control, caption As String, x As Integer, y As Integer, w As Integer, lo As Integer, hi As Integer) As NumericUpDown
-        host.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Bold(9), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(x, y), .BackColor = Theme.Clear
-        })
+        host.Controls.Add(DialogShell.FieldLabel(caption, x, y))
         Dim n As New NumericUpDown With {
-            .Font = Theme.Regular(10.5F), .Location = New Point(x, y + 22), .Width = w,
-            .Minimum = lo, .Maximum = hi, .BorderStyle = BorderStyle.FixedSingle
+            .Font = Theme.Regular(10.5F), .Minimum = lo, .Maximum = hi,
+            .BorderStyle = BorderStyle.None, .BackColor = Theme.N0, .ForeColor = Theme.N900
         }
-        host.Controls.Add(n)
+        FramedBox(host, x, y + 22, w, n)
         Return n
     End Function
+
+    ' Hosts an input in a ControlH-tall rounded box. The box takes the input's
+    ' fill (so a read-only field shows FieldBg edge to edge) and repaints its
+    ' border on focus, enable and colour changes.
+    Private Shared Sub FramedBox(host As Control, x As Integer, y As Integer, w As Integer, inner As Control)
+        Dim h As Integer = Theme.ControlH
+        Dim box As New BufferedPanel With {
+            .Location = New Point(x, y), .Size = New Size(w, h), .BackColor = host.BackColor}
+        AddHandler box.Paint,
+            Sub(s, e)
+                Surface.HighQuality(e.Graphics)
+                Dim r As New Rectangle(0, 0, box.Width - 1, box.Height - 1)
+                Surface.Fill(e.Graphics, r, Theme.RadiusMd, inner.BackColor)
+                Dim focused As Boolean = inner.ContainsFocus
+                Dim edge As Color = If(focused, Theme.Brand600, If(inner.Enabled, Theme.N400, Theme.N200))
+                Surface.Stroke(e.Graphics, r, Theme.RadiusMd, edge, If(focused, 1.5F, 1.0F))
+            End Sub
+        Dim pad As Integer = If(TypeOf inner Is ComboBox, 4, Theme.S3)
+        inner.Width = w - pad * 2 + If(TypeOf inner Is NumericUpDown, Theme.S3 - 4, 0)
+        inner.Location = New Point(pad, (h - inner.Height) \ 2)
+        AddHandler inner.GotFocus, Sub() box.Invalidate()
+        AddHandler inner.LostFocus, Sub() box.Invalidate()
+        AddHandler inner.EnabledChanged, Sub() box.Invalidate()
+        AddHandler inner.BackColorChanged, Sub() box.Invalidate()
+        box.Controls.Add(inner)
+        host.Controls.Add(box)
+    End Sub
 
     ' =========================================================================
     '  SMALL HELPERS

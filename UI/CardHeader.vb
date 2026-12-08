@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Windows.Forms
 
 ' =============================================================================
@@ -11,6 +11,8 @@ Imports System.Windows.Forms
 '
 '  Everything is painted, so the strip takes no focus and adds no child
 '  controls; the card's rounded corner shows through its clear background.
+'  A caller that adds a link at the right passes reserveRight so the title
+'  and subtitle end before it.
 ' =============================================================================
 Public NotInheritable Class CardHeader
 
@@ -25,7 +27,8 @@ Public NotInheritable Class CardHeader
     End Property
 
     Public Shared Function Create(title As String, glyph As String, Optional subtitle As String = "",
-                                  Optional tone As Tone = Tone.Brand) As Panel
+                                  Optional tone As Tone = Tone.Brand,
+                                  Optional reserveRight As Integer = 0) As Panel
         Dim header As New BufferedPanel With {
             .Height = CardHeader.Height, .Dock = DockStyle.Top, .BackColor = Theme.Clear,
             .Margin = New Padding(0), .TabStop = False}
@@ -35,7 +38,7 @@ Public NotInheritable Class CardHeader
                 Dim g = e.Graphics
                 Dim h As Integer = header.Height
                 Dim x As Integer = ModalFrame.DrawChip(g, Theme.S4, (h - chipPx) \ 2, tone, glyph, chipPx)
-                Dim w As Integer = header.Width - x - Theme.S4
+                Dim w As Integer = header.Width - x - Theme.S4 - reserveRight
                 Dim flags As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.SingleLine Or
                                                TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix
                 If String.IsNullOrEmpty(subtitle) Then

@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Globalization
 Imports System.Windows.Forms
@@ -128,9 +128,8 @@ Public Class LowStockChart
         g.SmoothingMode = SmoothingMode.AntiAlias
 
         If _items.Count = 0 Then
-            TextRenderer.DrawText(g, "Every item is comfortably above its restock level.", Theme.Regular(10.5F),
-                                  ClientRectangle, DashChartColors.Ink2,
-                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            EmptyState.DrawEmpty(g, ClientRectangle, Icons.Completed, "All stocked up",
+                                 "Every item is comfortably above its restock level.")
             Return
         End If
 
@@ -342,9 +341,8 @@ Public Class MovementChart
                               Math.Max(20, Height - LEGEND_H - 10 - XLABEL_H))
 
         If Not HasData Then
-            TextRenderer.DrawText(g, "No stock moved in the last " & _days.Count & " days.", Theme.Regular(10.5F),
-                                  _plot, DashChartColors.Ink2,
-                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            EmptyState.DrawEmpty(g, _plot, Icons.Sync, "No stock movements",
+                                 "Nothing moved in or out in the last " & _days.Count & " days.")
             Return
         End If
 
