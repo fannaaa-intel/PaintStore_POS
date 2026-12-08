@@ -264,7 +264,7 @@ Public Class ProcurementPOPanelBuilder
 
         ' ---- Scrolling list ----
         Dim listHost As New Panel With {
-           .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 0, 24, 20)
+           .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(Theme.PagePad, 0, Theme.PagePad, 20)
         }
         Dim rowsHost As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
@@ -316,104 +316,49 @@ Public Class ProcurementPOPanelBuilder
         End If
     End Sub
 
-    Private Shared Function BuildListTop(Optional totalCount As Integer = 0) As Panel
-        Dim region As New Panel With {.Height = 140, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
+    Private Shared ReadOnly FilterNames() As String = {"All", "Draft", "Ordered", "Partial", "Received", "Cancelled"}
 
-        Dim lblTitle As New Label With {
-            .Text = "Purchase Orders", .Font = Theme.Bold(24),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 9)
-        }
+    ' Summary line and New PO on one row, the status tabs under it. The page
+    ' title is the shell's breadcrumb.
+    Private Shared Function BuildListTop(Optional totalCount As Integer = 0) As Panel
+        Dim top0 As Integer = Theme.Dense(Theme.S4, Theme.S3)
+        Dim region As New Panel With {.BackColor = MintBg,
+            .Height = top0 + Theme.ControlH + Theme.S3 + Theme.ControlH + Theme.S3}
+
         Dim subTxt As String = If(currentFilter = "All",
             If(totalCount = 0, "No active orders",
                totalCount & If(totalCount = 1, " active order", " active orders")),
             If(totalCount = 0, "No " & currentFilter.ToLower() & " orders",
                totalCount & " " & currentFilter.ToLower() & If(totalCount = 1, " order", " orders")))
-        Dim lblSub As New Label With {
-                    .Text = subTxt, .Font = Theme.Regular(11),
-                    .ForeColor = SubText, .AutoSize = True,
-                    .Location = New Point(24, 55)
-                }
-        region.Controls.Add(lblTitle)
+        Dim lblSub As Label = PageKit.IntroLabel(subTxt)
         region.Controls.Add(lblSub)
 
-
-        ' ---- New PO button (top-right) ----
-        Dim btnNew As New Button With {
-            .Text = "+ New PO", .Size = New Size(130, 40),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Padding = New Padding(0),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnNew.FlatAppearance.BorderSize = 0
-        RoundControl(btnNew, Theme.RadiusMd)
-        AddHover(btnNew, MintDeep, DeepHover)
+        Dim btnNew As AppButton = AppButton.Create("New PO", ButtonVariant.Primary, Icons.Add)
+        btnNew.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnNew.Click, Sub() LoadNewPOForm(0)
         region.Controls.Add(btnNew)
 
-        ' Position the New PO button top-right
-        AddHandler region.Resize,
-            Sub()
-                btnNew.Top = 22
-                btnNew.Left = region.Width - 24 - btnNew.Width
-            End Sub
-        btnNew.Top = 22
-        btnNew.Left = 700
-
-        ' ---- Filter tabs ----
-        ' "Partial" = Partially Received. Receiving splits a PO into that status,
-        ' but no tab matched it: such POs showed only under All Active and could
-        ' not be isolated -- which is the one status a buyer needs to chase.
-        Dim tabs() As String = {"All", "Draft", "Ordered", "Partial", "Received", "Cancelled"}
-        Dim tabRow As New FlowLayoutPanel With {
-           .Left = 24, .Top = 88, .Height = 44, .AutoSize = False, .Width = 720,
-            .BackColor = Theme.Clear, .WrapContents = False,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top
-        }
-        For Each t In tabs
-            tabRow.Controls.Add(BuildFilterTab(t))
-        Next
-        region.Controls.Add(tabRow)
-
-        Return region
-    End Function
-
-    Private Shared Function BuildFilterTab(name As String) As Label
-        Dim isActive As Boolean = String.Equals(name, currentFilter, StringComparison.OrdinalIgnoreCase)
-        Dim tab As New Label With {
-            .Text = If(name = "All", "All Active", name),
-            .Font = Theme.GetFont(If(isActive, "Segoe UI Semibold", "Segoe UI"), 9.5F),
-            .ForeColor = If(isActive, Theme.White, SubText),
-            .BackColor = If(isActive, MintPrimary, Theme.N200),
-            .AutoSize = False, .Size = New Size(108, 34),
-            .TextAlign = ContentAlignment.MiddleCenter, .Cursor = Cursors.Hand,
-            .Margin = New Padding(0, 0, 8, 0)
-        }
-        RoundLabel(tab, Theme.RadiusMd)
-
-        AddHandler tab.MouseEnter,
-            Sub()
-                If Not String.Equals(name, currentFilter, StringComparison.OrdinalIgnoreCase) Then
-                    tab.BackColor = Theme.Brand100
-                    tab.ForeColor = MintDark
-                    tab.Invalidate()
-                End If
-            End Sub
-        AddHandler tab.MouseLeave,
-            Sub()
-                If Not String.Equals(name, currentFilter, StringComparison.OrdinalIgnoreCase) Then
-                    tab.BackColor = Theme.N200
-                    tab.ForeColor = SubText
-                    tab.Invalidate()
-                End If
-            End Sub
-        AddHandler tab.Click,
-            Sub()
-                currentFilter = name
+        ' "Partial" = Partially Received, the one status a buyer needs to chase.
+        Dim sel As Integer = Math.Max(0, Array.FindIndex(FilterNames,
+            Function(n) String.Equals(n, currentFilter, StringComparison.OrdinalIgnoreCase)))
+        Dim tabBar As New FilterTabs({"All Active", "Draft", "Ordered", "Partial", "Received", "Cancelled"}, sel)
+        AddHandler tabBar.SelectedChanged,
+            Sub(sender As Object, i As Integer)
+                currentFilter = FilterNames(i)
                 RenderList()
             End Sub
-        Return tab
+        region.Controls.Add(tabBar)
+
+        Dim place As Action =
+            Sub()
+                btnNew.Location = New Point(region.Width - Theme.PagePad - btnNew.Width, top0)
+                lblSub.Location = New Point(Theme.PagePad, top0 + (Theme.ControlH - lblSub.PreferredHeight) \ 2)
+                tabBar.Location = New Point(Theme.PagePad, top0 + Theme.ControlH + Theme.S3)
+                tabBar.Width = Math.Max(tabBar.NeededWidth, 200)
+            End Sub
+        AddHandler region.Resize, Sub() place()
+        place()
+        Return region
     End Function
 
     ' Rounded 40px thumbnail for a PO line:
@@ -539,94 +484,12 @@ Public Class ProcurementPOPanelBuilder
             Case Else : badgeBack = SubText
         End Select
 
-        Dim badge As Label = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
+        Dim badge As Control = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
         card.Controls.Add(badge)
         ' "View" button — solid mint, button-shaped corners, bottom-right
-        Dim vpH As Integer = 32
-        Dim vpW As Integer = 92
-        Dim viewPill As New BufferedPanel With {
-            .Size = New Size(vpW, vpH),
-            .BackColor = MintDeep,
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-
-        ' Button-shaped region — modest 8px corners, NOT a pill
-        Dim viewPillRadius As Integer = Theme.RadiusSm
-        Using rgnPath As GraphicsPath = RoundRect(New Rectangle(0, 0, vpW, vpH), viewPillRadius * 2)
-            viewPill.Region = New Region(rgnPath)
-        End Using
-
-        ' Hover / press state drives the fill colour
-        Dim viewPillHot As Boolean = False
-        Dim viewPillDown As Boolean = False
-
-        AddHandler viewPill.Paint,
-            Sub(s, e)
-                Dim b As BufferedPanel = CType(s, BufferedPanel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim fill As Color = MintDeep
-                If viewPillDown Then
-                    fill = Theme.Brand700
-                ElseIf viewPillHot Then
-                    fill = MintPrimary
-                End If
-                Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, b.Width - 1, b.Height - 1), viewPillRadius * 2)
-                    Using br As New SolidBrush(fill)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-                ' Label + chevron, centred as a unit
-                Dim f As Font = Theme.Semibold(9.5F)
-                Using br As New SolidBrush(Theme.White)
-                    Dim txtSz As SizeF = e.Graphics.MeasureString("View", f)
-                    Dim gap As Single = 8
-                    Dim chW As Single = 6 * 0.7F
-                    Dim totalW As Single = txtSz.Width + gap + chW
-                    Dim startX As Single = (b.Width - totalW) / 2.0F
-                    Dim sf As New StringFormat With {
-                        .Alignment = StringAlignment.Near,
-                        .LineAlignment = StringAlignment.Center
-                    }
-                    e.Graphics.DrawString("View", f, br,
-                        New RectangleF(startX, 0, txtSz.Width + 2, b.Height), sf)
-                    Dim chX As Single = startX + txtSz.Width + gap
-                    Dim midY As Single = b.Height / 2.0F
-                    Dim arm As Single = 5
-                    Using pen As New Pen(Theme.White, 2.0F)
-                        pen.LineJoin = LineJoin.Round
-                        pen.StartCap = LineCap.Round
-                        pen.EndCap = LineCap.Round
-                        e.Graphics.DrawLines(pen, New PointF() {
-                            New PointF(chX, midY - arm),
-                            New PointF(chX + arm * 0.7F, midY),
-                            New PointF(chX, midY + arm)
-                        })
-                    End Using
-                End Using
-            End Sub
-
-        AddHandler viewPill.MouseEnter,
-            Sub()
-                viewPillHot = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseLeave,
-            Sub()
-                viewPillHot = False
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseDown,
-            Sub()
-                viewPillDown = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseUp,
-            Sub()
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
+        Dim viewPill As AppButton = AppButton.Create("View", ButtonVariant.Secondary, Icons.Eye, Nothing, AppButtonSize.Sm)
+        viewPill.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        viewPill.SurfaceColor = CardBg
         card.Controls.Add(viewPill)
 
         Dim capId As Integer = po.PoId
@@ -3312,20 +3175,8 @@ Public Class ProcurementPOPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = Theme.Bold(14),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Theme.Clear
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lbl, sub_})
-        Return card
+        Return PageKit.EmptyCard(title, message, Icons.Document)
     End Function
-
     ' Status pill colours — spec mapping (covers PO + request statuses).
     Private Shared Function StatusInfo(status As String) As (text As String, fore As Color, back As Color)
         Select Case status
@@ -3420,37 +3271,9 @@ Public Class ProcurementPOPanelBuilder
     ' Minimalist status badge: no fill, just the status colour as text plus a
     ' hairline border at a soft radius. Owner-drawn because a WinForms Label
     ' cannot paint its own rounded border.
-    Private Shared Function OutlineBadge(text As String, accent As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text,
-            .Font = Theme.Regular(9.0F),
-            .ForeColor = accent,
-            .BackColor = Theme.Clear,
-            .AutoSize = True,
-            .Padding = New Padding(12, 5, 12, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        AddHandler lbl.Paint,
-            Sub(s2, e2)
-                Dim b As Label = CType(s2, Label)
-                e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(0, 0, b.Width - 1, b.Height - 1)
-                Using path As GraphicsPath = RoundRect(r, Theme.RadiusLg)
-                    Using pen As New Pen(Theme.Alpha(accent, 85), 1.0F)
-                        e2.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                Dim sf As New StringFormat With {
-                    .Alignment = StringAlignment.Center,
-                    .LineAlignment = StringAlignment.Center
-                }
-                Using br As New SolidBrush(b.ForeColor)
-                    e2.Graphics.DrawString(b.Text, b.Font, br, New RectangleF(0, 0, b.Width, b.Height), sf)
-                End Using
-            End Sub
-        Return lbl
+    Private Shared Function OutlineBadge(text As String, accent As Color) As Control
+        Return PageKit.Chip(text, accent)
     End Function
-
     Private Shared Sub PillLabel(lbl As Label)
         Dim apply As Action =
             Sub()

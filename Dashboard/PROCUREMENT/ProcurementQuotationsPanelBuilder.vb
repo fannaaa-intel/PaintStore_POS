@@ -176,7 +176,7 @@ Public Class ProcurementQuotationsPanelBuilder
         container.Controls.Add(topRegion)
 
         ' Card wrapping header + rows
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim header As Panel = BuildHeaderRow()
@@ -208,18 +208,8 @@ Public Class ProcurementQuotationsPanelBuilder
     End Sub
 
     Private Shared Function BuildTop(rows As List(Of QuoteRow)) As Panel
-        Dim region As New Panel With {
-            .Height = 172, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)
-        }
-
-        Const TITLE_Y As Integer = 18
-
-        Dim lblTitle As New Label With {
-            .Text = "Price Quotations", .Font = Theme.Bold(24),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, TITLE_Y),
-            .BackColor = Theme.Clear
-        }
-
+        ' The page title is the shell's breadcrumb. Summary line, then the
+        ' status tabs.
         Dim pending As Integer = 0
         Dim accepted As Integer = 0
         Dim totalAmt As Decimal = 0D
@@ -229,62 +219,27 @@ Public Class ProcurementQuotationsPanelBuilder
             totalAmt += r.TotalAmount
         Next
 
-        Dim lblSub As New Label With {
-            .Text = rows.Count & If(rows.Count = 1, " price quotation", " price quotations") &
-                    "   " & ChrW(8226) & "   " & pending & " awaiting reply" &
-                    "   " & ChrW(8226) & "   " & accepted & " accepted" &
-                    "   " & ChrW(8226) & "   " & Peso & totalAmt.ToString("N2") & " quoted",
-            .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Theme.Clear
-        }
-        ' A 24pt bold title measures ~44px tall, so the hard-coded y=58 used by
-        ' the other procurement screens sits inside its descenders. Measure both
-        ' labels and stack them, rather than trusting AutoSize before parenting.
-        Dim titleH As Integer = TextRenderer.MeasureText(lblTitle.Text, lblTitle.Font).Height
-        Dim subH As Integer = TextRenderer.MeasureText(lblSub.Text, lblSub.Font).Height
-        Dim subY As Integer = TITLE_Y + titleH + 8
-        lblSub.Location = New Point(26, subY)
+        Dim top0 As Integer = Theme.Dense(Theme.S4, Theme.S3)
+        Dim region As New Panel With {.BackColor = MintBg,
+            .Height = top0 + Theme.ControlH + Theme.S3 + Theme.ControlH + Theme.S3}
+        Dim lblSub As Label = PageKit.IntroLabel(
+            rows.Count & If(rows.Count = 1, " price quotation", " price quotations") &
+            "   ·   " & pending & " awaiting reply" &
+            "   ·   " & accepted & " accepted" &
+            "   ·   " & Fmt.Peso(totalAmt) & " quoted")
+        lblSub.Location = New Point(Theme.PagePad, top0 + (Theme.ControlH - lblSub.PreferredHeight) \ 2)
 
-        ' Filter pills
-        Dim pillHost As New Panel With {
-            .Height = 44, .BackColor = Theme.Clear,
-            .Location = New Point(24, subY + subH + 16)
-        }
-        Dim px As Integer = 0
-        For Each f In Filters
-            Dim fname As String = f
-            Dim isOn As Boolean = (currentFilter = fname)
-            Dim pill As New Button With {
-                .Text = fname, .FlatStyle = FlatStyle.Flat, .AutoSize = False,
-                .Height = 34, .Cursor = Cursors.Hand,
-                .Font = Theme.Semibold(9.5F),
-                .BackColor = If(isOn, MintDeep, Theme.White),
-                .ForeColor = If(isOn, Theme.White, SubText),
-                .Left = px, .Top = 4
-            }
-            pill.Width = TextRenderer.MeasureText(fname, pill.Font).Width + 34
-            pill.FlatAppearance.BorderSize = 0
-            RoundControl(pill, Theme.RadiusMd)
-            If Not isOn Then AddHover(pill, Theme.White, RowHover)
-            AddHandler pill.Click,
-                Sub()
-                    currentFilter = fname
-                    RenderList()
-                End Sub
-            pillHost.Controls.Add(pill)
-            px += pill.Width + 8
-        Next
-        pillHost.Width = px
-
-        ' Size the whole header to its content so the pills never crowd the card.
-        region.Height = pillHost.Top + pillHost.Height + 10
-
-        region.Controls.AddRange({lblTitle, lblSub, pillHost})
-
-        AddHandler region.Resize,
-            Sub()
+        Dim names As List(Of String) = Filters.ToList()
+        Dim tabBar As New FilterTabs(names, Math.Max(0, names.IndexOf(currentFilter)))
+        tabBar.Location = New Point(Theme.PagePad, top0 + Theme.ControlH + Theme.S3)
+        tabBar.Width = Math.Max(tabBar.NeededWidth, 200)
+        AddHandler tabBar.SelectedChanged,
+            Sub(sender As Object, i As Integer)
+                currentFilter = names(i)
+                RenderList()
             End Sub
 
+        region.Controls.AddRange({lblSub, tabBar})
         Return region
     End Function
 
@@ -297,29 +252,22 @@ Public Class ProcurementQuotationsPanelBuilder
     Private Const COL_ACTION As Integer = 110
 
     Private Shared Function BuildHeaderRow() As Panel
-        Dim head As New Panel With {.Height = 46, .BackColor = Theme.Clear}
+        Dim head As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
         Dim texts() As String =
             {"QUOTATION / REQUEST", "SUPPLIER", "CREATED / VALID UNTIL", "STATUS", "TOTAL", ""}
 
         Dim labels As New List(Of Label)
         For Each t In texts
-            Dim l As New Label With {
-                .Text = t, .Font = Theme.Semibold(8.5F),
-                .ForeColor = FaintText, .AutoSize = False, .Height = 16,
-                .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
-            }
+            Dim l As Label = TableStyle.HeaderLabel(t)
             labels.Add(l)
             head.Controls.Add(l)
         Next
-
-        Dim div As New Panel With {.Height = 1, .BackColor = RowDivider, .Dock = DockStyle.Bottom}
-        head.Controls.Add(div)
 
         AddHandler head.Resize,
             Sub()
                 Dim xs() As Integer = ColumnXs(head.Width)
                 For i As Integer = 0 To labels.Count - 1
-                    labels(i).SetBounds(xs(i), 24, ColumnW(i, head.Width), 16)
+                    labels(i).SetBounds(xs(i), 0, ColumnW(i, head.Width), head.Height)
                 Next
             End Sub
 
@@ -474,17 +422,14 @@ Public Class ProcurementQuotationsPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyState() As Panel
-        Dim host As New Panel With {.Height = 220, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lbl As New Label With {
-            .Text = If(currentFilter = "All",
-                       "No quotations yet." & Environment.NewLine &
-                       "Record a supplier's price from Purchase Orders ▸ New PO ▸ Add Price Quote.",
-                       "No " & currentFilter.ToLower() & " price quotations."),
-            .Font = Theme.Regular(11), .ForeColor = FaintText,
-            .AutoSize = False, .Dock = DockStyle.Fill,
-            .TextAlign = ContentAlignment.MiddleCenter, .BackColor = Theme.Clear
-        }
-        host.Controls.Add(lbl)
+        Dim host As New Panel With {.Height = 240, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
+        Dim es As Control = If(currentFilter = "All",
+            EmptyState.Create("No quotations yet",
+                              "Record a supplier's price from Purchase Orders ▸ New PO ▸ Add Price Quote.",
+                              Icons.Calculator),
+            EmptyState.Create("No " & currentFilter.ToLower() & " price quotations", "", Icons.Calculator))
+        es.Dock = DockStyle.Fill
+        host.Controls.Add(es)
         Return host
     End Function
 

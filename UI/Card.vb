@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing
 Imports System.Windows.Forms
 
@@ -225,10 +225,25 @@ Public Class KpiCard
     Private _footnote As String = ""
     Private _trendAlpha As Double = 1.0
     Private _started As Boolean
+    Private _displayText As String
 
     Public Sub New()
         Height = Theme.KpiH + Inset * 2
     End Sub
+
+    ''' <summary>
+    ''' Text shown instead of the formatted Value (Nothing = use Value). For
+    ''' figures that are not a plain number, such as "3 of 5".
+    ''' </summary>
+    Public Property DisplayText As String
+        Get
+            Return _displayText
+        End Get
+        Set(value As String)
+            _displayText = value
+            Invalidate()
+        End Set
+    End Property
 
     Public Property Caption As String
         Get
@@ -352,7 +367,7 @@ Public Class KpiCard
             New Rectangle(capX, y, s.Right - pad - capX, chip), Theme.N600, Surface.TextLeft)
 
         ' The figure, shrunk to fit the card width.
-        Dim text As String = _formatter(_shown)
+        Dim text As String = If(_displayText, _formatter(_shown))
         Dim f As Font = Theme.FontDisplayKpi
         Dim avail As Integer = s.Width - pad * 2
         Dim size As Single = f.Size

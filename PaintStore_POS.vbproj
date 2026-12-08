@@ -334,6 +334,7 @@
     <Compile Include="UI\CardHeader.vb" />
     <Compile Include="UI\DialogShell.vb" />
     <Compile Include="UI\FilterTabs.vb" />
+    <Compile Include="UI\PageKit.vb" />
     <Compile Include="Modules\TextFit.vb" />
     <Compile Include="Modules\LiteralAmpersands.vb" />
     <Compile Include="Modules\ScreenHost.vb" />

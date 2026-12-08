@@ -36,7 +36,7 @@ Public Class ProcurementRequestsPanelBuilder
     Private Shared ReadOnly AccentAmber As Color = Theme.Warning
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
-    Private Const SEARCH_PLACEHOLDER As String = "Search request no., person, purpose, product…"
+    Private Const SEARCH_PLACEHOLDER As String = "Search request, person or product"
     Private Const SIDE_PAD As Integer = 24
     Private Shared ReadOnly ROW_H As Integer = Theme.Dense(64, 54)
     Private Shared ReadOnly SUMMARY_H As Integer = Theme.KpiH
@@ -256,7 +256,7 @@ Public Class ProcurementRequestsPanelBuilder
 
         Dim tableWrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = MintBg}
         Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(1)
+            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
@@ -279,7 +279,7 @@ Public Class ProcurementRequestsPanelBuilder
 
         tableWrapper.Controls.Add(listArea)
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Bottom, .Height = 16, .BackColor = MintBg})
-        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg})
+        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = Theme.S1, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Left, .Width = SIDE_PAD, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Right, .Width = SIDE_PAD, .BackColor = MintBg})
 
@@ -302,15 +302,12 @@ Public Class ProcurementRequestsPanelBuilder
     '  TOP REGION — title + New Request, then search and filters
     ' =========================================================================
     Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {.BackColor = MintBg, .Height = 128}
+        Dim region As New Panel With {.BackColor = MintBg, .Height = PageKit.ActionRowH + 56}
 
-        Dim titleBar As New Panel With {.Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        titleBar.Controls.Add(New Label With {
-            .Text = "Purchase Requests",
-            .Font = Theme.Bold(28),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(SIDE_PAD, 16)
-        })
+        Dim titleBar As New Panel With {.Height = PageKit.ActionRowH, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
+        Dim lblIntro As Label = PageKit.IntroLabel("Requests from Inventory and Procurement. The admin approves them before they can be ordered.")
+        lblIntro.Location = New Point(SIDE_PAD, (PageKit.ActionRowH - lblIntro.PreferredHeight) \ 2)
+        titleBar.Controls.Add(lblIntro)
 
         Dim btnNew As Button = MakeActionButton("+  New Request", 160, MintPrimary, MintDeep)
         AddHandler btnNew.Click,
@@ -320,7 +317,7 @@ Public Class ProcurementRequestsPanelBuilder
         AddHandler titleBar.Resize,
             Sub()
                 btnNew.Location = New Point(titleBar.Width - btnNew.Width - SIDE_PAD,
-                                            (titleBar.Height - btnNew.Height) \ 2 + 2)
+                                            (titleBar.Height - btnNew.Height) \ 2)
             End Sub
         titleBar.Controls.Add(btnNew)
 
@@ -337,7 +334,7 @@ Public Class ProcurementRequestsPanelBuilder
         Dim addLabel As Action(Of String) =
             Sub(text As String)
                 Dim l As New Label With {
-                    .Text = text, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+                    .Text = text, .Font = Theme.FontBody, .ForeColor = Theme.N600,
                     .AutoSize = True, .BackColor = Theme.Clear
                 }
                 l.Location = New Point(x, TOP_Y + (FilterFields.FIELD_H - l.PreferredHeight) \ 2)
@@ -391,33 +388,10 @@ Public Class ProcurementRequestsPanelBuilder
         region.Controls.Add(titleBar)
         Return region
     End Function
-
     Private Shared Function BuildSearchBox() As Panel
-        Dim searchWrap As New Panel With {.Size = New Size(300, FilterFields.FIELD_H), .BackColor = CardBg, .Cursor = Cursors.IBeam}
-        Dim focused As Boolean = False
-        AddHandler searchWrap.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc = searchWrap.ClientRectangle : rc.Inflate(-1, -1)
-                Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
-                End Using
-                Using p As New Pen(If(focused, MintPrimary, Theme.Border), If(focused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
-                End Using
-                Using p As New Pen(Theme.N350, 1.4F)
-                    e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
-                    e.Graphics.DrawLine(p, 20, 20, 25, 25)
-                End Using
-            End Sub
+        Dim box As AppTextBox = PageKit.SearchBox(SEARCH_PLACEHOLDER, 300)
+        Dim txt As TextBox = box.Field
 
-        Dim txt As New TextBox With {
-            .Font = Theme.Regular(10), .BorderStyle = BorderStyle.None,
-            .BackColor = CardBg, .ForeColor = SubText, .Text = SEARCH_PLACEHOLDER,
-            .Location = New Point(34, 9), .Width = 254
-        }
-
-        ' Debounced: every keystroke would otherwise run three queries.
         If _searchTimer IsNot Nothing Then
             _searchTimer.Stop()
             _searchTimer.Dispose()
@@ -428,48 +402,29 @@ Public Class ProcurementRequestsPanelBuilder
                 _searchTimer.Stop()
                 ReQuery()
             End Sub
-
-        AddHandler txt.Enter,
-            Sub()
-                focused = True
-                If txt.Text = SEARCH_PLACEHOLDER Then
-                    txt.Text = ""
-                    txt.ForeColor = Theme.TextDark
-                End If
-                searchWrap.Invalidate()
-            End Sub
-        AddHandler txt.Leave,
-            Sub()
-                focused = False
-                If String.IsNullOrWhiteSpace(txt.Text) Then
-                    txt.Text = SEARCH_PLACEHOLDER
-                    txt.ForeColor = SubText
-                End If
-                searchWrap.Invalidate()
-            End Sub
         AddHandler txt.TextChanged,
             Sub()
-                If txt.Text = SEARCH_PLACEHOLDER Then Return
                 _search = txt.Text.Trim()
                 _searchTimer.Stop()
                 _searchTimer.Start()
             End Sub
-        AddHandler searchWrap.Click, Sub() txt.Focus()
-        searchWrap.Controls.Add(txt)
-        Return searchWrap
+        AddHandler txt.KeyDown,
+            Sub(s, e)
+                If e.KeyCode = Keys.Escape Then txt.Text = ""
+            End Sub
+        Return box
     End Function
-
     ' =========================================================================
     '  SUMMARY STRIP
     ' =========================================================================
     Private Shared Function BuildSummaryStrip() As Panel
         Dim bar As New Panel With {
-            .Height = SUMMARY_H + 12, .BackColor = MintBg,
-            .Padding = New Padding(SIDE_PAD, 0, SIDE_PAD, 12)
+            .Height = PageKit.KpiStripH, .BackColor = MintBg,
+            .Padding = PageKit.KpiStripPadding(SIDE_PAD)
         }
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Theme.Clear
+            .BackColor = Theme.PageBg
         }
         For i As Integer = 0 To 3
             grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
@@ -480,9 +435,9 @@ Public Class ProcurementRequestsPanelBuilder
         Dim c2 = MakeSummaryCard("Approved", MintDeep, "ready to order", _lblApproved)
         Dim c3 = MakeSummaryCard("Rejected", AccentRed, "reason shown on the request", _lblRejected)
         Dim c4 = MakeSummaryCard("Estimated Value", MintPrimary, "waiting, approved or quoted", _lblValue)
-        c1.Margin = New Padding(0, 0, 12, 0)
-        c2.Margin = New Padding(0, 0, 12, 0)
-        c3.Margin = New Padding(0, 0, 12, 0)
+        c1.Margin = New Padding(0)
+        c2.Margin = New Padding(0)
+        c3.Margin = New Padding(0)
         c4.Margin = New Padding(0)
         grid.Controls.Add(c1, 0, 0)
         grid.Controls.Add(c2, 1, 0)
@@ -494,33 +449,13 @@ Public Class ProcurementRequestsPanelBuilder
 
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color, subLabel As String,
                                             ByRef valueLabel As Label) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Theme.Clear
-        })
-        valueLabel = New Label With {
-            .Text = "0", .Font = Theme.Bold(Theme.KpiValueSize), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Theme.Clear
-        }
-        card.Controls.Add(valueLabel)
-        TextFit.FitWidth(valueLabel, card)
-        Dim lblSub As New Label With {
-            .Text = subLabel, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Height = 22,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Theme.Clear
-        }
-        card.Controls.Add(lblSub)
-        AddHandler card.Resize, Sub() lblSub.Width = Math.Max(40, card.Width - 36)
-        Return card
+        Return PageKit.SummaryCard(caption, valueClr, subLabel, valueLabel)
     End Function
-
     ' =========================================================================
     '  COLUMN HEADER — same x positions as BuildDataRow
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Theme.Clear}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
         Dim labels As Label() = {
             MakeColLabel("DATE"), MakeColLabel("REQUEST NO."), MakeColLabel("REQUESTED BY"),
             MakeColLabel("PURPOSE / ITEMS"), MakeColLabel("EST. TOTAL"), MakeColLabel("STATUS"),
@@ -538,22 +473,12 @@ Public Class ProcurementRequestsPanelBuilder
                 labels(5).Left = CInt(w * X_STATUS)
                 labels(6).Left = CInt(w * X_ACTION)
             End Sub
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String) As Label
-        Return New Label With {
-            .Text = text, .Font = Theme.Bold(10), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(0, 13), .BackColor = Theme.Clear
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -644,10 +569,7 @@ Public Class ProcurementRequestsPanelBuilder
         Dim lblTotal As Label = mk(Money(r.EstTotal), Theme.Bold(11), MintDark)
 
         Dim bc = RequestReviewModal.BadgeColors(r.Status)
-        Dim badge As Label = mk(StatusLabel(r.Status), Theme.Bold(8.5F), bc.fore)
-        badge.BackColor = bc.back
-        badge.Padding = New Padding(9, 4, 9, 4)
-        RoundLabel(badge, Theme.RadiusMd)
+        Dim badge As New StatusBadge With {.Text = StatusLabel(r.Status), .BadgeTone = PageKit.ToneOf(bc.fore)}
 
         p.Controls.AddRange({lblDate, lblTime, lblRef, lblBy, lblPurpose, lblItems, lblTotal, badge})
 
@@ -737,14 +659,8 @@ Public Class ProcurementRequestsPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        p.Controls.Add(New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(22, 28), .BackColor = Theme.Clear
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Checklist)
     End Function
-
     ' =========================================================================
     '  PAGER
     ' =========================================================================
@@ -760,7 +676,7 @@ Public Class ProcurementRequestsPanelBuilder
         _btnPrev = MakePagerButton("‹")
         _btnNext = MakePagerButton("›")
         _lblPageInfo = New Label With {
-            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .Font = Theme.FontSmall, .ForeColor = Theme.N600,
             .AutoSize = True, .BackColor = Theme.Clear
         }
 
@@ -798,16 +714,8 @@ Public Class ProcurementRequestsPanelBuilder
     End Function
 
     Private Shared Function MakePagerButton(glyph As String) As Button
-        Dim b As New Button With {
-            .Text = glyph, .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32), .BackColor = Theme.Border,
-            .ForeColor = MintDark, .Font = Theme.Bold(14),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        b.FlatAppearance.BorderSize = 0
-        Return b
+        Return PageKit.PagerButton(glyph)
     End Function
-
     Private Shared Sub UpdatePager()
         If _lblPageInfo Is Nothing Then Return
         Dim totalPages As Integer = Math.Max(1, CInt(Math.Ceiling(_totalRows / _pageSize)))
@@ -842,37 +750,8 @@ Public Class ProcurementRequestsPanelBuilder
 
     Private Shared Function MakeActionButton(text As String, width As Integer,
                                              rest As Color, hover As Color) As Button
-        Dim b As New Button With {
-            .Text = text, .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(10),
-            .ForeColor = Theme.White, .BackColor = rest, .Size = New Size(width, 40),
-            .Cursor = Cursors.Hand, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        b.FlatAppearance.BorderSize = 0
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(bb.Parent.BackColor)
-                    e.Graphics.FillBackground(bg, bb.ClientRectangle)
-                End Using
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(e.Graphics, bb.Text, bb.Font, bb.ClientRectangle,
-                    bb.ForeColor, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hover)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, rest)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, rest)
     End Function
-
     Private Shared Sub RoundLabel(lbl As Label, radius As Integer)
         Dim apply As Action =
             Sub()

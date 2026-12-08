@@ -168,57 +168,22 @@ Public Class ProcurementSuppliersPanelBuilder
 
     ' ── LIST HEADER (REDESIGNED) ──────────────────────────────────────────────────
     Private Shared Function BuildListTop(count As Integer) As Panel
-        Dim region As New Panel With {
-            .Height = 96, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = "Suppliers",
-            .Font = Theme.Bold(24),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(24, 16), .BackColor = Theme.Clear
-        }
-
-        Dim lblSub As New Label With {
-            .Text = If(count = 0, "No suppliers yet",
-                       If(count = 1, "1 supplier registered", count & " suppliers registered")),
-            .Font = Theme.Regular(11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(30, 62), .BackColor = Theme.Clear
-        }
-
-        Dim btnAdd As New Button With {
-            .Text = "  + Add Supplier",
-            .Size = New Size(152, 40),
-            .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(10),
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnAdd.FlatAppearance.BorderSize = 0
-        RoundControl(btnAdd, Theme.RadiusMd)
+        ' The page title is the shell's breadcrumb; this row carries the count.
+        Dim region As New Panel With {.Height = PageKit.ActionRowH, .BackColor = MintBg}
+        Dim lblSub As Label = PageKit.IntroLabel(
+            If(count = 0, "No suppliers yet",
+               If(count = 1, "1 supplier registered", count & " suppliers registered")))
+        Dim btnAdd As AppButton = AppButton.Create("Add Supplier", ButtonVariant.Primary, Icons.Add)
+        btnAdd.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnAdd.Click, Sub() LoadForm(0)
-        AddHandler btnAdd.MouseEnter,
+        region.Controls.AddRange({lblSub, btnAdd})
+        Dim place As Action =
             Sub()
-                btnAdd.BackColor = MintDeep
-                btnAdd.Invalidate()
+                lblSub.Location = New Point(Theme.PagePad, (region.Height - lblSub.PreferredHeight) \ 2)
+                btnAdd.Location = New Point(region.Width - Theme.PagePad - btnAdd.Width, (region.Height - btnAdd.Height) \ 2)
             End Sub
-        AddHandler btnAdd.MouseLeave,
-            Sub()
-                btnAdd.BackColor = MintPrimary
-                btnAdd.Invalidate()
-            End Sub
-
-        region.Controls.AddRange({lblTitle, lblSub, btnAdd})
-
-        AddHandler region.Resize,
-    Sub()
-        btnAdd.Top = 22
-        btnAdd.Left = region.Width - 24 - btnAdd.Width
-    End Sub
-        btnAdd.Top = 22
-        btnAdd.Left = 700
-
+        AddHandler region.Resize, Sub() place()
+        place()
         Return region
     End Function
 
@@ -311,92 +276,9 @@ Public Class ProcurementSuppliersPanelBuilder
         If sup.ActivePoCount > 0 Then PillLabel(poPill)
         card.Controls.Add(poPill)
         ' ── "View" button — solid mint, button-shaped corners (bottom-right) ────
-        Dim vpH As Integer = 32
-        Dim vpW As Integer = 92
-        Dim viewPill As New BufferedPanel With {
-            .Size = New Size(vpW, vpH),
-            .BackColor = MintDeep,
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-
-        ' Button-shaped region — modest 8px corners, NOT a pill
-        Dim viewPillRadius As Integer = Theme.RadiusSm
-        Using rgnPath As GraphicsPath = RoundRect(New Rectangle(0, 0, vpW, vpH), viewPillRadius * 2)
-            viewPill.Region = New Region(rgnPath)
-        End Using
-
-        ' Hover / press state drives the fill colour
-        Dim viewPillHot As Boolean = False
-        Dim viewPillDown As Boolean = False
-
-        AddHandler viewPill.Paint,
-            Sub(s, e)
-                Dim b As BufferedPanel = CType(s, BufferedPanel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim fill As Color = MintDeep
-                If viewPillDown Then
-                    fill = Theme.Brand700
-                ElseIf viewPillHot Then
-                    fill = MintPrimary
-                End If
-                Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, b.Width - 1, b.Height - 1), viewPillRadius * 2)
-                    Using br As New SolidBrush(fill)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-                ' Label + chevron, centred as a unit
-                Dim f As Font = Theme.Semibold(9.5F)
-                Using br As New SolidBrush(Theme.White)
-                    Dim txtSz As SizeF = e.Graphics.MeasureString("View", f)
-                    Dim gap As Single = 8
-                    Dim chW As Single = 6 * 0.7F
-                    Dim totalW As Single = txtSz.Width + gap + chW
-                    Dim startX As Single = (b.Width - totalW) / 2.0F
-                    Dim sf As New StringFormat With {
-                        .Alignment = StringAlignment.Near,
-                        .LineAlignment = StringAlignment.Center
-                    }
-                    e.Graphics.DrawString("View", f, br,
-                        New RectangleF(startX, 0, txtSz.Width + 2, b.Height), sf)
-                    Dim chX As Single = startX + txtSz.Width + gap
-                    Dim midY As Single = b.Height / 2.0F
-                    Dim arm As Single = 5
-                    Using pen As New Pen(Theme.White, 2.0F)
-                        pen.LineJoin = LineJoin.Round
-                        pen.StartCap = LineCap.Round
-                        pen.EndCap = LineCap.Round
-                        e.Graphics.DrawLines(pen, New PointF() {
-                            New PointF(chX, midY - arm),
-                            New PointF(chX + arm * 0.7F, midY),
-                            New PointF(chX, midY + arm)
-                        })
-                    End Using
-                End Using
-            End Sub
-
-        AddHandler viewPill.MouseEnter,
-            Sub()
-                viewPillHot = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseLeave,
-            Sub()
-                viewPillHot = False
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseDown,
-            Sub()
-                viewPillDown = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseUp,
-            Sub()
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
-
+        Dim viewPill As AppButton = AppButton.Create("View", ButtonVariant.Secondary, Icons.Eye, Nothing, AppButtonSize.Sm)
+        viewPill.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        viewPill.SurfaceColor = CardBg
         card.Controls.Add(viewPill)
 
         ' ── Click handlers ───────────────────────────────────────────────────────
@@ -2173,20 +2055,8 @@ Public Class ProcurementSuppliersPanelBuilder
     '  SHARED UI HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = Theme.Bold(14),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Theme.Clear
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lbl, sub_})
-        Return card
+        Return PageKit.EmptyCard(title, message, Icons.Contact)
     End Function
-
     Private Shared Function StatusInfo(status As String) As (text As String, fore As Color, back As Color)
         Select Case status
             Case "Draft" : Return ("Draft", FaintText, Theme.N100)
@@ -2361,37 +2231,9 @@ Public Class ProcurementSuppliersPanelBuilder
     ' Minimalist status badge: no fill, just the status colour as text plus a
     ' hairline border at a soft radius. Owner-drawn because a WinForms Label
     ' cannot paint its own rounded border.
-    Private Shared Function OutlineBadge(text As String, accent As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text,
-            .Font = Theme.Regular(9.0F),
-            .ForeColor = accent,
-            .BackColor = Theme.Clear,
-            .AutoSize = True,
-            .Padding = New Padding(12, 5, 12, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        AddHandler lbl.Paint,
-            Sub(s2, e2)
-                Dim b As Label = CType(s2, Label)
-                e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(0, 0, b.Width - 1, b.Height - 1)
-                Using path As GraphicsPath = RoundRect(r, Theme.RadiusLg)
-                    Using pen As New Pen(Theme.Alpha(accent, 85), 1.0F)
-                        e2.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                Dim sf As New StringFormat With {
-                    .Alignment = StringAlignment.Center,
-                    .LineAlignment = StringAlignment.Center
-                }
-                Using br As New SolidBrush(b.ForeColor)
-                    e2.Graphics.DrawString(b.Text, b.Font, br, New RectangleF(0, 0, b.Width, b.Height), sf)
-                End Using
-            End Sub
-        Return lbl
+    Private Shared Function OutlineBadge(text As String, accent As Color) As Control
+        Return PageKit.Chip(text, accent)
     End Function
-
     Private Shared Sub PillLabel(lbl As Label)
         Dim apply As Action =
             Sub()

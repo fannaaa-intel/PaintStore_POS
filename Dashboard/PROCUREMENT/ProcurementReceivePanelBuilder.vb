@@ -171,22 +171,18 @@ Public Class ProcurementReceivePanelBuilder
     End Sub
 
     Private Shared Function BuildListTop(count As Integer) As Panel
-        Dim region As New Panel With {.Height = 96, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
-        Dim lblTitle As New Label With {
-            .Text = "Receive Goods", .Font = Theme.Bold(24),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
-        Dim lblSub As New Label With {
-            .Text = count & If(count = 1, " order awaiting receipt", " orders awaiting receipt"),
-            .Font = Theme.Regular(11), .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 64)
-        }
-
-        region.Controls.AddRange({lblTitle, lblSub})
-
-        AddHandler region.Resize,
-    Sub()
-    End Sub
-
+        ' The page title is the shell's breadcrumb; this row carries the count.
+        Dim region As New Panel With {.Height = PageKit.ActionRowH, .BackColor = MintBg}
+        Dim lblSub As Label = PageKit.IntroLabel(
+            If(count = 0, "No orders awaiting receipt",
+               count & If(count = 1, " order awaiting receipt", " orders awaiting receipt")))
+        region.Controls.Add(lblSub)
+        Dim place As Action =
+            Sub()
+                lblSub.Location = New Point(Theme.PagePad, (region.Height - lblSub.PreferredHeight) \ 2)
+            End Sub
+        AddHandler region.Resize, Sub() place()
+        place()
         Return region
     End Function
 
@@ -236,7 +232,7 @@ Public Class ProcurementReceivePanelBuilder
             Case "Partially Received" : badgeBack = WarningClr
             Case Else : badgeBack = SubText
         End Select
-        Dim badge As Label = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
+        Dim badge As Control = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
         card.Controls.Add(badge)
         ' ── "Receive" button — solid mint, button-shaped corners, BOTTOM-RIGHT ──
         Dim vpH As Integer = 32
@@ -1243,20 +1239,8 @@ Public Class ProcurementReceivePanelBuilder
     '  SHARED UI HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = Theme.Bold(14),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Theme.Clear
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Theme.Clear
-        }
-        card.Controls.AddRange({lbl, sub_})
-        Return card
+        Return PageKit.EmptyCard(title, message, Icons.Box)
     End Function
-
     Private Shared Function StatusInfo(status As String) As (text As String, fore As Color, back As Color)
         Select Case status
             Case "Draft" : Return ("Draft", FaintText, Theme.N100)
@@ -1342,37 +1326,9 @@ Public Class ProcurementReceivePanelBuilder
     ' Minimalist status badge: no fill, just the status colour as text plus a
     ' hairline border at a soft radius. Owner-drawn because a WinForms Label
     ' cannot paint its own rounded border.
-    Private Shared Function OutlineBadge(text As String, accent As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text,
-            .Font = Theme.Regular(9.0F),
-            .ForeColor = accent,
-            .BackColor = Theme.Clear,
-            .AutoSize = True,
-            .Padding = New Padding(12, 5, 12, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        AddHandler lbl.Paint,
-            Sub(s2, e2)
-                Dim b As Label = CType(s2, Label)
-                e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(0, 0, b.Width - 1, b.Height - 1)
-                Using path As GraphicsPath = RoundRect(r, Theme.RadiusLg)
-                    Using pen As New Pen(Theme.Alpha(accent, 85), 1.0F)
-                        e2.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                Dim sf As New StringFormat With {
-                    .Alignment = StringAlignment.Center,
-                    .LineAlignment = StringAlignment.Center
-                }
-                Using br As New SolidBrush(b.ForeColor)
-                    e2.Graphics.DrawString(b.Text, b.Font, br, New RectangleF(0, 0, b.Width, b.Height), sf)
-                End Using
-            End Sub
-        Return lbl
+    Private Shared Function OutlineBadge(text As String, accent As Color) As Control
+        Return PageKit.Chip(text, accent)
     End Function
-
     Private Shared Sub PillLabel(lbl As Label)
         Dim apply As Action =
             Sub()

@@ -312,3 +312,43 @@ KPI cards, then the content card. Queries, rules and permissions are unchanged.
   Levels, Low Stock (empty), Stock Adjustment (empty and selected), Put Away (list and form), History and
   Reports. Low Stock rows were not shot: the test database has no low-stock items, and it was kept
   read-only.
+
+## Phase 3 — Procurement
+
+Same page pattern as POS and Inventory: no big page title, a one-line summary with the page's buttons on
+the right, KPI cards, then the content card. Queries, approvals, payments and permissions are unchanged.
+
+### Shared pieces
+- **`UI/PageKit.vb` (new).** The list pages written before the UI library (Procurement, Accountant, Admin)
+  keep their own helper names, and those helpers now hand off to PageKit: summary line, action buttons
+  (a leading "+" becomes the Add icon; PDF / Print / Export get their icons), KPI cards, search box,
+  grey column band, icon pager buttons, empty states, and status chips. A status chip takes the
+  badge tone nearest to its old colour.
+- **`KpiCard.DisplayText`.** Lets a KPI card show text that is not a plain number. PageKit's summary
+  cards follow a hidden label the page already updates, so pesos and counts still count up.
+
+### Screens
+- **Dashboard:** greeting with a "N requests to order" badge, four KPI cards (Active POs and Total PO
+  value open Purchase Orders; Expected this week opens Delivery Tracking), and two list cards with
+  grey column bands, status badges, a **Review** button and empty-state pictures.
+- **Purchase Requests, Payment Records, Reports:** summary line, **New Request** / **Record Payment** /
+  **PDF** / **Print** as standard buttons, an icon search box, KPI cards, a grey column band, status
+  badges in rows, empty-state pictures, and icon pager buttons.
+- **Purchase Orders:** summary line, **New PO**, and `FilterTabs` for All Active / Draft / Ordered /
+  Partial / Received / Cancelled. Cards use status badges and a **View** button. The empty state is
+  a picture card.
+- **Suppliers:** summary line, **Add Supplier**, status badges, **View** buttons.
+- **Price Quotations:** summary line, `FilterTabs`, a grey column band and an empty-state picture.
+- **Receive Goods, Delivery Tracking:** summary line (Delivery adds a red "N overdue" badge), status
+  badges and empty-state picture cards.
+- Not changed in this pass: the inside of the New PO, PO detail, Receive and Quotation detail forms.
+  They work as before and still use their older buttons.
+
+### Size
+- 9 Procurement files and `UI/Card.vb`: 533 lines added, 1,574 removed. New `UI/PageKit.vb`: 281 lines.
+
+### Verified
+- Build: 0 errors, 0 warnings. `test-checks.sh`: 35 passed, 0 failed.
+- Hidden-desktop harness at 1146×720 for all nine Procurement pages. Rows on the Dashboard lists
+  and Purchase Orders could not be shot: the test database has no approved requests or open POs, and
+  it was kept read-only.
