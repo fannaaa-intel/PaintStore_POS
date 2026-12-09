@@ -32,7 +32,7 @@ Public Class ProcurementSuppliersPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
@@ -128,7 +128,7 @@ Public Class ProcurementSuppliersPanelBuilder
             .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
         }
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
         listHost.Controls.Add(rowsHost)
 
@@ -168,57 +168,22 @@ Public Class ProcurementSuppliersPanelBuilder
 
     ' ── LIST HEADER (REDESIGNED) ──────────────────────────────────────────────────
     Private Shared Function BuildListTop(count As Integer) As Panel
-        Dim region As New Panel With {
-            .Height = 96, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = "Suppliers",
-            .Font = New Font("Segoe UI", 24, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(24, 16), .BackColor = Color.Transparent
-        }
-
-        Dim lblSub As New Label With {
-            .Text = If(count = 0, "No suppliers yet",
-                       If(count = 1, "1 supplier registered", count & " suppliers registered")),
-            .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(30, 62), .BackColor = Color.Transparent
-        }
-
-        Dim btnAdd As New Button With {
-            .Text = "  + Add Supplier",
-            .Size = New Size(152, 40),
-            .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10),
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnAdd.FlatAppearance.BorderSize = 0
-        RoundControl(btnAdd, 10)
+        ' The page title is the shell's breadcrumb; this row carries the count.
+        Dim region As New Panel With {.Height = PageKit.ActionRowH, .BackColor = MintBg}
+        Dim lblSub As Label = PageKit.IntroLabel(
+            If(count = 0, "No suppliers yet",
+               If(count = 1, "1 supplier registered", count & " suppliers registered")))
+        Dim btnAdd As AppButton = AppButton.Create("Add Supplier", ButtonVariant.Primary, Icons.Add)
+        btnAdd.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnAdd.Click, Sub() LoadForm(0)
-        AddHandler btnAdd.MouseEnter,
+        region.Controls.AddRange({lblSub, btnAdd})
+        Dim place As Action =
             Sub()
-                btnAdd.BackColor = MintDeep
-                btnAdd.Invalidate()
+                lblSub.Location = New Point(Theme.PagePad, (region.Height - lblSub.PreferredHeight) \ 2)
+                btnAdd.Location = New Point(region.Width - Theme.PagePad - btnAdd.Width, (region.Height - btnAdd.Height) \ 2)
             End Sub
-        AddHandler btnAdd.MouseLeave,
-            Sub()
-                btnAdd.BackColor = MintPrimary
-                btnAdd.Invalidate()
-            End Sub
-
-        region.Controls.AddRange({lblTitle, lblSub, btnAdd})
-
-        AddHandler region.Resize,
-    Sub()
-        btnAdd.Top = 22
-        btnAdd.Left = region.Width - 24 - btnAdd.Width
-    End Sub
-        btnAdd.Top = 22
-        btnAdd.Left = 700
-
+        AddHandler region.Resize, Sub() place()
+        place()
         Return region
     End Function
 
@@ -245,7 +210,7 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim avatar As New BufferedPanel With {
             .Size = New Size(avSize, avSize),
             .Location = New Point(22, (cardH - avSize) \ 2),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim capImage As String = sup.ImagePath
         AddHandler avatar.Paint,
@@ -261,9 +226,9 @@ Public Class ProcurementSuppliersPanelBuilder
         ' Line 1 — Supplier name
         Dim lblName As New Label With {
             .Text = sup.Name,
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+            .Font = Theme.Bold(13),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(textX, 20), .BackColor = Color.Transparent
+            .Location = New Point(textX, 20), .BackColor = Theme.Clear
         }
 
         ' Line 2 — Contact | Phone | Email  (darker, readable)
@@ -275,20 +240,20 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim lblContact As New Label With {
             .Text = If(contactBits.Count = 0, "No contact details",
                        String.Join("   " & ChrW(8226) & "   ", contactBits)),
-            .Font = New Font("Segoe UI", 10),
-            .ForeColor = Color.FromArgb(52, 68, 64),
+            .Font = Theme.Regular(10),
+            .ForeColor = Theme.N700,
             .AutoSize = True,
-            .Location = New Point(textX, 50), .BackColor = Color.Transparent
+            .Location = New Point(textX, 50), .BackColor = Theme.Clear
         }
 
         ' Line 3 — Address  (darker, readable)
         Dim hasAddress As Boolean = Not String.IsNullOrWhiteSpace(sup.Address)
         Dim lblAddr As New Label With {
             .Text = If(hasAddress, ChrW(8226) & "  " & sup.Address, ""),
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = Color.FromArgb(72, 92, 87),
+            .Font = Theme.Regular(9.5F),
+            .ForeColor = Theme.N600,
             .AutoSize = True,
-            .Location = New Point(textX, 78), .BackColor = Color.Transparent,
+            .Location = New Point(textX, 78), .BackColor = Theme.Clear,
             .Visible = hasAddress
         }
 
@@ -299,9 +264,9 @@ Public Class ProcurementSuppliersPanelBuilder
             .Text = If(sup.ActivePoCount > 0,
                        sup.ActivePoCount & If(sup.ActivePoCount = 1, " active PO", " active POs"),
                        "No active POs"),
-            .Font = New Font("Segoe UI Semibold", 10.0F, FontStyle.Bold),
-            .ForeColor = If(sup.ActivePoCount > 0, Color.White, SubText),
-            .BackColor = If(sup.ActivePoCount > 0, MintDeep, Color.Transparent),
+            .Font = Theme.SemiboldBold(10.0F),
+            .ForeColor = If(sup.ActivePoCount > 0, Theme.White, SubText),
+            .BackColor = If(sup.ActivePoCount > 0, MintDeep, Theme.Clear),
             .AutoSize = True,
             .Padding = If(sup.ActivePoCount > 0, New Padding(13, 6, 13, 6), New Padding(0, 6, 2, 6)),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
@@ -311,92 +276,9 @@ Public Class ProcurementSuppliersPanelBuilder
         If sup.ActivePoCount > 0 Then PillLabel(poPill)
         card.Controls.Add(poPill)
         ' ── "View" button — solid mint, button-shaped corners (bottom-right) ────
-        Dim vpH As Integer = 32
-        Dim vpW As Integer = 92
-        Dim viewPill As New BufferedPanel With {
-            .Size = New Size(vpW, vpH),
-            .BackColor = MintDeep,
-            .Cursor = Cursors.Hand,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-
-        ' Button-shaped region — modest 8px corners, NOT a pill
-        Dim viewPillRadius As Integer = 6
-        Using rgnPath As GraphicsPath = RoundRect(New Rectangle(0, 0, vpW, vpH), viewPillRadius * 2)
-            viewPill.Region = New Region(rgnPath)
-        End Using
-
-        ' Hover / press state drives the fill colour
-        Dim viewPillHot As Boolean = False
-        Dim viewPillDown As Boolean = False
-
-        AddHandler viewPill.Paint,
-            Sub(s, e)
-                Dim b As BufferedPanel = CType(s, BufferedPanel)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim fill As Color = MintDeep
-                If viewPillDown Then
-                    fill = Color.FromArgb(0, 104, 87)
-                ElseIf viewPillHot Then
-                    fill = MintPrimary
-                End If
-                Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, b.Width - 1, b.Height - 1), viewPillRadius * 2)
-                    Using br As New SolidBrush(fill)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-                ' Label + chevron, centred as a unit
-                Using f As New Font("Segoe UI Semibold", 9.5F, FontStyle.Regular),
-                      br As New SolidBrush(Color.White)
-                    Dim txtSz As SizeF = e.Graphics.MeasureString("View", f)
-                    Dim gap As Single = 8
-                    Dim chW As Single = 6 * 0.7F
-                    Dim totalW As Single = txtSz.Width + gap + chW
-                    Dim startX As Single = (b.Width - totalW) / 2.0F
-                    Dim sf As New StringFormat With {
-                        .Alignment = StringAlignment.Near,
-                        .LineAlignment = StringAlignment.Center
-                    }
-                    e.Graphics.DrawString("View", f, br,
-                        New RectangleF(startX, 0, txtSz.Width + 2, b.Height), sf)
-                    Dim chX As Single = startX + txtSz.Width + gap
-                    Dim midY As Single = b.Height / 2.0F
-                    Dim arm As Single = 5
-                    Using pen As New Pen(Color.White, 2.0F)
-                        pen.LineJoin = LineJoin.Round
-                        pen.StartCap = LineCap.Round
-                        pen.EndCap = LineCap.Round
-                        e.Graphics.DrawLines(pen, New PointF() {
-                            New PointF(chX, midY - arm),
-                            New PointF(chX + arm * 0.7F, midY),
-                            New PointF(chX, midY + arm)
-                        })
-                    End Using
-                End Using
-            End Sub
-
-        AddHandler viewPill.MouseEnter,
-            Sub()
-                viewPillHot = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseLeave,
-            Sub()
-                viewPillHot = False
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseDown,
-            Sub()
-                viewPillDown = True
-                viewPill.Invalidate()
-            End Sub
-        AddHandler viewPill.MouseUp,
-            Sub()
-                viewPillDown = False
-                viewPill.Invalidate()
-            End Sub
-
+        Dim viewPill As AppButton = AppButton.Create("View", ButtonVariant.Secondary, Icons.Eye, Nothing, AppButtonSize.Sm)
+        viewPill.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        viewPill.SurfaceColor = CardBg
         card.Controls.Add(viewPill)
 
         ' ── Click handlers ───────────────────────────────────────────────────────
@@ -409,7 +291,7 @@ Public Class ProcurementSuppliersPanelBuilder
         ' ── Hover: subtle mint tint on background ────────────────────────────────
         AddHandler card.MouseEnter,
             Sub()
-                card.BackColor = Color.FromArgb(248, 252, 250)
+                card.BackColor = Theme.N25
                 card.Invalidate()
             End Sub
         AddHandler card.MouseLeave,
@@ -459,16 +341,16 @@ Public Class ProcurementSuppliersPanelBuilder
         AddHandler picBackF.Click, Sub() If editingId > 0 Then LoadDetail(editingId) Else RenderList()
         Dim lblTitle As New Label With {
             .Text = If(supplierId > 0, "Edit Supplier", "Add Supplier"),
-            .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Font = Theme.Bold(22),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(picBackF.Right + 10, 20), .BackColor = Color.Transparent
+            .Location = New Point(picBackF.Right + 10, 20), .BackColor = Theme.Clear
         }
         Dim lblTitleSub As New Label With {
             .Text = If(supplierId > 0,
                        "Update this supplier's details.",
                        "Register a new supplier. Fields marked * are required."),
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Color.Transparent,
+            .Font = Theme.Regular(10), .ForeColor = SubText,
+            .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(picBackF.Right + 12, 58)
         }
         header.Controls.AddRange({picBackF, lblTitle, lblTitleSub})
@@ -662,15 +544,15 @@ Public Class ProcurementSuppliersPanelBuilder
             End Sub
 
         Dim lblRequired As New Label With {
-            .Text = "* Required", .Font = New Font("Segoe UI", 9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = "* Required", .Font = Theme.Regular(9),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(30, (btnBarH - 18) \ 2)
         }
 
         Dim btnCancel As New Button With {
             .Text = "Cancel", .Size = New Size(112, 40),
-            .FlatStyle = FlatStyle.Flat, .BackColor = Color.White,
-            .ForeColor = SubText, .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand
+            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.White,
+            .ForeColor = SubText, .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
         }
         btnCancel.FlatAppearance.BorderSize = 0
         AddHandler btnCancel.Paint, Sub(s, e) PaintOutlineButton(CType(s, Button), e, CardBorder)
@@ -681,7 +563,7 @@ Public Class ProcurementSuppliersPanelBuilder
             End Sub
         AddHandler btnCancel.MouseLeave,
             Sub()
-                btnCancel.BackColor = Color.White
+                btnCancel.BackColor = Theme.White
                 btnCancel.Invalidate()
             End Sub
         AddHandler btnCancel.Click, Sub() If editingId > 0 Then LoadDetail(editingId) Else RenderList()
@@ -689,8 +571,8 @@ Public Class ProcurementSuppliersPanelBuilder
         btnSaveRef = New Button With {
             .Text = If(supplierId > 0, "Save Changes", "Add Supplier"),
             .Size = New Size(152, 40), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand, .Tag = ""
+            .BackColor = MintPrimary, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand, .Tag = ""
         }
         btnSaveRef.FlatAppearance.BorderSize = 0
         AddHandler btnSaveRef.Paint, Sub(s, e) PaintFilledButton(CType(s, Button), e)
@@ -780,13 +662,13 @@ Public Class ProcurementSuppliersPanelBuilder
                                              padX As Integer) As Integer
         Dim lblTitle As New Label With {
             .Text = title.ToUpperInvariant(),
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+            .Font = Theme.Bold(9.5F),
             .ForeColor = MintDeep, .AutoSize = True,
-            .Location = New Point(padX, y), .BackColor = Color.Transparent
+            .Location = New Point(padX, y), .BackColor = Theme.Clear
         }
         Dim lblCaption As New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = caption, .Font = Theme.Regular(9),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(padX, y + 17)
         }
         parent.Controls.AddRange({lblTitle, lblCaption})
@@ -797,7 +679,7 @@ Public Class ProcurementSuppliersPanelBuilder
     Private Shared Function AddSectionDivider(parent As Panel, y As Integer,
                                               padX As Integer) As Integer
         Dim line As New Panel With {
-            .Height = 1, .BackColor = Color.FromArgb(238, 243, 241),
+            .Height = 1, .BackColor = Theme.N100,
             .Location = New Point(padX, y),
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
@@ -819,9 +701,9 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim initial As String = SupplierLogo.InitialOf(supplierName)
 
         Dim lbl As New Label With {
-            .Text = "Logo", .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Text = "Logo", .Font = Theme.Semibold(9.5F),
             .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(x, y), .BackColor = Color.Transparent
+            .Location = New Point(x, y), .BackColor = Theme.Clear
         }
         parent.Controls.Add(lbl)
 
@@ -847,13 +729,13 @@ Public Class ProcurementSuppliersPanelBuilder
                     SupplierLogo.Paint(g, box, 16, pickedImagePath, initial, 34.0F)
                     ' Hovering dims the photo and says what a click does.
                     If hot Then
-                        Using path As GraphicsPath = RoundRect(box, 16)
-                            Using br As New SolidBrush(Color.FromArgb(140, 10, 79, 66))
+                        Using path As GraphicsPath = RoundRect(box, Theme.RadiusXl)
+                            Using br As New SolidBrush(Theme.Alpha(Theme.Brand800, 140))
                                 g.FillPath(br, path)
                             End Using
                         End Using
-                        Using f As New Font("Segoe UI Semibold", 9.0F),
-                              br As New SolidBrush(Color.White)
+                        Dim f As Font = Theme.Semibold(9.0F)
+                        Using br As New SolidBrush(Theme.White)
                             Dim t As String = "Change"
                             Dim sz As SizeF = g.MeasureString(t, f)
                             g.DrawString(t, f, br, (tileSize - sz.Width) / 2.0F,
@@ -861,10 +743,10 @@ Public Class ProcurementSuppliersPanelBuilder
                         End Using
                     End If
                     ' Clear badge, top-right.
-                    Using br As New SolidBrush(Color.FromArgb(215, 255, 255, 255))
+                    Using br As New SolidBrush(Theme.Alpha(Theme.N0, 215))
                         g.FillEllipse(br, clearRect)
                     End Using
-                    Using pen As New Pen(Color.FromArgb(60, 0, 0, 0), 1.0F)
+                    Using pen As New Pen(Theme.Alpha(Theme.Shadow, 60), 1.0F)
                         g.DrawEllipse(pen, clearRect)
                     End Using
                     Using pen As New Pen(NegativeClr, 1.8F)
@@ -878,11 +760,11 @@ Public Class ProcurementSuppliersPanelBuilder
                 Else
                     ' Empty state: a dashed drop-tile, so it reads as
                     ' "something goes here" rather than as a photo already set.
-                    Using path As GraphicsPath = RoundRect(box, 16)
-                        Using br As New SolidBrush(If(hot, Color.FromArgb(224, 244, 238), TileBg))
+                    Using path As GraphicsPath = RoundRect(box, Theme.RadiusXl)
+                        Using br As New SolidBrush(If(hot, Theme.SuccessBg, TileBg))
                             g.FillPath(br, path)
                         End Using
-                        Using pen As New Pen(If(hot, MintPrimary, Color.FromArgb(190, 210, 204)), 1.4F)
+                        Using pen As New Pen(If(hot, MintPrimary, Theme.N300), 1.4F)
                             pen.DashStyle = DashStyle.Dash
                             g.DrawPath(pen, path)
                         End Using
@@ -895,8 +777,8 @@ Public Class ProcurementSuppliersPanelBuilder
                         g.DrawLine(pen, cx - 9, cy, cx + 9, cy)
                         g.DrawLine(pen, cx, cy - 9, cx, cy + 9)
                     End Using
-                    Using f As New Font("Segoe UI Semibold", 8.5F),
-                          br As New SolidBrush(MintDeep)
+                    Dim f As Font = Theme.Semibold(8.5F)
+                    Using br As New SolidBrush(MintDeep)
                         Dim t As String = "Add photo"
                         Dim sz As SizeF = g.MeasureString(t, f)
                         g.DrawString(t, f, br, (tileSize - sz.Width) / 2.0F, tileSize / 2.0F + 10)
@@ -949,8 +831,8 @@ Public Class ProcurementSuppliersPanelBuilder
         parent.Controls.Add(tile)
 
         Dim lblHint As New Label With {
-            .Text = "PNG or JPG", .Font = New Font("Segoe UI", 8),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+            .Text = "PNG or JPG", .Font = Theme.Regular(8),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
             .Location = New Point(x, tileY + tileSize + 6)
         }
         parent.Controls.Add(lblHint)
@@ -966,9 +848,9 @@ Public Class ProcurementSuppliersPanelBuilder
                                          Optional multiline As Boolean = False,
                                          Optional placeholder As String = "") As TextBox
         Dim lbl As New Label With {
-            .Text = label, .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Text = label, .Font = Theme.Semibold(9.5F),
             .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(x, y), .BackColor = Color.Transparent
+            .Location = New Point(x, y), .BackColor = Theme.Clear
         }
 
         Dim tileH As Integer = If(multiline, 68, 44)
@@ -979,7 +861,7 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim txt As New TextBox With {
             .BorderStyle = BorderStyle.None, .BackColor = CardBg,
-            .ForeColor = MintDark, .Font = New Font("Segoe UI", 10.5F),
+            .ForeColor = MintDark, .Font = Theme.Regular(10.5F),
             .Text = If(value, ""),
             .Location = New Point(12, If(multiline, 10, (tileH - 20) \ 2)),
             .Width = width - 24,
@@ -990,8 +872,8 @@ Public Class ProcurementSuppliersPanelBuilder
 
         If placeholder <> "" Then
             Dim phLabel As New Label With {
-                .Text = placeholder, .Font = New Font("Segoe UI", 10, FontStyle.Italic),
-                .ForeColor = Color.FromArgb(180, 190, 187), .BackColor = Color.Transparent,
+                .Text = placeholder, .Font = Theme.GetFont("Segoe UI", 10, FontStyle.Italic),
+                .ForeColor = Theme.N350, .BackColor = Theme.Clear,
                 .AutoSize = False, .Size = New Size(width - 26, If(multiline, 22, tileH)),
                 .Location = New Point(13, If(multiline, 9, 0)),
                 .Cursor = Cursors.IBeam,
@@ -1013,11 +895,11 @@ Public Class ProcurementSuppliersPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = tile.ClientRectangle
                 rect.Inflate(-1, -1)
-                Using path As GraphicsPath = RoundRect(rect, 10)
+                Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                     Using fill As New SolidBrush(CardBg)
                         e.Graphics.FillPath(fill, path)
                     End Using
-                    Using pen As New Pen(If(txt.Focused, MintPrimary, Color.FromArgb(214, 224, 220)),
+                    Using pen As New Pen(If(txt.Focused, MintPrimary, Theme.N200),
                                          If(txt.Focused, 1.8F, 1.2F))
                         e.Graphics.DrawPath(pen, path)
                     End Using
@@ -1040,9 +922,9 @@ Public Class ProcurementSuppliersPanelBuilder
                                          items As String(), value As String,
                                          emptyText As String) As ComboBox
         Dim lbl As New Label With {
-            .Text = label, .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Text = label, .Font = Theme.Semibold(9.5F),
             .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(x, y), .BackColor = Color.Transparent
+            .Location = New Point(x, y), .BackColor = Theme.Clear
         }
 
         Dim tileH As Integer = 44
@@ -1054,7 +936,7 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim cbo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .BackColor = CardBg, .ForeColor = MintDark,
             .Location = New Point(10, (tileH - 24) \ 2),
             .Width = width - 20,
@@ -1095,11 +977,11 @@ Public Class ProcurementSuppliersPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = tile.ClientRectangle
                 rect.Inflate(-1, -1)
-                Using path As GraphicsPath = RoundRect(rect, 10)
+                Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                     Using fill As New SolidBrush(CardBg)
                         e.Graphics.FillPath(fill, path)
                     End Using
-                    Using pen As New Pen(If(cbo.Focused, MintPrimary, Color.FromArgb(214, 224, 220)),
+                    Using pen As New Pen(If(cbo.Focused, MintPrimary, Theme.N200),
                                          If(cbo.Focused, 1.8F, 1.2F))
                         e.Graphics.DrawPath(pen, path)
                     End Using
@@ -1357,15 +1239,15 @@ Public Class ProcurementSuppliersPanelBuilder
         ' Header: title + count badge
         Dim lblHist As New Label With {
             .Text = "Recent Purchase Orders",
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(20, 14), .BackColor = Color.Transparent
+            .Location = New Point(20, 14), .BackColor = Theme.Clear
         }
         Dim histCountPill As New Label With {
             .Text = If(history.Count = 0, "No orders", history.Count & If(history.Count = 1, " order", " orders")),
-            .Font = New Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(9.5F),
             .ForeColor = If(history.Count > 0, MintDeep, SubText),
-            .BackColor = If(history.Count > 0, TileBg, Color.Transparent),
+            .BackColor = If(history.Count > 0, TileBg, Theme.Clear),
             .AutoSize = True,
             .Padding = If(history.Count > 0, New Padding(10, 4, 10, 4), New Padding(0, 4, 2, 4))
         }
@@ -1379,7 +1261,7 @@ Public Class ProcurementSuppliersPanelBuilder
             Dim badgeBack As Color
             Select Case history(0).Status
                 Case "Ordered" : badgeBack = MintDeep
-                Case "Draft" : badgeBack = Color.FromArgb(115, 130, 126)
+                Case "Draft" : badgeBack = Theme.N400
                 Case "Partially Received" : badgeBack = WarningClr
                 Case "Received" : badgeBack = PositiveClr
                 Case "Cancelled" : badgeBack = NegativeClr
@@ -1410,8 +1292,8 @@ Public Class ProcurementSuppliersPanelBuilder
         If history.Count = 0 Then
             histCard.Controls.Add(New Label With {
                 .Text = "No purchase orders for this supplier yet.",
-                .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(20, 52), .BackColor = Color.Transparent
+                .Font = Theme.Regular(10), .ForeColor = SubText,
+                .AutoSize = True, .Location = New Point(20, 52), .BackColor = Theme.Clear
             })
         Else
             Dim yh As Integer = 52
@@ -1426,7 +1308,7 @@ Public Class ProcurementSuppliersPanelBuilder
 
         End If
 
-        Dim spacer2 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim spacer2 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         ' ── Products chips card ──────────────────────────────────────────────────
         Dim chipsCardH As Integer = If(products.Count = 0, 100, 54 + Math.Min(3, CInt(Math.Ceiling(products.Count / 4.0))) * 38 + 16)
@@ -1441,15 +1323,15 @@ Public Class ProcurementSuppliersPanelBuilder
         ' Header: title + count badge
         Dim lblChipsTitle As New Label With {
             .Text = "Products Supplied",
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(20, 14), .BackColor = Color.Transparent
+            .Location = New Point(20, 14), .BackColor = Theme.Clear
         }
         Dim chipsCountPill As New Label With {
             .Text = If(products.Count = 0, "None assigned", products.Count & If(products.Count = 1, " product", " products")),
-            .Font = New Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(9.5F),
             .ForeColor = If(products.Count > 0, MintDeep, SubText),
-            .BackColor = If(products.Count > 0, TileBg, Color.Transparent),
+            .BackColor = If(products.Count > 0, TileBg, Theme.Clear),
             .AutoSize = True,
             .Padding = If(products.Count > 0, New Padding(10, 4, 10, 4), New Padding(0, 4, 2, 4))
         }
@@ -1464,14 +1346,14 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim chipFlow As New FlowLayoutPanel With {
             .Location = New Point(18, 50), .AutoSize = False, .Height = chipsCardH - 58,
-            .BackColor = Color.Transparent, .WrapContents = True,
+            .BackColor = Theme.Clear, .WrapContents = True,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top,
             .AutoScroll = True
         }
         If products.Count = 0 Then
             chipFlow.Controls.Add(New Label With {
                 .Text = "No products assigned to this supplier yet.",
-                .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText,
+                .Font = Theme.Regular(10.5F), .ForeColor = SubText,
                 .AutoSize = True, .Margin = New Padding(2, 8, 0, 0)
             })
         Else
@@ -1482,7 +1364,7 @@ Public Class ProcurementSuppliersPanelBuilder
         chipsCard.Controls.Add(chipFlow)
         AddHandler chipsCard.Resize, Sub() chipFlow.Width = chipsCard.Width - 36
 
-        Dim spacer1 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim spacer1 As New Panel With {.Height = 14, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
 
         ' ── Contact info card ─────────────────────────────────────────────────
         Dim infoCard As New BufferedPanel With {.Height = 260, .BackColor = CardBg, .Dock = DockStyle.Top}
@@ -1494,7 +1376,7 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim avatarSize As Integer = 84
         Dim avatar As New BufferedPanel With {
             .Size = New Size(avatarSize, avatarSize),
-            .Location = New Point(22, 20), .BackColor = Color.Transparent
+            .Location = New Point(22, 20), .BackColor = Theme.Clear
         }
         Dim detailImage As String = sup.ImagePath
         AddHandler avatar.Paint,
@@ -1506,9 +1388,9 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim lblSupName As New Label With {
             .Text = sup.Name,
-            .Font = New Font("Segoe UI", 18, FontStyle.Bold),
+            .Font = Theme.Bold(18),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(avatarSize + 40, 34), .BackColor = Color.Transparent
+            .Location = New Point(avatarSize + 40, 34), .BackColor = Theme.Clear
         }
         infoCard.Controls.Add(lblSupName)
 
@@ -1517,9 +1399,9 @@ Public Class ProcurementSuppliersPanelBuilder
         ' header states both without making the reader look further down.
         Dim lblSupWhere As New Label With {
             .Text = If(String.IsNullOrWhiteSpace(sup.Address), "No address on file", sup.Address),
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(avatarSize + 42, 66), .BackColor = Color.Transparent
+            .Location = New Point(avatarSize + 42, 66), .BackColor = Theme.Clear
         }
         infoCard.Controls.Add(lblSupWhere)
 
@@ -1536,9 +1418,9 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim pill As New Label With {
             .Text = sup.ActivePoCount & If(sup.ActivePoCount = 1, " active PO", " active POs"),
-            .Font = New Font("Segoe UI Semibold", 10.0F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(10.0F),
             .ForeColor = If(sup.ActivePoCount > 0, MintDeep, SubText),
-            .BackColor = If(sup.ActivePoCount > 0, TileBg, Color.Transparent),
+            .BackColor = If(sup.ActivePoCount > 0, TileBg, Theme.Clear),
             .AutoSize = True,
             .Padding = If(sup.ActivePoCount > 0, New Padding(13, 6, 13, 6), New Padding(0, 6, 2, 6)),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
@@ -1663,7 +1545,7 @@ Public Class ProcurementSuppliersPanelBuilder
             AddHandler iconTile.Paint,
                 Sub(s, e)
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                    Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, 33, 33), 10)
+                    Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, 33, 33), Theme.RadiusMd)
                         Using br As New SolidBrush(TileBg)
                             e.Graphics.FillPath(br, path)
                         End Using
@@ -1671,7 +1553,7 @@ Public Class ProcurementSuppliersPanelBuilder
                 End Sub
             Dim iconPic As New PictureBox With {
                 .Size = New Size(18, 18), .Location = New Point(8, 8),
-                .BackColor = Color.Transparent, .SizeMode = PictureBoxSizeMode.Zoom
+                .BackColor = Theme.Clear, .SizeMode = PictureBoxSizeMode.Zoom
             }
             If fd.img IsNot Nothing Then iconPic.Image = fd.img
             iconTile.Controls.Add(iconPic)
@@ -1684,14 +1566,14 @@ Public Class ProcurementSuppliersPanelBuilder
             iconTile.Region = New Region(iconPath2)
 
             Dim lblFieldCap As New Label With {
-                .Text = fd.lbl, .Font = New Font("Segoe UI", 8.5F),
+                .Text = fd.lbl, .Font = Theme.Regular(8.5F),
                 .ForeColor = FaintText, .AutoSize = True,
-                .Location = New Point(colX + 44, rowY + 2), .BackColor = Color.Transparent
+                .Location = New Point(colX + 44, rowY + 2), .BackColor = Theme.Clear
             }
             Dim lblFieldVal As New Label With {
-                .Text = fd.val, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+                .Text = fd.val, .Font = Theme.Bold(11),
                 .ForeColor = MintDark, .AutoSize = True, .AutoEllipsis = True,
-                .Location = New Point(colX + 44, rowY + 18), .BackColor = Color.Transparent
+                .Location = New Point(colX + 44, rowY + 18), .BackColor = Theme.Clear
             }
             infoCard.Controls.AddRange({iconTile, lblFieldCap, lblFieldVal})
 
@@ -1720,14 +1602,14 @@ Public Class ProcurementSuppliersPanelBuilder
         ' Notes span the full width — free text does not belong in a column.
         If SupplierLogo.HasCommercial AndAlso Not String.IsNullOrWhiteSpace(sup.Notes) Then
             Dim lblNotesCap As New Label With {
-                .Text = "Notes", .Font = New Font("Segoe UI", 8.5F),
+                .Text = "Notes", .Font = Theme.Regular(8.5F),
                 .ForeColor = FaintText, .AutoSize = True,
-                .Location = New Point(22, yf), .BackColor = Color.Transparent
+                .Location = New Point(22, yf), .BackColor = Theme.Clear
             }
             Dim lblNotesVal As New Label With {
-                .Text = sup.Notes, .Font = New Font("Segoe UI", 10.5F),
-                .ForeColor = Color.FromArgb(52, 68, 64), .AutoSize = True,
-                .Location = New Point(22, yf + 18), .BackColor = Color.Transparent
+                .Text = sup.Notes, .Font = Theme.Regular(10.5F),
+                .ForeColor = Theme.N700, .AutoSize = True,
+                .Location = New Point(22, yf + 18), .BackColor = Theme.Clear
             }
             infoCard.Controls.AddRange({lblNotesCap, lblNotesVal})
 
@@ -1743,7 +1625,7 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim actionBarY As Integer = yf + 12
         Dim actionBar As New Panel With {
-            .BackColor = Color.Transparent, .Location = New Point(0, actionBarY),
+            .BackColor = Theme.Clear, .Location = New Point(0, actionBarY),
             .Height = 56, .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler actionBar.Paint,
@@ -1756,11 +1638,11 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim btnEdit As New Button With {
             .Text = "✎  Edit", .Size = New Size(100, 36), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand
+            .BackColor = MintPrimary, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
         }
         btnEdit.FlatAppearance.BorderSize = 0
-        RoundControl(btnEdit, 8)
+        RoundControl(btnEdit, Theme.RadiusMd)
         Dim capId As Integer = supplierId
         AddHandler btnEdit.Click, Sub() LoadForm(capId)
 
@@ -1790,19 +1672,19 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim btnDelete As New Button With {
             .Text = "Delete", .Size = New Size(110, 36), .FlatStyle = FlatStyle.Flat,
-            .BackColor = Color.White, .ForeColor = NegativeClr,
-            .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand
+            .BackColor = Theme.White, .ForeColor = NegativeClr,
+            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
         }
         btnDelete.FlatAppearance.BorderSize = 0
         AddHandler btnDelete.Paint,
             Sub(s, e)
                 Dim b = CType(s, Button)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundRect(New Rectangle(1, 1, b.Width - 2, b.Height - 2), 8)
+                Using path As GraphicsPath = RoundRect(New Rectangle(1, 1, b.Width - 2, b.Height - 2), Theme.RadiusMd)
                     Using fill As New SolidBrush(b.BackColor)
                         e.Graphics.FillPath(fill, path)
                     End Using
-                    Using pen As New Pen(Color.FromArgb(220, 180, 180), 1.2F)
+                    Using pen As New Pen(Theme.DangerBorder, 1.2F)
                         e.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
@@ -1827,12 +1709,12 @@ Public Class ProcurementSuppliersPanelBuilder
             End Sub
         AddHandler btnDelete.MouseEnter,
             Sub()
-                btnDelete.BackColor = Color.FromArgb(251, 234, 234)
+                btnDelete.BackColor = Theme.DangerBg
                 btnDelete.Invalidate()
             End Sub
         AddHandler btnDelete.MouseLeave,
             Sub()
-                btnDelete.BackColor = Color.White
+                btnDelete.BackColor = Theme.White
                 btnDelete.Invalidate()
             End Sub
         AddHandler btnDelete.Click,
@@ -1933,7 +1815,7 @@ Public Class ProcurementSuppliersPanelBuilder
         Dim iconPathD As String = IO.Path.Combine(Application.StartupPath, "previous.png")
         Dim picBackD As New PictureBox With {
             .Size = New Size(22, 22), .Location = New Point(24, 36),
-            .BackColor = Color.Transparent, .SizeMode = PictureBoxSizeMode.Zoom, .Cursor = Cursors.Hand
+            .BackColor = Theme.Clear, .SizeMode = PictureBoxSizeMode.Zoom, .Cursor = Cursors.Hand
         }
         If IO.File.Exists(iconPathD) Then
             Try
@@ -1957,13 +1839,13 @@ Public Class ProcurementSuppliersPanelBuilder
             End Try
         End If
         AddHandler picBackD.Click, Sub() RenderList()
-        AddHandler picBackD.MouseEnter, Sub() picBackD.BackColor = Color.FromArgb(30, 0, 130, 109)
-        AddHandler picBackD.MouseLeave, Sub() picBackD.BackColor = Color.Transparent
+        AddHandler picBackD.MouseEnter, Sub() Motion.FadeBack(picBackD, Theme.Alpha(Theme.Brand600, 30))
+        AddHandler picBackD.MouseLeave, Sub() Motion.FadeBack(picBackD, Theme.Clear)
         Dim lblTitleD As New Label With {
             .Text = "Supplier",
-            .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Font = Theme.Bold(22),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(picBackD.Right + 10, 24), .BackColor = Color.Transparent
+            .Location = New Point(picBackD.Right + 10, 24), .BackColor = Theme.Clear
         }
         header.Controls.AddRange({picBackD, lblTitleD})
 
@@ -1975,19 +1857,19 @@ Public Class ProcurementSuppliersPanelBuilder
     Private Shared Sub AddDetailRow(parent As Panel, label As String, value As String, y As Integer,
                                     Optional anchorBottom As Integer = 0)
         Dim lbl As New Label With {
-            .Text = label, .Font = New Font("Segoe UI Semibold", 10),
+            .Text = label, .Font = Theme.Semibold(10),
             .ForeColor = FaintText, .AutoSize = False, .Size = New Size(140, 24),
-            .Location = New Point(22, y), .BackColor = Color.Transparent
+            .Location = New Point(22, y), .BackColor = Theme.Clear
         }
         Dim val As New Label With {
-            .Text = value, .Font = New Font("Segoe UI", 11),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(170, y), .BackColor = Color.Transparent
+            .Text = value, .Font = Theme.Regular(11),
+            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(170, y), .BackColor = Theme.Clear
         }
         parent.Controls.AddRange({lbl, val})
     End Sub
 
     Private Shared Function BuildHistoryRow(h As POHistRow, height As Integer) As Panel
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
 
         Dim accentClr As Color
         Select Case h.Status
@@ -2004,8 +1886,8 @@ Public Class ProcurementSuppliersPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 ' Row tile
                 Dim rect As New Rectangle(0, 3, row.Width - 1, row.Height - 6)
-                Using path As GraphicsPath = RoundRect(rect, 10)
-                    Using br As New SolidBrush(Color.FromArgb(246, 251, 249))
+                Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
+                    Using br As New SolidBrush(Theme.N50)
                         e.Graphics.FillPath(br, path)
                     End Using
                     Using pen As New Pen(RowDivider, 1.0F)
@@ -2017,15 +1899,15 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim lblPo As New Label With {
             .Text = h.PoNo,
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(20, 8), .BackColor = Color.Transparent
+            .Location = New Point(20, 8), .BackColor = Theme.Clear
         }
         Dim lblMeta As New Label With {
             .Text = h.OrderDate.ToString("MMM d, yyyy") & "   " & ChrW(8226) & "   " &
                     h.ItemCount & If(h.ItemCount = 1, " item", " items"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(20, 28), .BackColor = Color.Transparent
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(20, 28), .BackColor = Theme.Clear
         }
         row.Controls.AddRange({lblPo, lblMeta})
 
@@ -2035,7 +1917,7 @@ Public Class ProcurementSuppliersPanelBuilder
 
     Private Shared Function MakeChip(text As String) As Label
         Dim chip As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9),
+            .Text = text, .Font = Theme.Regular(9),
             .ForeColor = MintDeep, .BackColor = TileBg, .AutoSize = True,
             .Padding = New Padding(10, 5, 10, 5), .Margin = New Padding(0, 0, 8, 8)
         }
@@ -2173,27 +2055,15 @@ Public Class ProcurementSuppliersPanelBuilder
     '  SHARED UI HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Color.Transparent
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lbl, sub_})
-        Return card
+        Return PageKit.EmptyCard(title, message, Icons.Contact)
     End Function
-
     Private Shared Function StatusInfo(status As String) As (text As String, fore As Color, back As Color)
         Select Case status
-            Case "Draft" : Return ("Draft", FaintText, Color.FromArgb(238, 240, 239))
+            Case "Draft" : Return ("Draft", FaintText, Theme.N100)
             Case "Ordered" : Return ("Ordered", MintPrimary, TileBg)
-            Case "Partially Received" : Return ("Partial", WarningClr, Color.FromArgb(252, 240, 228))
-            Case "Received" : Return ("Received", PositiveClr, Color.FromArgb(232, 245, 233))
-            Case "Cancelled" : Return ("Cancelled", NegativeClr, Color.FromArgb(251, 234, 234))
+            Case "Partially Received" : Return ("Partial", WarningClr, Theme.WarningBg)
+            Case "Received" : Return ("Received", PositiveClr, Theme.SuccessBg)
+            Case "Cancelled" : Return ("Cancelled", NegativeClr, Theme.DangerBg)
             Case Else : Return (status, SubText, TileBg)
         End Select
     End Function
@@ -2221,7 +2091,7 @@ Public Class ProcurementSuppliersPanelBuilder
     ' PaintFilledButton, with a hairline border instead of a solid fill.
     Private Shared Sub PaintOutlineButton(b As Button, e As PaintEventArgs, border As Color)
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-        Using path As GraphicsPath = RoundRect(New Rectangle(1, 1, b.Width - 2, b.Height - 2), 8)
+        Using path As GraphicsPath = RoundRect(New Rectangle(1, 1, b.Width - 2, b.Height - 2), Theme.RadiusMd)
             Using fill As New SolidBrush(b.BackColor)
                 e.Graphics.FillPath(fill, path)
             End Using
@@ -2242,7 +2112,7 @@ Public Class ProcurementSuppliersPanelBuilder
     Private Shared Function BuildBackArrow() As PictureBox
         Dim pic As New PictureBox With {
             .Size = New Size(22, 22), .Location = New Point(24, 36),
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .SizeMode = PictureBoxSizeMode.Zoom, .Cursor = Cursors.Hand
         }
         Dim iconPath As String = IO.Path.Combine(Application.StartupPath, "previous.png")
@@ -2269,8 +2139,8 @@ Public Class ProcurementSuppliersPanelBuilder
                 ' No icon is better than a crash on a missing or locked file.
             End Try
         End If
-        AddHandler pic.MouseEnter, Sub() pic.BackColor = Color.FromArgb(30, 0, 130, 109)
-        AddHandler pic.MouseLeave, Sub() pic.BackColor = Color.Transparent
+        AddHandler pic.MouseEnter, Sub() Motion.FadeBack(pic, Theme.Alpha(Theme.Brand600, 30))
+        AddHandler pic.MouseLeave, Sub() Motion.FadeBack(pic, Theme.Clear)
         Return pic
     End Function
 
@@ -2279,7 +2149,7 @@ Public Class ProcurementSuppliersPanelBuilder
     ' the fill is drawn instead and the corners stay smooth.
     Private Shared Sub PaintFilledButton(b As Button, e As PaintEventArgs)
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-        Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, b.Width, b.Height), 8)
+        Using path As GraphicsPath = RoundRect(New Rectangle(0, 0, b.Width, b.Height), Theme.RadiusMd)
             Using fill As New SolidBrush(b.BackColor)
                 e.Graphics.FillPath(fill, path)
             End Using
@@ -2294,11 +2164,11 @@ Public Class ProcurementSuppliersPanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(11),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 11, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 11, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 11, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(11)
         Return lbl
     End Function
 
@@ -2361,37 +2231,9 @@ Public Class ProcurementSuppliersPanelBuilder
     ' Minimalist status badge: no fill, just the status colour as text plus a
     ' hairline border at a soft radius. Owner-drawn because a WinForms Label
     ' cannot paint its own rounded border.
-    Private Shared Function OutlineBadge(text As String, accent As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 9.0F, FontStyle.Regular),
-            .ForeColor = accent,
-            .BackColor = Color.Transparent,
-            .AutoSize = True,
-            .Padding = New Padding(12, 5, 12, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        AddHandler lbl.Paint,
-            Sub(s2, e2)
-                Dim b As Label = CType(s2, Label)
-                e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(0, 0, b.Width - 1, b.Height - 1)
-                Using path As GraphicsPath = RoundRect(r, 12)
-                    Using pen As New Pen(Color.FromArgb(85, accent), 1.0F)
-                        e2.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                Dim sf As New StringFormat With {
-                    .Alignment = StringAlignment.Center,
-                    .LineAlignment = StringAlignment.Center
-                }
-                Using br As New SolidBrush(b.ForeColor)
-                    e2.Graphics.DrawString(b.Text, b.Font, br, New RectangleF(0, 0, b.Width, b.Height), sf)
-                End Using
-            End Sub
-        Return lbl
+    Private Shared Function OutlineBadge(text As String, accent As Color) As Control
+        Return PageKit.Chip(text, accent)
     End Function
-
     Private Shared Sub PillLabel(lbl As Label)
         Dim apply As Action =
             Sub()

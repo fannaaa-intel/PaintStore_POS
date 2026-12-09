@@ -34,7 +34,7 @@ Public Class ProcurementReceivePanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
@@ -132,7 +132,7 @@ Public Class ProcurementReceivePanelBuilder
             .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
         }
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
         }
         listHost.Controls.Add(rowsHost)
 
@@ -171,22 +171,18 @@ Public Class ProcurementReceivePanelBuilder
     End Sub
 
     Private Shared Function BuildListTop(count As Integer) As Panel
-        Dim region As New Panel With {.Height = 96, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
-        Dim lblTitle As New Label With {
-            .Text = "Receive Goods", .Font = New Font("Segoe UI", 24, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
-        Dim lblSub As New Label With {
-            .Text = count & If(count = 1, " order awaiting receipt", " orders awaiting receipt"),
-            .Font = New Font("Segoe UI", 11), .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 64)
-        }
-
-        region.Controls.AddRange({lblTitle, lblSub})
-
-        AddHandler region.Resize,
-    Sub()
-    End Sub
-
+        ' The page title is the shell's breadcrumb; this row carries the count.
+        Dim region As New Panel With {.Height = PageKit.ActionRowH, .BackColor = MintBg}
+        Dim lblSub As Label = PageKit.IntroLabel(
+            If(count = 0, "No orders awaiting receipt",
+               count & If(count = 1, " order awaiting receipt", " orders awaiting receipt")))
+        region.Controls.Add(lblSub)
+        Dim place As Action =
+            Sub()
+                lblSub.Location = New Point(Theme.PagePad, (region.Height - lblSub.PreferredHeight) \ 2)
+            End Sub
+        AddHandler region.Resize, Sub() place()
+        place()
         Return region
     End Function
 
@@ -202,21 +198,21 @@ Public Class ProcurementReceivePanelBuilder
         ' ── Text ─────────────────────────────────────────────────────────────────
         Dim lblPo As New Label With {
             .Text = po.PoNo,
-            .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .Font = Theme.Bold(16),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(22, 18), .BackColor = Color.Transparent
+            .Location = New Point(22, 18), .BackColor = Theme.Clear
         }
         Dim lblSupplier As New Label With {
             .Text = po.SupplierName,
-            .Font = New Font("Segoe UI", 11), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(24, 52), .BackColor = Color.Transparent
+            .Font = Theme.Regular(11), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(24, 52), .BackColor = Theme.Clear
         }
         Dim lblMeta As New Label With {
             .Text = If(po.HasExpected, "Expected " & po.ExpectedDate.ToString("MMM d, yyyy"), "No expected date") &
                     "   " & ChrW(8226) & "   " & po.ItemCount & If(po.ItemCount = 1, " item", " items"),
-            .Font = New Font("Segoe UI", 10),
-            .ForeColor = Color.FromArgb(72, 92, 87), .AutoSize = True,
-            .Location = New Point(24, 76), .BackColor = Color.Transparent
+            .Font = Theme.Regular(10),
+            .ForeColor = Theme.N600, .AutoSize = True,
+            .Location = New Point(24, 76), .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblPo, lblSupplier, lblMeta})
 
@@ -236,7 +232,7 @@ Public Class ProcurementReceivePanelBuilder
             Case "Partially Received" : badgeBack = WarningClr
             Case Else : badgeBack = SubText
         End Select
-        Dim badge As Label = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
+        Dim badge As Control = OutlineBadge(StatusInfo(po.Status).text, badgeBack)
         card.Controls.Add(badge)
         ' ── "Receive" button — solid mint, button-shaped corners, BOTTOM-RIGHT ──
         Dim vpH As Integer = 32
@@ -249,7 +245,7 @@ Public Class ProcurementReceivePanelBuilder
         }
 
         ' Button-shaped region — modest 8px corners, NOT a pill
-        Dim receivePillRadius As Integer = 6
+        Dim receivePillRadius As Integer = Theme.RadiusSm
         Using rgnPath As GraphicsPath = RoundRect(New Rectangle(0, 0, vpW, vpH), receivePillRadius * 2)
             receivePill.Region = New Region(rgnPath)
         End Using
@@ -264,7 +260,7 @@ Public Class ProcurementReceivePanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim fill As Color = MintDeep
                 If receivePillDown Then
-                    fill = Color.FromArgb(0, 104, 87)
+                    fill = Theme.Brand700
                 ElseIf receivePillHot Then
                     fill = MintPrimary
                 End If
@@ -274,8 +270,8 @@ Public Class ProcurementReceivePanelBuilder
                     End Using
                 End Using
                 ' Label + chevron, centred as a unit
-                Using f As New Font("Segoe UI Semibold", 9.5F, FontStyle.Regular),
-                      br As New SolidBrush(Color.White)
+                Dim f As Font = Theme.Semibold(9.5F)
+                Using br As New SolidBrush(Theme.White)
                     Dim txtSz As SizeF = e.Graphics.MeasureString("Receive", f)
                     Dim gap As Single = 8
                     Dim chW As Single = 6 * 0.7F
@@ -290,7 +286,7 @@ Public Class ProcurementReceivePanelBuilder
                     Dim chX As Single = startX + txtSz.Width + gap
                     Dim midY As Single = b.Height / 2.0F
                     Dim arm As Single = 5
-                    Using pen As New Pen(Color.White, 2.0F)
+                    Using pen As New Pen(Theme.White, 2.0F)
                         pen.LineJoin = LineJoin.Round
                         pen.StartCap = LineCap.Round
                         pen.EndCap = LineCap.Round
@@ -337,7 +333,7 @@ Public Class ProcurementReceivePanelBuilder
         ' ── Hover ────────────────────────────────────────────────────────────────
         AddHandler card.MouseEnter,
             Sub()
-                card.BackColor = Color.FromArgb(248, 252, 250)
+                card.BackColor = Theme.N25
                 card.Invalidate()
             End Sub
         AddHandler card.MouseLeave,
@@ -437,13 +433,13 @@ Public Class ProcurementReceivePanelBuilder
 
         Dim lblHead As New Label With {
             .Text = "Line Items",
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(20, 16), .BackColor = Color.Transparent
+            .Location = New Point(20, 16), .BackColor = Theme.Clear
         }
         Dim itemCountPill As New Label With {
             .Text = receiveLines.Count & If(receiveLines.Count = 1, " item", " items"),
-            .Font = New Font("Segoe UI Semibold", 9.5F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(9.5F),
             .ForeColor = MintDeep, .BackColor = TileBg,
             .AutoSize = True, .Padding = New Padding(10, 4, 10, 4),
             .Location = New Point(130, 20)
@@ -453,16 +449,16 @@ Public Class ProcurementReceivePanelBuilder
         Dim lblHint As New Label With {
             .Text = "Everything still owed is received on save. If an item arrived damaged or short, " &
                     "change its Condition.",
-            .Font = New Font("Segoe UI", 9.0F), .ForeColor = FaintText, .AutoSize = True,
-            .Location = New Point(22, 48), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.0F), .ForeColor = FaintText, .AutoSize = True,
+            .Location = New Point(22, 48), .BackColor = Theme.Clear
         }
         linesCard.Controls.AddRange({lblHead, itemCountPill, lblHint})
 
         If receiveLines.Count = 0 Then
             linesCard.Controls.Add(New Label With {
                 .Text = "This purchase order has no line items.",
-                .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-                .AutoSize = True, .Location = New Point(20, 72), .BackColor = Color.Transparent
+                .Font = Theme.Regular(10), .ForeColor = SubText,
+                .AutoSize = True, .Location = New Point(20, 72), .BackColor = Theme.Clear
             })
         Else
             ' Rows grow when a Condition other than Good is picked (the problem
@@ -504,7 +500,7 @@ Public Class ProcurementReceivePanelBuilder
         Dim iconPath As String = IO.Path.Combine(Application.StartupPath, "previous.png")
         Dim picBack As New PictureBox With {
             .Size = New Size(22, 22), .Location = New Point(24, 30),
-            .BackColor = Color.Transparent, .SizeMode = PictureBoxSizeMode.Zoom, .Cursor = Cursors.Hand
+            .BackColor = Theme.Clear, .SizeMode = PictureBoxSizeMode.Zoom, .Cursor = Cursors.Hand
         }
         If IO.File.Exists(iconPath) Then
             Try
@@ -529,31 +525,31 @@ Public Class ProcurementReceivePanelBuilder
             End Try
         End If
         AddHandler picBack.Click, Sub() RenderList()
-        AddHandler picBack.MouseEnter, Sub() picBack.BackColor = Color.FromArgb(30, 0, 130, 109)
-        AddHandler picBack.MouseLeave, Sub() picBack.BackColor = Color.Transparent
+        AddHandler picBack.MouseEnter, Sub() Motion.FadeBack(picBack, Theme.Alpha(Theme.Brand600, 30))
+        AddHandler picBack.MouseLeave, Sub() Motion.FadeBack(picBack, Theme.Clear)
 
         Dim textLeft As Integer = picBack.Left
         Dim lblTitle As New Label With {
             .Text = "Receive " & poNo,
-            .Font = New Font("Segoe UI", 22, FontStyle.Bold),
+            .Font = Theme.Bold(22),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(textLeft + 32, 14), .BackColor = Color.Transparent
+            .Location = New Point(textLeft + 32, 14), .BackColor = Theme.Clear
         }
         Dim lblMeta As New Label With {
             .Text = supplierName & "   " & ChrW(8226) & "   " &
                     If(hasExp, "Expected " & expDate.ToString("MMM d, yyyy"), "No expected date"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(textLeft + 34, 50), .BackColor = Color.Transparent
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(textLeft + 34, 50), .BackColor = Theme.Clear
         }
 
         btnSaveRef = New Button With {
             .Text = "Save Receipt", .Size = New Size(150, 42),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Color.White,
-            .Font = New Font("Segoe UI Semibold", 10), .Cursor = Cursors.Hand,
+            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
+            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right, .Tag = ""
         }
         btnSaveRef.FlatAppearance.BorderSize = 0
-        RoundControl(btnSaveRef, 10)
+        RoundControl(btnSaveRef, Theme.RadiusMd)
         AddHandler btnSaveRef.Click, Sub() CommitReceive()
 
         header.Controls.AddRange({picBack, lblTitle, lblMeta, btnSaveRef})
@@ -593,16 +589,16 @@ Public Class ProcurementReceivePanelBuilder
 
     Private Shared Function BuildReceiveLineRow(ln As ReceiveLine, relayout As Action) As Panel
         Dim height As Integer = ROW_BASE_H
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
 
         AddHandler row.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect As New Rectangle(0, 3, row.Width - 1, row.Height - 6)
                 ' A line with a problem is tinted, so it stands out in a long list.
-                Dim fill As Color = If(ln.HasIssue, Color.FromArgb(254, 247, 240), Color.FromArgb(246, 251, 249))
-                Dim edge As Color = If(ln.HasIssue, Color.FromArgb(240, 200, 160), Color.FromArgb(200, 228, 218))
-                Using path As GraphicsPath = RoundRect(rect, 10)
+                Dim fill As Color = If(ln.HasIssue, Theme.N50, Theme.N50)
+                Dim edge As Color = If(ln.HasIssue, Theme.WarningBorder, Theme.Brand100)
+                Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                     Using br As New SolidBrush(fill)
                         e.Graphics.FillPath(br, path)
                     End Using
@@ -624,7 +620,7 @@ Public Class ProcurementReceivePanelBuilder
                     .Size = New Size(avSize, avSize),
                     .Location = New Point(avLeft, avTop),
                     .SizeMode = PictureBoxSizeMode.Zoom,
-                    .BackColor = Color.Transparent
+                    .BackColor = Theme.Clear
                 }
                 pic.Image = Image.FromFile(ln.ImagePath)
                 ' clip to rounded square
@@ -647,19 +643,19 @@ Public Class ProcurementReceivePanelBuilder
             Dim avatar As New BufferedPanel With {
                 .Size = New Size(avSize, avSize),
                 .Location = New Point(avLeft, avTop),
-                .BackColor = Color.Transparent
+                .BackColor = Theme.Clear
             }
             AddHandler avatar.Paint,
                 Sub(s, e)
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                     Dim av As New Rectangle(0, 0, avSize - 1, avSize - 1)
-                    Using path As GraphicsPath = RoundRect(av, 12)
+                    Using path As GraphicsPath = RoundRect(av, Theme.RadiusLg)
                         Using br As New LinearGradientBrush(av, MintPrimary, MintDeep, 135.0F)
                             e.Graphics.FillPath(br, path)
                         End Using
                     End Using
-                    Using f As New Font("Segoe UI", 20, FontStyle.Bold),
-                          br As New SolidBrush(Color.White)
+                    Dim f As Font = Theme.Bold(20)
+                    Using br As New SolidBrush(Theme.White)
                         Dim sz As SizeF = e.Graphics.MeasureString(initial, f)
                         e.Graphics.DrawString(initial, f, br,
                             (avSize - sz.Width) / 2.0F - 1,
@@ -673,21 +669,21 @@ Public Class ProcurementReceivePanelBuilder
         Dim textX As Integer = avLeft + avSize + 16
         Dim lblName As New Label With {
             .Text = ln.ProductName,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(textX, 10), .BackColor = Color.Transparent
+            .Location = New Point(textX, 10), .BackColor = Theme.Clear
         }
         Dim lblSku As New Label With {
             .Text = ln.Sku,
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .Location = New Point(textX, 36), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
+            .Location = New Point(textX, 36), .BackColor = Theme.Clear
         }
         Dim lblOrderInfo As New Label With {
             .Text = "Ordered: " & ln.OrderedQty &
                     If(ln.AlreadyReceived > 0, "   " & ChrW(8226) & "   Already received: " & ln.AlreadyReceived, ""),
-            .Font = New Font("Segoe UI", 10.5F), .ForeColor = Color.FromArgb(72, 92, 87),
+            .Font = Theme.Regular(10.5F), .ForeColor = Theme.N600,
             .AutoSize = True,
-            .Location = New Point(textX, 56), .BackColor = Color.Transparent
+            .Location = New Point(textX, 56), .BackColor = Theme.Clear
         }
         row.Controls.AddRange({lblName, lblSku, lblOrderInfo})
 
@@ -696,25 +692,25 @@ Public Class ProcurementReceivePanelBuilder
         Dim tileH As Integer = 60
         Dim qtyTile As New BufferedPanel With {
             .Size = New Size(tileW, tileH),
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         AddHandler qtyTile.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, tileW - 1, tileH - 1)
-                Using path As GraphicsPath = RoundRect(r, 10)
-                    Using br As New SolidBrush(Color.White)
+                Using path As GraphicsPath = RoundRect(r, Theme.RadiusMd)
+                    Using br As New SolidBrush(Theme.White)
                         e.Graphics.FillPath(br, path)
                     End Using
-                    Using pen As New Pen(Color.FromArgb(180, 210, 198), 1.0F)
+                    Using pen As New Pen(Theme.N300, 1.0F)
                         e.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
                 ' Fewer than still owed: shown in the warning colour.
                 Dim numClr As Color = If(ln.ReceiveNow < ln.Remaining, WarningClr, MintDark)
-                Using f As New Font("Segoe UI", 22, FontStyle.Bold),
-                      br As New SolidBrush(numClr)
+                Dim f As Font = Theme.Bold(22)
+                Using br As New SolidBrush(numClr)
                     Dim sf As New StringFormat With {
                         .Alignment = StringAlignment.Center,
                         .LineAlignment = StringAlignment.Near
@@ -722,13 +718,13 @@ Public Class ProcurementReceivePanelBuilder
                     e.Graphics.DrawString(ln.ReceiveNow.ToString(), f, br,
                         New RectangleF(0, 6, tileW, 36), sf)
                 End Using
-                Using f As New Font("Segoe UI", 7.5F),
-                      br As New SolidBrush(SubText)
+                Dim fCaption As Font = Theme.Regular(7.5F)
+                Using br As New SolidBrush(SubText)
                     Dim sf As New StringFormat With {
                         .Alignment = StringAlignment.Center,
                         .LineAlignment = StringAlignment.Near
                     }
-                    e.Graphics.DrawString("to receive", f, br,
+                    e.Graphics.DrawString("to receive", fCaption, br,
                         New RectangleF(0, 41, tileW, 14), sf)
                 End Using
             End Sub
@@ -736,12 +732,12 @@ Public Class ProcurementReceivePanelBuilder
 
         ' ── Condition picker ─────────────────────────────────────────────────
         Dim lblCond As New Label With {
-            .Text = "CONDITION", .Font = New Font("Segoe UI Semibold", 8.0F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = "CONDITION", .Font = Theme.Semibold(8.0F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim cmbCond As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 10.5F), .Width = 170, .BackColor = CardBg,
+            .Font = Theme.Regular(10.5F), .Width = 170, .BackColor = CardBg,
             .Cursor = Cursors.Hand
         }
         cmbCond.Items.AddRange(ConditionChoices)
@@ -751,27 +747,27 @@ Public Class ProcurementReceivePanelBuilder
         ' ── Problem panel (opens under the row) ─────────────────────────────
         Dim issuePanel As New Panel With {
             .Location = New Point(textX, ROW_BASE_H - 4), .Height = ROW_ISSUE_H - 6,
-            .BackColor = Color.Transparent, .Visible = False
+            .BackColor = Theme.Clear, .Visible = False
         }
         Dim mkCap = Function(text As String, x As Integer) As Label
                         Return New Label With {
-                            .Text = text, .Font = New Font("Segoe UI Semibold", 8.0F),
+                            .Text = text, .Font = Theme.Semibold(8.0F),
                             .ForeColor = WarningClr, .AutoSize = True,
-                            .Location = New Point(x, 0), .BackColor = Color.Transparent
+                            .Location = New Point(x, 0), .BackColor = Theme.Clear
                         }
                     End Function
         Dim numQty As New NumericUpDown With {
             .Minimum = 1, .Maximum = Math.Max(1, ln.Remaining), .Value = 1,
-            .Font = New Font("Segoe UI", 10.5F), .Width = 80,
+            .Font = Theme.Regular(10.5F), .Width = 80,
             .Location = New Point(0, 20), .TextAlign = HorizontalAlignment.Center
         }
         Dim txtWhat As New TextBox With {
-            .Font = New Font("Segoe UI", 10.5F), .Location = New Point(96, 20),
+            .Font = Theme.Regular(10.5F), .Location = New Point(96, 20),
             .MaxLength = 300, .BorderStyle = BorderStyle.FixedSingle
         }
         Dim cmbAction As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI", 10.5F), .Width = 190, .BackColor = CardBg,
+            .Font = Theme.Regular(10.5F), .Width = 190, .BackColor = CardBg,
             .Location = New Point(0, 20)
         }
         Dim capQty As Label = mkCap("QTY AFFECTED", 0)
@@ -1243,27 +1239,15 @@ Public Class ProcurementReceivePanelBuilder
     '  SHARED UI HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44), .BackColor = Color.Transparent
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(30, 76), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lbl, sub_})
-        Return card
+        Return PageKit.EmptyCard(title, message, Icons.Box)
     End Function
-
     Private Shared Function StatusInfo(status As String) As (text As String, fore As Color, back As Color)
         Select Case status
-            Case "Draft" : Return ("Draft", FaintText, Color.FromArgb(238, 240, 239))
+            Case "Draft" : Return ("Draft", FaintText, Theme.N100)
             Case "Ordered" : Return ("Ordered", MintPrimary, TileBg)
-            Case "Partially Received" : Return ("Partial", WarningClr, Color.FromArgb(252, 240, 228))
-            Case "Received" : Return ("Received", PositiveClr, Color.FromArgb(232, 245, 233))
-            Case "Cancelled" : Return ("Cancelled", NegativeClr, Color.FromArgb(251, 234, 234))
+            Case "Partially Received" : Return ("Partial", WarningClr, Theme.WarningBg)
+            Case "Received" : Return ("Received", PositiveClr, Theme.SuccessBg)
+            Case "Cancelled" : Return ("Cancelled", NegativeClr, Theme.DangerBg)
             Case Else : Return (status, SubText, TileBg)
         End Select
     End Function
@@ -1277,11 +1261,11 @@ Public Class ProcurementReceivePanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(9.5F),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+        AddHandler lbl.MouseEnter, Sub() lbl.Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler lbl.MouseLeave, Sub() lbl.Font = Theme.Bold(9.5F)
         Return lbl
     End Function
 
@@ -1342,37 +1326,9 @@ Public Class ProcurementReceivePanelBuilder
     ' Minimalist status badge: no fill, just the status colour as text plus a
     ' hairline border at a soft radius. Owner-drawn because a WinForms Label
     ' cannot paint its own rounded border.
-    Private Shared Function OutlineBadge(text As String, accent As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 9.0F, FontStyle.Regular),
-            .ForeColor = accent,
-            .BackColor = Color.Transparent,
-            .AutoSize = True,
-            .Padding = New Padding(12, 5, 12, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        AddHandler lbl.Paint,
-            Sub(s2, e2)
-                Dim b As Label = CType(s2, Label)
-                e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(0, 0, b.Width - 1, b.Height - 1)
-                Using path As GraphicsPath = RoundRect(r, 12)
-                    Using pen As New Pen(Color.FromArgb(85, accent), 1.0F)
-                        e2.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                Dim sf As New StringFormat With {
-                    .Alignment = StringAlignment.Center,
-                    .LineAlignment = StringAlignment.Center
-                }
-                Using br As New SolidBrush(b.ForeColor)
-                    e2.Graphics.DrawString(b.Text, b.Font, br, New RectangleF(0, 0, b.Width, b.Height), sf)
-                End Using
-            End Sub
-        Return lbl
+    Private Shared Function OutlineBadge(text As String, accent As Color) As Control
+        Return PageKit.Chip(text, accent)
     End Function
-
     Private Shared Sub PillLabel(lbl As Label)
         Dim apply As Action =
             Sub()

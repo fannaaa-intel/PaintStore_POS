@@ -25,7 +25,7 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -35,9 +35,9 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared ReadOnly FieldBorder As Color = Theme.BorderMuted
 
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
     Private Shared ReadOnly TintGrey As (fore As Color, back As Color) =
-        (Color.FromArgb(90, 114, 107), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     Private Shared ReadOnly HexPattern As New Regex("^#[0-9A-Fa-f]{6}$")
 
@@ -312,7 +312,7 @@ Public Class AdminColorFormulasPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -321,7 +321,7 @@ Public Class AdminColorFormulasPanelBuilder
         colHdr.Dock = DockStyle.Top
 
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
 
         _listArea.Controls.Add(bottomPad)
@@ -333,7 +333,7 @@ Public Class AdminColorFormulasPanelBuilder
 
         tableWrapper.Controls.Add(_listArea)
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Bottom, .Height = 16, .BackColor = MintBg})
-        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg})
+        tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Top, .Height = Theme.S1, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Left, .Width = SIDE_PAD, .BackColor = MintBg})
         tableWrapper.Controls.Add(New Panel With {.Dock = DockStyle.Right, .Width = SIDE_PAD, .BackColor = MintBg})
 
@@ -352,7 +352,7 @@ Public Class AdminColorFormulasPanelBuilder
     End Sub
 
     Private Shared Function CardHeightFor(rowCount As Integer) As Integer
-        Dim contentH As Integer = If(rowCount = 0, 90, rowCount * ROW_H)
+        Dim contentH As Integer = If(rowCount = 0, 170, rowCount * ROW_H)
         Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + 2
         Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
@@ -371,7 +371,7 @@ Public Class AdminColorFormulasPanelBuilder
         }
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 2
@@ -391,7 +391,7 @@ Public Class AdminColorFormulasPanelBuilder
         Dim defs = {
             ("Formulas", total.ToString("N0"), "on file", MintPrimary),
             ("Paint Types", types.Count.ToString("N0"), "distinct types", MintDark),
-            ("Colorants", colorants.ToString("N0"), "across all recipes", Color.FromArgb(45, 80, 150))
+            ("Colorants", colorants.ToString("N0"), "across all recipes", Theme.InfoText)
         }
         For i As Integer = 0 To 2
             Dim d = defs(i)
@@ -405,35 +405,26 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             value As String, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent})
-        card.Controls.Add(New Label With {
-            .Text = value, .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent})
-        card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent})
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     Private Shared Function BuildListTop() As Panel
         Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 72}
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         titleBar.Controls.Add(New Label With {
             .Text = "Color Formulas",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
         })
 
-        Dim btnNew As Button = MakePillButton("+  New Formula", 150, MintPrimary, Color.White, True)
+        Dim btnNew As Button = MakePillButton("+  New Formula", 150, MintPrimary, Theme.White, True)
         AddHandler btnNew.Click, Sub() RenderForm(0)
 
         Dim searchWrap As Panel = Nothing
@@ -469,20 +460,20 @@ Public Class AdminColorFormulasPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = wrapLocal.ClientRectangle : rc.Inflate(-1, -1)
                 Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, 8)
+                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(focusedFlag, MintPrimary, RowDivider),
                                    If(focusedFlag, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, 8)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.4F)
+                Using p As New Pen(Theme.N350, 1.4F)
                     e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         txt = New TextBox With {
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
             .ForeColor = SubText,
@@ -497,7 +488,7 @@ Public Class AdminColorFormulasPanelBuilder
                 focusedFlag = True
                 If txtLocal.Text = SEARCH_PLACEHOLDER Then
                     txtLocal.Text = ""
-                    txtLocal.ForeColor = Color.FromArgb(45, 45, 45)
+                    txtLocal.ForeColor = Theme.N800
                 End If
                 wrapLocal.Invalidate()
             End Sub
@@ -522,7 +513,7 @@ Public Class AdminColorFormulasPanelBuilder
     End Sub
 
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
         Dim labels As Label() = {
             MakeColLabel("FORMULA", New Point(76, 13)),
             MakeColLabel("PAINT TYPE", New Point(0, 13)),
@@ -542,26 +533,12 @@ Public Class AdminColorFormulasPanelBuilder
                 labels(4).Left = CInt(w * 0.72)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Color.Transparent
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     Private Shared Sub PopulateRows()
         If _scrollHost Is Nothing Then Return
         If _listArea IsNot Nothing Then _listArea.Height = CardHeightFor(_visibleRows.Count)
@@ -608,8 +585,8 @@ Public Class AdminColorFormulasPanelBuilder
     End Sub
 
     Private Shared Function BuildDataRow(r As FormulaRow, height As Integer) As Panel
-        Dim p As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
-        Dim swatchClr As Color = HexToColor(r.ColorHex, Color.FromArgb(226, 232, 230))
+        Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
+        Dim swatchClr As Color = HexToColor(r.ColorHex, Theme.N150)
 
         AddHandler p.Paint,
             Sub(s, e)
@@ -618,16 +595,16 @@ Public Class AdminColorFormulasPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        g.FillRoundedRectangle(br, rect, 10)
+                        g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 ' Colour swatch, filled from color_hex
                 Dim sw As New Rectangle(24, (height - 34) \ 2, 34, 34)
                 Using br As New SolidBrush(swatchClr)
-                    g.FillRoundedRectangle(br, sw, 8)
+                    g.FillRoundedRectangle(br, sw, Theme.RadiusMd)
                 End Using
-                Using pen As New Pen(Color.FromArgb(60, 0, 0, 0), 1.0F)
-                    g.DrawRoundedRectangle(pen, sw, 8)
+                Using pen As New Pen(Theme.Alpha(Theme.Shadow, 60), 1.0F)
+                    g.DrawRoundedRectangle(pen, sw, Theme.RadiusMd)
                 End Using
                 Using pen As New Pen(RowDivider, 1)
                     g.DrawLine(pen, 20, p.Height - 1, p.Width - 20, p.Height - 1)
@@ -636,37 +613,37 @@ Public Class AdminColorFormulasPanelBuilder
 
         Dim lblName As New Label With {
             .Text = If(r.Name = "", "—", r.Name),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(11),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblHex As New Label With {
             .Text = If(r.ColorHex = "", "no hex", r.ColorHex.ToUpper()),
-            .Font = New Font("Segoe UI", 9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(9),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblType As New Label With {
             .Text = If(r.PaintType = "", "—", r.PaintType),
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblSize As New Label With {
             .Text = If(r.SizeLabel = "", "—", r.SizeLabel),
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim tint = If(r.ComponentCount > 0, TintMint, TintGrey)
         Dim compPill As New Label With {
             .Text = r.ComponentCount.ToString("N0") &
                     If(r.ComponentCount = 1, " colorant", " colorants"),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = tint.fore, .BackColor = tint.back,
             .AutoSize = True, .Padding = New Padding(10, 4, 10, 4)
         }
-        RoundLabel(compPill, 10)
+        RoundLabel(compPill, Theme.RadiusMd)
 
-        Dim btnEdit As Button = MakeActionButton("View / Edit", Color.FromArgb(220, 235, 232), MintDark, 96)
-        Dim btnDelete As Button = MakeActionButton("Delete", Color.FromArgb(255, 232, 232), AccentRed, 84)
+        Dim btnEdit As Button = MakeActionButton("View / Edit", Theme.N200, MintDark, 96)
+        Dim btnDelete As Button = MakeActionButton("Delete", Theme.DangerBg, AccentRed, 84)
         AddHandler btnEdit.Click, Sub() RenderForm(r.FormulaId)
         AddHandler btnDelete.Click, Sub() DeleteFormula(r)
 
@@ -693,18 +670,8 @@ Public Class AdminColorFormulasPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Repair)
     End Function
-
     ' =========================================================================
     '  VIEW 2 — ADD / EDIT FORM
     ' =========================================================================
@@ -752,19 +719,19 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared Function BuildFormTop(formulaId As Integer) As Panel
         Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 72}
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         titleBar.Controls.Add(New Label With {
             .Text = If(formulaId > 0, "Edit Formula", "New Formula"),
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
         })
 
         Dim btnBack As Button = MakePillButton("‹  Back to list", 130,
-                                               Color.FromArgb(220, 235, 232), MintDark, False)
+                                               Theme.N200, MintDark, False)
         AddHandler btnBack.Click, Sub() LoadColorFormulas(_container)
 
         AddHandler titleBar.Resize,
@@ -791,11 +758,11 @@ Public Class AdminColorFormulasPanelBuilder
 
         card.Controls.Add(New Label With {
             .Text = "Formula Details",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 18),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
 
         _txtName = MakeTextBox(d.Name)
@@ -803,11 +770,11 @@ Public Class AdminColorFormulasPanelBuilder
         _txtHex = MakeTextBox(d.ColorHex)
 
         _cboPaintType = New ComboBox With {
-            .Font = New Font("Segoe UI", 11.0F),
+            .Font = Theme.Regular(11.0F),
             .DropDownStyle = ComboBoxStyle.DropDown,   ' editable — new types allowed
             .FlatStyle = FlatStyle.Flat,
             .BackColor = FieldBg,
-            .ForeColor = Color.FromArgb(35, 50, 46)
+            .ForeColor = Theme.N800
         }
         For Each t In paintTypes
             _cboPaintType.Items.Add(t)
@@ -818,11 +785,11 @@ Public Class AdminColorFormulasPanelBuilder
         StyleComboList(_cboPaintType)
 
         _cboBaseProduct = New ComboBox With {
-            .Font = New Font("Segoe UI", 11.0F),
+            .Font = Theme.Regular(11.0F),
             .DropDownStyle = ComboBoxStyle.DropDownList,
             .FlatStyle = FlatStyle.Flat,
             .BackColor = FieldBg,
-            .ForeColor = Color.FromArgb(35, 50, 46)
+            .ForeColor = Theme.N800
         }
         StyleComboList(_cboBaseProduct)
         For Each po In products
@@ -838,10 +805,10 @@ Public Class AdminColorFormulasPanelBuilder
         _cboBaseProduct.SelectedIndex = baseIdx
 
         _txtNotes = New TextBox With {
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg,
-            .ForeColor = Color.FromArgb(35, 50, 46),
+            .ForeColor = Theme.N800,
             .Multiline = True,
             .ScrollBars = ScrollBars.Vertical,
             .Text = d.Notes
@@ -855,7 +822,7 @@ Public Class AdminColorFormulasPanelBuilder
         Dim fNotes = AddField(card, "Notes", _txtNotes)
 
         ' Live swatch beside the hex field.
-        _swatch = New Panel With {.Size = New Size(FIELD_H, FIELD_H), .BackColor = Color.Transparent, .Cursor = Cursors.Hand}
+        _swatch = New Panel With {.Size = New Size(FIELD_H, FIELD_H), .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
         AddHandler _swatch.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
@@ -863,11 +830,11 @@ Public Class AdminColorFormulasPanelBuilder
                 Dim rc = _swatch.ClientRectangle : rc.Inflate(-1, -1)
                 Dim txt As String = _txtHex.Text.Trim()
                 Dim valid As Boolean = (txt = "") OrElse HexPattern.IsMatch(txt)
-                Using br As New SolidBrush(HexToColor(txt, Color.FromArgb(238, 242, 240)))
-                    g.FillRoundedRectangle(br, rc, 9)
+                Using br As New SolidBrush(HexToColor(txt, Theme.N100))
+                    g.FillRoundedRectangle(br, rc, Theme.RadiusMd)
                 End Using
                 Using pen As New Pen(If(valid, FieldBorder, AccentRed), If(valid, 1.0F, 1.8F))
-                    g.DrawRoundedRectangle(pen, rc, 9)
+                    g.DrawRoundedRectangle(pen, rc, Theme.RadiusMd)
                 End Using
             End Sub
         card.Controls.Add(_swatch)
@@ -926,23 +893,23 @@ Public Class AdminColorFormulasPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = 64, .BackColor = Color.Transparent
+            .Dock = DockStyle.Top, .Height = 64, .BackColor = Theme.Clear
         }
         header.Controls.Add(New Label With {
             .Text = "Mixing Recipe",
-            .Font = New Font("Segoe UI Semibold", 13),
+            .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(24, 12),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         header.Controls.Add(New Label With {
             .Text = "Colorant name and amount in millilitres",
-            .Font = New Font("Segoe UI", 9),
+            .Font = Theme.Regular(9),
             .ForeColor = FaintText,
             .AutoSize = True,
             .Location = New Point(24, 36),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         })
         AddHandler header.Paint,
             Sub(s, e)
@@ -951,7 +918,7 @@ Public Class AdminColorFormulasPanelBuilder
                 End Using
             End Sub
 
-        Dim btnAdd As Button = MakePillButton("+  Add Colorant", 140, MintPrimary, Color.White, True)
+        Dim btnAdd As Button = MakePillButton("+  Add Colorant", 140, MintPrimary, Theme.White, True)
         btnAdd.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnAdd.Click, Sub() AddComponentEditor("", "")
         header.Controls.Add(btnAdd)
@@ -962,12 +929,12 @@ Public Class AdminColorFormulasPanelBuilder
             End Sub
 
         Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Color.Transparent
+            .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
 
         _compHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -992,7 +959,7 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared Sub AddComponentEditor(colorant As String, amount As String)
         If _compHost Is Nothing Then Return
 
-        Dim row As New Panel With {.Height = COMP_ROW_H, .BackColor = Color.Transparent}
+        Dim row As New Panel With {.Height = COMP_ROW_H, .BackColor = Theme.Clear}
         AddHandler row.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -1007,13 +974,13 @@ Public Class AdminColorFormulasPanelBuilder
 
         Dim lblMl As New Label With {
             .Text = "ml",
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
-        Dim btnRemove As Button = MakeActionButton("Remove", Color.FromArgb(255, 232, 232), AccentRed, 84)
+        Dim btnRemove As Button = MakeActionButton("Remove", Theme.DangerBg, AccentRed, 84)
 
         Dim ed As New ComponentEditor With {
             .Row = row, .NameBox = nameBox, .AmtBox = amtBox
@@ -1083,11 +1050,11 @@ Public Class AdminColorFormulasPanelBuilder
             If _compHost.Controls.Count = 0 Then
                 _compHost.Controls.Add(New Label With {
                     .Text = "No colorants yet. Use Add Colorant to build the recipe.",
-                    .Font = New Font("Segoe UI", 10),
+                    .Font = Theme.Regular(10),
                     .ForeColor = FaintText,
                     .AutoSize = True,
                     .Location = New Point(22, 20),
-                    .BackColor = Color.Transparent
+                    .BackColor = Theme.Clear
                 })
             End If
         Else
@@ -1104,13 +1071,13 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared Function BuildActionRow() As Panel
         Dim row As New Panel With {.Dock = DockStyle.Top, .Height = 52, .BackColor = MintBg}
 
-        Dim btnSave As Button = MakePillButton("Save Formula", 140, MintPrimary, Color.White, True)
+        Dim btnSave As Button = MakePillButton("Save Formula", 140, MintPrimary, Theme.White, True)
         btnSave.Height = 40
         AddHandler btnSave.Click, Sub() SaveFormula()
 
         Dim btnCancel As Button = MakePillButton("Cancel", 100,
-                                                 Color.FromArgb(243, 246, 244),
-                                                 Color.FromArgb(70, 86, 80), False)
+                                                 Theme.N50,
+                                                 Theme.N700, False)
         btnCancel.Height = 40
         AddHandler btnCancel.Click, Sub() LoadColorFormulas(_container)
 
@@ -1398,29 +1365,29 @@ Public Class AdminColorFormulasPanelBuilder
                 If e.Index < 0 Then Return
                 Dim selected As Boolean =
                     (e.State And DrawItemState.Selected) = DrawItemState.Selected
-                Using bg As New SolidBrush(If(selected, Color.FromArgb(224, 242, 235), CardBg))
+                Using bg As New SolidBrush(If(selected, Theme.SuccessBg, CardBg))
                     e.Graphics.FillRectangle(bg, e.Bounds)
                 End Using
                 Dim txt As String = cbo.GetItemText(cbo.Items(e.Index))
                 TextRenderer.DrawText(e.Graphics, txt, cbo.Font,
                     New Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
-                    Color.FromArgb(35, 50, 46), TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
+                    Theme.N800, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
             End Sub
     End Sub
 
     Private Shared Function MakeTextBox(value As String) As TextBox
         Return New TextBox With {
-            .Font = New Font("Segoe UI", 11.0F),
+            .Font = Theme.Regular(11.0F),
             .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg,
-            .ForeColor = Color.FromArgb(35, 50, 46),
+            .ForeColor = Theme.N800,
             .Text = value
         }
     End Function
 
     ' A rounded field box wrapping an arbitrary input control.
     Private Shared Function MakeFieldBox(input As Control, Optional placeholder As String = "") As Panel
-        Dim box As New Panel With {.Size = New Size(100, FIELD_H), .BackColor = Color.Transparent}
+        Dim box As New Panel With {.Size = New Size(100, FIELD_H), .BackColor = Theme.Clear}
         Dim focusedFlag As Boolean = False
         Dim tb As TextBox = TryCast(input, TextBox)
         AddHandler box.Paint,
@@ -1429,10 +1396,10 @@ Public Class AdminColorFormulasPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = box.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(FieldBg)
-                    g.FillRoundedRectangle(br, rect, 9)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(focusedFlag, MintPrimary, FieldBorder), If(focusedFlag, 1.8F, 1.0F))
-                    g.DrawRoundedRectangle(p, rect, 9)
+                    g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
                 End Using
                 ' Placeholder painted behind an empty box, so the input's .Text
                 ' stays truly empty (callers read .Text as the real value).
@@ -1458,10 +1425,10 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared Function AddField(host As Control, labelText As String, input As Control) As FieldUI
         Dim lbl As New Label With {
             .Text = labelText,
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim box As Panel = MakeFieldBox(input)
         host.Controls.Add(lbl)
@@ -1484,7 +1451,7 @@ Public Class AdminColorFormulasPanelBuilder
             .Text = text,
             .Size = New Size(width, 34),
             .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .Cursor = Cursors.Hand,
             .BackColor = backClr,
             .ForeColor = foreClr,
@@ -1494,9 +1461,7 @@ Public Class AdminColorFormulasPanelBuilder
 
         Dim normalClr As Color = backClr
         Dim hoverClr As Color = If(isPrimary, MintDark,
-            Color.FromArgb(Math.Max(0, backClr.R - 12),
-                           Math.Max(0, backClr.G - 12),
-                           Math.Max(0, backClr.B - 12)))
+            Theme.Darken(backClr, 12))
 
         AddHandler b.Paint,
             Sub(s, e)
@@ -1505,17 +1470,17 @@ Public Class AdminColorFormulasPanelBuilder
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 8)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
                     TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
             End Sub
         AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
+                                     Motion.FadeBack(b, hoverClr)
                                      b.Invalidate()
                                  End Sub
         AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
+                                     Motion.FadeBack(b, normalClr)
                                      b.Invalidate()
                                  End Sub
         Return b
@@ -1523,43 +1488,8 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Function MakeActionButton(text As String, backClr As Color,
                                              foreClr As Color, width As Integer) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(width, 30),
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .BackColor = backClr,
-            .ForeColor = foreClr
-        }
-        b.FlatAppearance.BorderSize = 0
-        Dim normalClr As Color = backClr
-        Dim hoverClr As Color = Color.FromArgb(Math.Max(0, backClr.R - 14),
-                                               Math.Max(0, backClr.G - 14),
-                                               Math.Max(0, backClr.B - 14))
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 7)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        Return PageKit.ActionButton(text, backClr)
     End Function
-
     ' =========================================================================
     '  SHARED HELPERS
     ' =========================================================================

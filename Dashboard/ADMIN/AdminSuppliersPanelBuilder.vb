@@ -38,18 +38,18 @@ Public Class AdminSuppliersPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
 
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
     Private Shared ReadOnly TintBlue As (fore As Color, back As Color) =
-        (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250))
+        (Theme.InfoText, Theme.InfoBg)
     Private Shared ReadOnly TintGrey As (fore As Color, back As Color) =
-        (Color.FromArgb(90, 114, 107), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
     Private Class SupplierRecord
@@ -203,7 +203,7 @@ Public Class AdminSuppliersPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -214,7 +214,7 @@ Public Class AdminSuppliersPanelBuilder
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom,
             .Height = PAD_BOTTOM,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         _listArea.Controls.Add(bottomPad)
@@ -277,7 +277,7 @@ Public Class AdminSuppliersPanelBuilder
         }
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
@@ -300,7 +300,7 @@ Public Class AdminSuppliersPanelBuilder
             ("Inactive", inactive.ToString("N0"), "switched off", SubText,
              If(inactive > 0, "Review", "")),
             ("Purchase Orders", totalPos.ToString("N0"), "raised all-time",
-             Color.FromArgb(45, 80, 150), "")
+             Theme.InfoText, "")
         }
         For i As Integer = 0 To 3
             Dim d = defs(i)
@@ -315,44 +315,23 @@ Public Class AdminSuppliersPanelBuilder
     Private Shared Function MakeSummaryCard(caption As String, valueClr As Color,
                                             value As String, subLabel As String,
                                             badgeText As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent})
-        card.Controls.Add(New Label With {
-            .Text = value, .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold), .ForeColor = valueClr,
-            .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent})
-        card.Controls.Add(New Label With {
-            .Text = subLabel, .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent})
-        If badgeText <> "" Then
-            Dim badge As New Label With {
-                .Text = badgeText, .Font = New Font("Segoe UI", 9, FontStyle.Bold),
-                .ForeColor = MintPrimary, .BackColor = Color.FromArgb(236, 248, 244),
-                .AutoSize = True, .Padding = New Padding(6, 3, 6, 3),
-                .Anchor = AnchorStyles.Right Or AnchorStyles.Top}
-            card.Controls.Add(badge)
-            AddHandler card.Resize, Sub()
-                                        badge.Left = card.Width - badge.Width - 14
-                                        badge.Top = 14
-                                    End Sub
-        End If
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, If(badgeText <> "", subLabel & " · " & badgeText, subLabel), v)
+        v.Text = value
         Return card
     End Function
-
     Private Shared Function BuildTopRegion() As Panel
         Dim region As New Panel With {
             .BackColor = MintBg, .AutoSize = False, .Height = 72
         }
 
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Suppliers",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -361,18 +340,18 @@ Public Class AdminSuppliersPanelBuilder
         ' Makes it obvious nothing here writes — management is in Procurement.
         Dim pill As New Label With {
             .Text = "Read-only",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = SubText,
-            .BackColor = Color.FromArgb(232, 238, 236),
+            .BackColor = Theme.N150,
             .AutoSize = True,
             .Padding = New Padding(10, 5, 10, 5),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(pill, 12)
+        RoundLabel(pill, Theme.RadiusLg)
 
         ' ── Search box ───────────────────────────────────────────────────────
         Dim searchWrap As New Panel With {
-            .Size = New Size(250, 34),
+            .Size = New Size(290, 34),
             .BackColor = CardBg,
             .Cursor = Cursors.IBeam,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
@@ -384,33 +363,33 @@ Public Class AdminSuppliersPanelBuilder
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = searchWrap.ClientRectangle : rc.Inflate(-1, -1)
                 Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, 8)
+                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
                 End Using
                 Using p As New Pen(If(searchFocused, MintPrimary, RowDivider),
                                    If(searchFocused, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, 8)
+                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(Color.FromArgb(160, 180, 178), 1.4F)
+                Using p As New Pen(Theme.N350, 1.4F)
                     e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
                     e.Graphics.DrawLine(p, 20, 20, 25, 25)
                 End Using
             End Sub
 
         Dim txtSearch As New TextBox With {
-            .Font = New Font("Segoe UI", 10),
+            .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
             .ForeColor = SubText,
             .Text = SEARCH_PLACEHOLDER,
             .Location = New Point(34, 9),
-            .Width = 204
+            .Width = 244
         }
         AddHandler txtSearch.Enter,
             Sub()
                 searchFocused = True
                 If txtSearch.Text = SEARCH_PLACEHOLDER Then
                     txtSearch.Text = ""
-                    txtSearch.ForeColor = Color.FromArgb(45, 45, 45)
+                    txtSearch.ForeColor = Theme.N800
                 End If
                 searchWrap.Invalidate()
             End Sub
@@ -453,7 +432,7 @@ Public Class AdminSuppliersPanelBuilder
     '  COLUMN HEADER  —  44px (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
 
         Dim labels As Label() = {
             MakeColLabel("SUPPLIER", New Point(24 + 38 + 14, 13)),
@@ -473,27 +452,13 @@ Public Class AdminSuppliersPanelBuilder
                 labels(3).Left = CInt(w * 0.79)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Color.Transparent
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -550,7 +515,7 @@ Public Class AdminSuppliersPanelBuilder
 
     Private Shared Function BuildDataRow(r As SupplierRecord, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent
+            .Height = height, .BackColor = Theme.Clear
         }
 
         AddHandler p.Paint,
@@ -559,7 +524,7 @@ Public Class AdminSuppliersPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -575,7 +540,7 @@ Public Class AdminSuppliersPanelBuilder
         Dim isActive As Boolean = r.IsActive
         Dim avatar As New BufferedPanel With {
             .Size = New Size(avSize, avSize),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         AddHandler avatar.Paint,
             Sub(s2, e2)
@@ -585,17 +550,17 @@ Public Class AdminSuppliersPanelBuilder
                 ' the logo is greyed to match rather than staying full colour.
                 If Not isActive Then
                     e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                    Using br As New SolidBrush(Color.FromArgb(150, 244, 248, 246))
-                        e2.Graphics.FillRoundedRectangle(br, box, 11)
+                    Using br As New SolidBrush(Theme.Alpha(Theme.N50, 150))
+                        e2.Graphics.FillRoundedRectangle(br, box, Theme.RadiusMd)
                     End Using
                 End If
             End Sub
 
         Dim lblName As New Label With {
             .Text = If(r.Name = "", "—", r.Name),
-            .Font = New Font("Segoe UI", 11, FontStyle.Bold),
+            .Font = Theme.Bold(11),
             .ForeColor = If(r.IsActive, MintDark, FaintText),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         ' Only inactive suppliers carry a badge — active is the norm and would
@@ -604,20 +569,20 @@ Public Class AdminSuppliersPanelBuilder
         If Not r.IsActive Then
             badge = New Label With {
                 .Text = "Inactive",
-                .Font = New Font("Segoe UI", 8.5F, FontStyle.Bold),
+                .Font = Theme.Bold(8.5F),
                 .ForeColor = TintGrey.fore,
                 .BackColor = TintGrey.back,
                 .AutoSize = True,
                 .Padding = New Padding(8, 3, 8, 3)
             }
-            RoundLabel(badge, 9)
+            RoundLabel(badge, Theme.RadiusMd)
         End If
 
         Dim lblContact As New Label With {
             .Text = If(r.ContactPerson = "", "—", r.ContactPerson),
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = If(r.ContactPerson = "", FaintText, SubText),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
 
         ' Phone and email share the second line of the contact column.
@@ -626,35 +591,35 @@ Public Class AdminSuppliersPanelBuilder
         If r.Email <> "" Then parts.Add(r.Email)
         Dim lblDetail As New Label With {
             .Text = If(parts.Count = 0, "no contact details", String.Join("  ·  ", parts)),
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = FaintText,
             .AutoSize = False,
             .AutoEllipsis = True,
             .Height = 18,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim prodTint = If(r.ProductCount > 0, TintMint, TintGrey)
         Dim prodPill As New Label With {
             .Text = r.ProductCount.ToString("N0"),
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .ForeColor = prodTint.fore,
             .BackColor = prodTint.back,
             .AutoSize = True,
             .Padding = New Padding(12, 5, 12, 5)
         }
-        RoundLabel(prodPill, 10)
+        RoundLabel(prodPill, Theme.RadiusMd)
 
         Dim poTint = If(r.PoCount > 0, TintBlue, TintGrey)
         Dim poPill As New Label With {
             .Text = r.PoCount.ToString("N0"),
-            .Font = New Font("Segoe UI Semibold", 9.5F),
+            .Font = Theme.Semibold(9.5F),
             .ForeColor = poTint.fore,
             .BackColor = poTint.back,
             .AutoSize = True,
             .Padding = New Padding(12, 5, 12, 5)
         }
-        RoundLabel(poPill, 10)
+        RoundLabel(poPill, Theme.RadiusMd)
 
         p.Controls.Add(avatar)
         p.Controls.Add(lblName)
@@ -699,20 +664,8 @@ Public Class AdminSuppliersPanelBuilder
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Contact)
     End Function
-
     ' =========================================================================
     '  SHARED HELPERS  (same implementations as the other panels)
     ' =========================================================================

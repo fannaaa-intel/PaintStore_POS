@@ -26,10 +26,10 @@ Public NotInheritable Class FilterFields
     ' ── Palette (matches the Admin oversight screens) ────────────────────────
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
-    Private Shared ReadOnly FieldBorder As Color = Color.FromArgb(214, 226, 222)
+    Private Shared ReadOnly FieldBorder As Color = Theme.N400   ' input border at rest (3.28:1)
 
     Public Const FIELD_H As Integer = 34
     ' Breathing room between the calendar and its popup border.
@@ -66,10 +66,10 @@ Public NotInheritable Class FilterFields
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rc = f.ClientRectangle : rc.Inflate(-1, -1)
                 Using br As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(br, rc, 10)
+                    e.Graphics.FillRoundedRectangle(br, rc, Theme.RadiusLg)
                 End Using
                 Using pn As New Pen(FieldBorder, 1.0F)
-                    e.Graphics.DrawRoundedRectangle(pn, rc, 10)
+                    e.Graphics.DrawRoundedRectangle(pn, rc, Theme.RadiusLg)
                 End Using
             End Sub
         _openPopup = f
@@ -83,10 +83,10 @@ Public NotInheritable Class FilterFields
         g.SmoothingMode = SmoothingMode.AntiAlias
         Dim rc = box.ClientRectangle : rc.Inflate(-1, -1)
         Using br As New SolidBrush(CardBg)
-            g.FillRoundedRectangle(br, rc, 9)
+            g.FillRoundedRectangle(br, rc, Theme.RadiusMd)
         End Using
         Using pn As New Pen(If(active, MintPrimary, FieldBorder), If(active, 1.6F, 1.0F))
-            g.DrawRoundedRectangle(pn, rc, 9)
+            g.DrawRoundedRectangle(pn, rc, Theme.RadiusMd)
         End Using
         If Not withChevron Then Return
         ' A chevron, not a button: the whole field is the click target, so a
@@ -108,13 +108,13 @@ Public NotInheritable Class FilterFields
                                            onPick As Action(Of Integer)) As Panel
         Dim box As New BufferedPanel With {
             .Size = New Size(w, FIELD_H),
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
         Dim idx As Integer = selected
         Dim hot As Boolean = False
         Dim isOpen As Boolean = False
-        Dim fnt As New Font("Segoe UI", 9.5F)
+        Dim fnt As Font = Theme.Regular(9.5F)
 
         AddHandler box.Paint,
             Sub(sn, e)
@@ -149,7 +149,7 @@ Public NotInheritable Class FilterFields
 
                 Dim hoverIdx As Integer = -1
                 Dim list As New BufferedPanel With {
-                    .Dock = DockStyle.Fill, .BackColor = Color.Transparent
+                    .Dock = DockStyle.Fill, .BackColor = Theme.Clear
                 }
                 AddHandler list.Paint,
                     Sub(sn2, e2)
@@ -158,7 +158,7 @@ Public NotInheritable Class FilterFields
                             Dim rr As New Rectangle(6, 6 + i * ROW_H, w - 12, ROW_H)
                             If i = hoverIdx OrElse i = idx Then
                                 Using bg As New SolidBrush(RowHover)
-                                    e2.Graphics.FillRoundedRectangle(bg, rr, 6)
+                                    e2.Graphics.FillRoundedRectangle(bg, rr, Theme.RadiusSm)
                                 End Using
                             End If
                             TextRenderer.DrawText(e2.Graphics, items(i), fnt,
@@ -208,13 +208,13 @@ Public NotInheritable Class FilterFields
                                          ByRef setter As Action(Of Date)) As Panel
         Dim box As New BufferedPanel With {
             .Size = New Size(w, FIELD_H),
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Cursor = Cursors.Hand
         }
         Dim cur As Date = value
         Dim hot As Boolean = False
         Dim isOpen As Boolean = False
-        Dim fnt As New Font("Segoe UI", 9.5F)
+        Dim fnt As Font = Theme.Regular(9.5F)
 
         AddHandler box.Paint,
             Sub(sn, e)
@@ -257,8 +257,8 @@ Public NotInheritable Class FilterFields
                     .SelectionStart = cur,
                     .SelectionEnd = cur,
                     .TitleBackColor = MintPrimary,
-                    .TitleForeColor = Color.White,
-                    .TrailingForeColor = Color.FromArgb(170, 186, 181),
+                    .TitleForeColor = Theme.White,
+                    .TrailingForeColor = Theme.N350,
                     .ForeColor = MintDark,
                     .BackColor = CardBg,
                     .Location = New Point(PAD_CAL, PAD_CAL)

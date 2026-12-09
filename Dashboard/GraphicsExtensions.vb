@@ -34,7 +34,15 @@ Module GraphicsExtensions
     End Sub
 
     Private Function RoundedRect(rect As Rectangle, radius As Integer) As GraphicsPath
+        ' Clamped to half the shorter side: Theme.RadiusPill (999) gives a
+        ' true pill, and a radius larger than a small rect no longer breaks
+        ' the path into a bow-tie.
+        radius = Math.Max(0, Math.Min(radius, Math.Min(rect.Width, rect.Height) \ 2))
         Dim path As New GraphicsPath()
+        If radius = 0 Then
+            path.AddRectangle(rect)
+            Return path
+        End If
         Dim d As Integer = radius * 2
 
         path.AddArc(rect.X, rect.Y, d, d, 180, 90)

@@ -9,8 +9,9 @@ Imports MySql.Data.MySqlClient
 '
 '  LAYOUT
 '  ------
-'    Top region (Dock = Top)  : title + subtitle + 4 KPI cards
-'    Body  (Dock = Fill)      : two side-by-side list cards
+'    Greeting row             : greeting, date, "N requests to order" badge
+'    KPI row                  : 4 KpiCards (two open other screens)
+'    Lists                    : two side-by-side list cards
 '                                 left  = Pending Requests (newest first, max 8)
 '                                 right = POs Due Soon (Ordered, expected within 7d)
 '
@@ -18,27 +19,10 @@ Imports MySql.Data.MySqlClient
 '  and how long ago. Its "Review" link jumps to the Purchase Orders screen with
 '  that request pre-loaded via PROCUREMENT_STAFF.OpenPOWithRequest(requestId).
 '
-'  Same Shared-only, no-instance-state pattern as the inventory builders.
-'  Helpers (RoundRect / RoundControl / RoundLabel / MakeLink / SafeInt /
-'  HexToColor / PaintCard) are copied verbatim from InventoryLowStockPanelBuilder.
+'  Same Shared-only, no-instance-state pattern as the inventory builders. The
+'  look (greeting, KpiCards, Card lists, StatusBadges) matches the other homes.
 ' =============================================================================
 Public Class ProcurementDashPanelBuilder
-
-    ' ── PALETTE (exact values from the project spec) ─────────────────────────────
-    Private Shared ReadOnly MintDark As Color = Theme.Dark
-    Private Shared ReadOnly MintPrimary As Color = Theme.Primary
-    Private Shared ReadOnly MintDeep As Color = Theme.Deep
-    Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
-    Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
-    Private Shared ReadOnly SubText As Color = Theme.SubText
-    Private Shared ReadOnly FaintText As Color = Theme.FaintText
-    Private Shared ReadOnly TileBg As Color = Theme.TileBg
-    Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
-    Private Shared ReadOnly PositiveClr As Color = Theme.Success
-    Private Shared ReadOnly NegativeClr As Color = Theme.Danger
-    Private Shared ReadOnly WarningClr As Color = Theme.Warning
-    Private Shared ReadOnly Peso As String = ChrW(8369)
 
     ' ── DATA MODELS ──────────────────────────────────────────────────────────────
     Private Class PendingReq
@@ -79,37 +63,51 @@ Public Class ProcurementDashPanelBuilder
 
         container.SuspendLayout()
         container.Controls.Clear()
-        container.BackColor = MintBg
+        container.BackColor = Theme.PageBg
 
-        ' ---- Body: two side-by-side list cards ----
-        Dim body As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
-        }
+        ' Same frame as the other role homes: greeting, KPI row, two list cards.
+        Dim inset As Integer = Card.Inset
+        Dim pad As Integer = Math.Max(0, Theme.PagePad - inset)
+        Dim scroll As New Panel With {
+            .Dock = DockStyle.Fill, .AutoScroll = True, .BackColor = Theme.PageBg,
+            .Padding = New Padding(pad, Math.Max(0, Theme.Dense(Theme.S5, Theme.S3) - inset), pad, pad)}
+        container.Controls.Add(scroll)
 
+        Dim headerH As Integer = Theme.Dense(68, 60)
+        Dim kpiH As Integer = Theme.KpiH + inset * 2
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
-        }
-        grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
-        grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 3, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0),
+            .Height = headerH + kpiH + LIST_MIN_H}
+        grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
+        grid.RowStyles.Add(New RowStyle(SizeType.Absolute, headerH))
+        grid.RowStyles.Add(New RowStyle(SizeType.Absolute, kpiH))
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        scroll.Controls.Add(grid)
 
-        Dim leftCard As Panel = BuildPendingCard()
-        leftCard.Margin = New Padding(0, 0, 8, 0)
-        Dim rightCard As Panel = BuildDueSoonCard()
-        rightCard.Margin = New Padding(8, 0, 0, 0)
+        grid.Controls.Add(BuildGreeting(inset), 0, 0)
+        grid.Controls.Add(BuildKpiRow(), 0, 1)
 
-        grid.Controls.Add(leftCard, 0, 0)
-        grid.Controls.Add(rightCard, 1, 0)
-        body.Controls.Add(grid)
+        Dim lists As New TableLayoutPanel With {
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0)}
+        lists.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
+        lists.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
+        lists.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        lists.Controls.Add(BuildPendingCard(), 0, 0)
+        lists.Controls.Add(BuildDueSoonCard(), 1, 0)
+        grid.Controls.Add(lists, 0, 2)
 
-        ' ---- Top region: title + KPIs ----
-        Dim topRegion As Panel = BuildTopRegion()
-        topRegion.Dock = DockStyle.Top
+        Dim layoutAll As Action =
+            Sub()
+                Dim avail As Integer = scroll.ClientSize.Height - scroll.Padding.Vertical
+                grid.Height = Math.Max(headerH + kpiH + LIST_MIN_H, avail)
+            End Sub
+        AddHandler scroll.Resize, Sub() layoutAll()
+        layoutAll()
 
-        container.Controls.Add(body)
-        container.Controls.Add(topRegion)
-        container.ResumeLayout()
+        container.ResumeLayout(True)
+        layoutAll()
     End Sub
 
     ' =========================================================================
@@ -230,233 +228,215 @@ Public Class ProcurementDashPanelBuilder
     End Sub
 
     ' =========================================================================
-    '  TOP REGION  (title + 4 KPI cards)
+    '  GREETING + KPI ROW
     ' =========================================================================
-    Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {.Height = 256 - Theme.KpiSaved, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)}
+    Private Const LIST_MIN_H As Integer = 320
+    Private Const ROW_H As Integer = 52
 
-        Dim lblTitle As New Label With {
-            .Text = "Dashboard", .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 18)
-        }
-        Dim lblSubtitle As New Label With {
-            .Text = SubtitleText(), .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(30, 64)
-        }
-        AddHandler region.Resize,
+    Private Shared Function BuildGreeting(inset As Integer) As Panel
+        Dim firstName As String = If(Session.CurrentFullName, "")
+        If firstName.Contains(" ") Then firstName = firstName.Split(" "c)(0)
+        Dim header As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Margin = New Padding(inset, 0, inset, 0)}
+        Dim lblGreet As New Label With {
+            .Text = Fmt.Greeting() & If(firstName <> "", ", " & firstName, ""),
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(0, 0), .UseMnemonic = False}
+        Dim lblSub As New Label With {
+            .Text = DateTime.Now.ToString("dddd") & ", " & Fmt.Date(DateTime.Now) & "   ·   " & SubtitleText(),
+            .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True,
+            .Location = New Point(1, lblGreet.Bottom + 2)}
+        Dim badgeText As String
+        Dim badgeTone As Tone
+        If kpiPending = 0 Then
+            badgeText = "Nothing to order" : badgeTone = Tone.Success
+        Else
+            badgeText = kpiPending & If(kpiPending = 1, " request", " requests") & " to order"
+            badgeTone = Tone.Warning
+        End If
+        Dim badge As New StatusBadge With {.Text = badgeText, .BadgeTone = badgeTone}
+        header.Controls.AddRange({lblGreet, lblSub, badge})
+        AddHandler header.Resize,
             Sub()
+                lblSub.Top = lblGreet.Bottom + 2
+                badge.Location = New Point(header.Width - badge.Width,
+                                           lblGreet.Top + (lblGreet.Height - badge.Height) \ 2)
             End Sub
-
-        region.Controls.AddRange({lblTitle, lblSubtitle})
-
-        ' ---- KPI row: 4 cards ----
-        Dim kpiRow As New TableLayoutPanel With {
-            .Left = 24, .Top = 96, .Height = Theme.KpiH, .ColumnCount = 4, .RowCount = 1,
-            .BackColor = Color.Transparent, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None,
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
-        For i = 0 To 3
-            kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
-        Next
-        kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-
-        Dim card1 As Panel = MakeKpiCard("Approved Requests", kpiPending.ToString("N0"), WarningClr, "Approved by admin, ready to order")
-        Dim card2 As Panel = MakeKpiCard("Active POs", kpiActivePOs.ToString("N0"), MintDark, "Not received or cancelled")
-        Dim card3 As Panel = MakeKpiCard("Expected This Week", kpiExpectedWeek.ToString("N0"), MintPrimary, "Due within 7 days")
-        Dim card4 As Panel = MakeKpiCard("Total PO Value", Peso & kpiTotalValue.ToString("N2"), MintDeep, "Active purchase orders")
-
-        card1.Margin = New Padding(0, 0, 6, 0)
-        card2.Margin = New Padding(6, 0, 6, 0)
-        card3.Margin = New Padding(6, 0, 6, 0)
-        card4.Margin = New Padding(6, 0, 0, 0)
-        kpiRow.Controls.Add(card1, 0, 0)
-        kpiRow.Controls.Add(card2, 1, 0)
-        kpiRow.Controls.Add(card3, 2, 0)
-        kpiRow.Controls.Add(card4, 3, 0)
-
-        AddHandler region.Resize, Sub() kpiRow.Width = region.Width - 48
-        kpiRow.Width = region.Width - 48
-        region.Controls.Add(kpiRow)
-
-        Return region
+        Return header
     End Function
 
     Private Shared Function SubtitleText() As String
-        Dim parts As String = kpiPending.ToString() & If(kpiPending = 1, " approved request", " approved requests") & " to order"
-        Return parts & "   " & ChrW(8226) & "   " & kpiActivePOs & " active " & If(kpiActivePOs = 1, "PO", "POs")
+        Return kpiActivePOs & " active " & If(kpiActivePOs = 1, "purchase order", "purchase orders")
     End Function
 
-    Private Shared Function MakeKpiCard(caption As String, value As String, valueClr As Color, sub1 As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
+    Private Shared Function BuildKpiRow() As TableLayoutPanel
+        Dim kpiRow As New TableLayoutPanel With {
+            .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0)}
+        For i = 0 To 3
+            kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
+        Next
+        kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
-        Dim lblCap As New Label With {
-            .Text = caption, .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
+        Dim kpis() As (caption As String, value As Decimal, foot As String, glyph As String, tone As Tone, target As String, money As Boolean) = {
+            ("Approved requests", kpiPending, "Approved by admin, ready to order", Icons.Checklist, Tone.Warning, "", False),
+            ("Active POs", kpiActivePOs, "Not received or cancelled", Icons.Document, Tone.Brand, "po", False),
+            ("Expected this week", kpiExpectedWeek, "Due within 7 days", Icons.Truck, Tone.Info, "delivery", False),
+            ("Total PO value", kpiTotalValue, "Active purchase orders", Icons.Calculator, Tone.Success, "po", True)
         }
-        Dim lblVal As New Label With {
-            .Text = value, .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = valueClr, .AutoSize = True, .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
-        }
-        Dim lblSub As New Label With {
-            .Text = sub1, .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20), .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right, .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
+        For i As Integer = 0 To 3
+            Dim k = kpis(i)
+            Dim card As New KpiCard With {
+                .Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = k.caption,
+                .Glyph = k.glyph, .ChipTone = k.tone, .Footnote = k.foot,
+                .Clickable = (k.target <> "")}
+            If k.money Then card.Formatter = Function(v) Fmt.Peso(v)
+            card.Value = k.value
+            If k.target <> "" Then
+                Dim target As String = k.target
+                Tips.Set(card, If(target = "po", "Open Purchase Orders", "Open Delivery Tracking"))
+                AddHandler card.Click, Sub(s, e) Navigate(CType(s, Control), target)
+            End If
+            kpiRow.Controls.Add(card, i, 0)
+        Next
+        Return kpiRow
+    End Function
+
+    ' =========================================================================
+    '  LIST CARDS
+    ' =========================================================================
+    Private Shared Function MakeListCard(title As String, subtitle As String, glyph As String, tone As Tone) As Card
+        Dim card As New Card With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        card.Padding = New Padding(Card.Inset + 1, Card.Inset - 1, Card.Inset + 1, Card.Inset + Theme.RadiusLg \ 2)
+        Dim header As Panel = CardHeader.Create(title, glyph, subtitle, tone)
+        card.Controls.Add(header)
         Return card
     End Function
 
-    ' =========================================================================
-    '  LEFT CARD — PENDING REQUESTS
-    ' =========================================================================
-    Private Shared Function BuildPendingCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
+    ' Grey column band. cols: (label, x, rightAligned)
+    Private Shared Function MakeColBand(ParamArray cols() As Label) As Panel
+        Dim band As New Panel With {.Height = Theme.HeaderRowH, .Dock = DockStyle.Top, .BackColor = Theme.N100}
+        For Each l In cols
+            l.AutoSize = True
+            band.Controls.Add(l)
+        Next
+        AddHandler band.Resize,
+            Sub()
+                For Each l As Control In band.Controls
+                    l.Top = (band.Height - l.Height) \ 2
+                Next
+            End Sub
+        Return band
+    End Function
 
-        Dim header As Panel = BuildListHeader("Approved Requests",
-        If(pending.Count = 0, "Nothing waiting", pending.Count & If(pending.Count = 1, " request", " requests")))
-        header.Dock = DockStyle.Top
-        card.Controls.Add(header)
-
-        ' ── Column header row (transparent, inset divider — no gray strip) ──
-        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim chProduct As New Label With {
-    .Text = "PRODUCT", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
-        Dim chQty As New Label With {
-    .Text = "QTY", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chBy As New Label With {
-    .Text = "REQUESTED BY", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chWhen As New Label With {
-    .Text = "WHEN", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chAction As New Label With {
-    .Text = "ACTION", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent,
-    .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
-        colHeader.Controls.AddRange({chProduct, chQty, chBy, chWhen, chAction})
-
-        ' inset bottom divider, painted (so it never touches the card edge)
-        AddHandler colHeader.Paint,
-    Sub(s, e)
-        Using pen As New Pen(RowDivider, 1)
-            e.Graphics.DrawLine(pen, 16, colHeader.Height - 1, colHeader.Width - 16, colHeader.Height - 1)
-        End Using
-    End Sub
-
-        AddHandler colHeader.Resize,
-    Sub()
-        Dim w As Integer = colHeader.Width
-        chProduct.Left = 18
-        chQty.Left = 220
-        chBy.Left = 310
-        chWhen.Left = 490
-        chWhen.Visible = (w >= PENDING_WHEN_MIN_W)
-        chAction.Left = w - chAction.Width - 18
-    End Sub
-
-        card.Controls.Add(colHeader)
-        colHeader.BringToFront()
-
-        Dim rowsHost As New Panel With {
-        .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
-        .Padding = New Padding(0, 2, 0, 8)
-    }
+    Private Shared Function MakeRowsHost(card As Card) As Panel
+        Dim rowsHost As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.N0, .AutoScroll = True}
         card.Controls.Add(rowsHost)
         rowsHost.BringToFront()
+        Return rowsHost
+    End Function
+
+    Private Shared Sub AddRows(rowsHost As Panel, rows As IEnumerable(Of Panel))
+        Dim y As Integer = 0
+        For Each row In rows
+            row.Location = New Point(0, y)
+            row.Width = rowsHost.ClientSize.Width
+            row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
+            rowsHost.Controls.Add(row)
+            y += row.Height
+        Next
+        AddHandler rowsHost.Resize, Sub() ReflowRows(rowsHost)
+        AddHandler rowsHost.VisibleChanged,
+            Sub()
+                If rowsHost.Visible Then ReflowRows(rowsHost)
+            End Sub
+        TableStyle.RevealRows(rowsHost)
+    End Sub
+
+    Private Shared Function MakeRow() As Panel
+        Dim row As New BufferedPanel With {.Height = ROW_H, .BackColor = Theme.N0}
+        TableStyle.AttachDivider(row)
+        Return row
+    End Function
+
+    Private Shared Function CellLabel(text As String, Optional strong As Boolean = False,
+                                      Optional clr As Color = Nothing) As Label
+        Return New Label With {
+            .Text = text, .Font = If(strong, Theme.FontBodyStrong, Theme.FontBody),
+            .ForeColor = If(clr.IsEmpty, If(strong, Theme.N900, Theme.N600), clr),
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
+    End Function
+
+    ' =========================================================================
+    '  LEFT CARD — APPROVED REQUESTS
+    ' =========================================================================
+    Private Shared Function BuildPendingCard() As Panel
+        Dim card As Card = MakeListCard("Approved Requests",
+            If(pending.Count = 0, "Nothing waiting", pending.Count & If(pending.Count = 1, " request", " requests") & " ready to order"),
+            Icons.Checklist, Tone.Warning)
+        card.Margin = New Padding(0)
 
         If pending.Count = 0 Then
-            rowsHost.Controls.Add(BuildEmptyRow("All caught up — no approved requests waiting."))
-        Else
-            Dim y As Integer = 4
-            For Each req In pending
-                Dim row As Panel = BuildPendingRow(req, 52)
-                row.Location = New Point(0, y)
-                row.Width = rowsHost.ClientSize.Width - 4
-                row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-                rowsHost.Controls.Add(row)
-                y += 52
-            Next
-            Dim onPendingResize As EventHandler = Sub(s, e) ReflowRows(rowsHost)
-            AddHandler rowsHost.Resize, onPendingResize
-            AddHandler rowsHost.VisibleChanged,
-                Sub()
-                    If rowsHost.Visible Then ReflowRows(rowsHost)
-                End Sub
+            Dim host As Panel = MakeRowsHost(card)
+            host.Controls.Add(MakeEmpty("All caught up", "No approved requests are waiting.", Icons.Completed))
+            Return card
         End If
 
+        Dim chProduct = TableStyle.HeaderLabel("Product")
+        Dim chQty = TableStyle.HeaderLabel("Qty")
+        Dim chBy = TableStyle.HeaderLabel("Requested by")
+        Dim chWhen = TableStyle.HeaderLabel("When")
+        Dim chAction = TableStyle.HeaderLabel("Action")
+        Dim band As Panel = MakeColBand(chProduct, chQty, chBy, chWhen, chAction)
+        AddHandler band.Resize,
+            Sub()
+                Dim w As Integer = band.Width
+                chProduct.Left = Theme.S4
+                chQty.Left = 220
+                chBy.Left = 300
+                chWhen.Left = 470
+                chWhen.Visible = (w >= PENDING_WHEN_MIN_W)
+                chAction.Left = w - chAction.Width - Theme.S4
+            End Sub
+        card.Controls.Add(band)
+        band.BringToFront()
+
+        Dim rowsHost As Panel = MakeRowsHost(card)
+        AddRows(rowsHost, pending.Select(Function(r) BuildPendingRow(r)).ToList())
         Return card
     End Function
 
-    Private Shared Function BuildPendingRow(req As PendingReq, height As Integer) As Panel
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
-        AddHandler row.Paint,
-    Sub(s, e)
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-        If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
-            Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-            Using path As GraphicsPath = RoundRect(rect, 10)
-                Using b As New SolidBrush(RowHover)
-                    e.Graphics.FillPath(b, path)
-                End Using
-            End Using
-        End If
-        Using pen As New Pen(RowDivider, 1)
-            e.Graphics.DrawLine(pen, 16, row.Height - 1, row.Width - 16, row.Height - 1)
-        End Using
-    End Sub
+    Private Shared Function BuildPendingRow(req As PendingReq) As Panel
+        Dim row As Panel = MakeRow()
+        Dim h As Integer = ROW_H
 
+        Dim lblName As Label = CellLabel(req.ProductName, True)
+        Dim qty As New StatusBadge With {.Text = "×" & req.QtyRequested, .BadgeTone = Tone.Brand, .ShowDot = False}
+        Dim lblBy As Label = CellLabel(req.RequestedBy)
+        Dim lblWhen As Label = CellLabel(TimeAgo(req.CreatedAt), False, Theme.N500)
 
-        ' Col 1 — Product name
-        Dim lblName As New Label With {
-    .Text = req.ProductName, .Font = New Font("Segoe UI", 13.0F, FontStyle.Bold),
-    .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
-    .Location = New Point(18, (height - 16) \ 2)}
-
-        ' Col 2 — Qty pill
-        Dim qtyPill As New Label With {
-    .Text = "x" & req.QtyRequested, .Font = New Font("Segoe UI", 10.5F, FontStyle.Bold),
-    .ForeColor = MintDeep, .BackColor = Color.Transparent, .AutoSize = True,
-    .Padding = New Padding(7, 2, 7, 2)
-}
-        PillLabel(qtyPill)
-
-        ' Col 3 — Requested by
-        Dim lblBy As New Label With {
-    .Text = req.RequestedBy, .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
-}
-        Dim lblWhen As New Label With {
-    .Text = TimeAgo(req.CreatedAt), .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
-}
-
-        ' Col 5 — Review link
-        Dim btnReview As Label = MakeLink("Review", MintPrimary)
-        btnReview.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        Dim btnReview As AppButton = AppButton.Create("Review", ButtonVariant.Ghost, Icons.ChevronRight, Nothing, AppButtonSize.Sm)
+        btnReview.SurfaceColor = Theme.N0
+        btnReview.TabStop = False
         Dim capId As Integer = req.RequestId
         AddHandler btnReview.Click, Sub() OpenReview(capId)
+        Tips.Set(btnReview, "Start a purchase order from this request")
 
-        row.Controls.AddRange({lblName, qtyPill, lblBy, lblWhen, btnReview})
-
+        row.Controls.AddRange({lblName, qty, lblBy, lblWhen, btnReview})
         AddHandler row.Resize,
-    Sub()
-        Dim w As Integer = row.Width
-        Dim showWhen As Boolean = (w >= PENDING_WHEN_MIN_W)
-        btnReview.Left = w - btnReview.Width - 18
-        btnReview.Top = (height - btnReview.Height) \ 2
-        TextFit.Clamp(lblName, 220 - 18 - 12)
-        lblName.Left = 18 : lblName.Top = (height - lblName.Height) \ 2
-        qtyPill.Left = 220 : qtyPill.Top = (height - qtyPill.Height) \ 2
-        TextFit.Clamp(lblBy, If(showWhen, 490, btnReview.Left) - 310 - 12)
-        lblBy.Left = 310 : lblBy.Top = (height - lblBy.Height) \ 2
-        lblWhen.Left = 490 : lblWhen.Top = (height - lblWhen.Height) \ 2
-        lblWhen.Visible = showWhen
-    End Sub
-        PropagateHover(row)
+            Sub()
+                Dim w As Integer = row.Width
+                Dim showWhen As Boolean = (w >= PENDING_WHEN_MIN_W)
+                btnReview.Left = w - btnReview.Width - Theme.S3
+                btnReview.Top = (h - btnReview.Height) \ 2
+                TextFit.Clamp(lblName, 220 - Theme.S4 - 12)
+                lblName.Left = Theme.S4 : lblName.Top = (h - lblName.Height) \ 2
+                qty.Left = 220 : qty.Top = (h - qty.Height) \ 2
+                TextFit.Clamp(lblBy, If(showWhen, 470, btnReview.Left) - 300 - 12)
+                lblBy.Left = 300 : lblBy.Top = (h - lblBy.Height) \ 2
+                lblWhen.Left = 470 : lblWhen.Top = (h - lblWhen.Height) \ 2
+                lblWhen.Visible = showWhen
+            End Sub
+        TableStyle.AttachRowHover(row)
         Return row
     End Function
 
@@ -465,205 +445,86 @@ Public Class ProcurementDashPanelBuilder
     ' =========================================================================
     ' On a narrow card (smaller screens) the least important column is dropped
     ' so the names keep enough room; they end in "..." when still too long.
-    Private Const PENDING_WHEN_MIN_W As Integer = 640
+    Private Const PENDING_WHEN_MIN_W As Integer = 620
     Private Const DUE_ITEMS_MIN_W As Integer = 620
 
     Private Shared Function DueSupplierLeft(w As Integer) As Integer
-        Return If(w >= DUE_ITEMS_MIN_W, 200, 160)
+        Return If(w >= DUE_ITEMS_MIN_W, 190, 150)
     End Function
 
     Private Shared Function BuildDueSoonCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-
-        Dim header As Panel = BuildListHeader("POs Due Soon",
-        If(dueSoon.Count = 0, "Nothing due", dueSoon.Count & If(dueSoon.Count = 1, " order", " orders")))
-        header.Dock = DockStyle.Top
-        card.Controls.Add(header)
-
-        ' ── Column header row ──
-        ' ── Column header row (transparent, inset divider) ──
-        Dim colHeader As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim chPo As New Label With {
-    .Text = "PO NO.", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
-        Dim chSupplier As New Label With {
-    .Text = "SUPPLIER", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chItems As New Label With {
-    .Text = "ITEMS", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chCost As New Label With {
-    .Text = "TOTAL", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent}
-        Dim chStatus As New Label With {
-    .Text = "STATUS", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-    .ForeColor = SubText, .AutoSize = True, .Location = New Point(0, 9), .BackColor = Color.Transparent,
-    .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
-        colHeader.Controls.AddRange({chPo, chSupplier, chItems, chCost, chStatus})
-
-        AddHandler colHeader.Paint,
-    Sub(s, e)
-        Using pen As New Pen(RowDivider, 1)
-            e.Graphics.DrawLine(pen, 16, colHeader.Height - 1, colHeader.Width - 16, colHeader.Height - 1)
-        End Using
-    End Sub
-
-        AddHandler colHeader.Resize,
-    Sub()
-        Dim w As Integer = colHeader.Width
-        chPo.Left = 18
-        chSupplier.Left = DueSupplierLeft(w)
-        chItems.Left = w - 290
-        chItems.Visible = (w >= DUE_ITEMS_MIN_W)
-        chCost.Left = w - 190
-        chStatus.Left = w - 95
-    End Sub
-        card.Controls.Add(colHeader)
-        colHeader.BringToFront()
-
-        Dim rowsHost As New Panel With {
-        .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
-        .Padding = New Padding(0, 2, 0, 8)
-    }
-        card.Controls.Add(rowsHost)
-        rowsHost.BringToFront()
+        Dim card As Card = MakeListCard("POs Due Soon",
+            If(dueSoon.Count = 0, "Nothing due in the next 7 days", dueSoon.Count & If(dueSoon.Count = 1, " order", " orders") & " expected within 7 days"),
+            Icons.Truck, Tone.Info)
 
         If dueSoon.Count = 0 Then
-            rowsHost.Controls.Add(BuildEmptyRow("No ordered POs are due in the next 7 days."))
-        Else
-            Dim y As Integer = 4
-            For Each po In dueSoon
-                Dim row As Panel = BuildDueRow(po, 52)
-                row.Location = New Point(0, y)
-                row.Width = rowsHost.ClientSize.Width - 4
-                row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-                rowsHost.Controls.Add(row)
-                y += 52
-            Next
-            Dim onDueSoonResize As EventHandler = Sub(s, e) ReflowRows(rowsHost)
-            AddHandler rowsHost.Resize, onDueSoonResize
-            AddHandler rowsHost.VisibleChanged,
-                Sub()
-                    If rowsHost.Visible Then ReflowRows(rowsHost)
-                End Sub
+            Dim host As Panel = MakeRowsHost(card)
+            host.Controls.Add(MakeEmpty("Nothing due", "No ordered POs are expected in the next 7 days.", Icons.Calendar))
+            Return card
         End If
 
+        Dim chPo = TableStyle.HeaderLabel("PO no.")
+        Dim chSupplier = TableStyle.HeaderLabel("Supplier")
+        Dim chItems = TableStyle.HeaderLabel("Items")
+        Dim chCost = TableStyle.HeaderLabel("Total")
+        Dim chStatus = TableStyle.HeaderLabel("Status")
+        Dim band As Panel = MakeColBand(chPo, chSupplier, chItems, chCost, chStatus)
+        AddHandler band.Resize,
+            Sub()
+                Dim w As Integer = band.Width
+                chPo.Left = Theme.S4
+                chSupplier.Left = DueSupplierLeft(w)
+                chItems.Left = w - 300
+                chItems.Visible = (w >= DUE_ITEMS_MIN_W)
+                chCost.Left = w - 210
+                chStatus.Left = w - 105
+            End Sub
+        card.Controls.Add(band)
+        band.BringToFront()
+
+        Dim rowsHost As Panel = MakeRowsHost(card)
+        AddRows(rowsHost, dueSoon.Select(Function(po) BuildDueRow(po)).ToList())
         Return card
     End Function
 
-    Private Shared Function BuildDueRow(po As DuePO, height As Integer) As Panel
-        Dim row As New Panel With {.Height = height, .BackColor = Color.Transparent}
-        AddHandler row.Paint,
-    Sub(s, e)
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-        If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
-            Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-            Using path As GraphicsPath = RoundRect(rect, 10)
-                Using b As New SolidBrush(RowHover)
-                    e.Graphics.FillPath(b, path)
-                End Using
-            End Using
-        End If
-        Using pen As New Pen(RowDivider, 1)
-            e.Graphics.DrawLine(pen, 16, row.Height - 1, row.Width - 16, row.Height - 1)
-        End Using
-    End Sub
+    Private Shared Function BuildDueRow(po As DuePO) As Panel
+        Dim row As Panel = MakeRow()
+        Dim h As Integer = ROW_H
 
-
-        ' Col 1 — PO number
-        Dim lblPo As New Label With {
-    .Text = po.PoNo, .Font = New Font("Segoe UI", 13.0F, FontStyle.Bold),
-    .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent,
-    .Location = New Point(18, (height - 16) \ 2)}
-
-        ' Col 2 — Supplier
-        Dim lblSupplier As New Label With {
-    .Text = po.SupplierName, .Font = New Font("Segoe UI", 11.5F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
-}
-        Dim lblItems As New Label With {
-    .Text = po.ItemCount & If(po.ItemCount = 1, " item", " items"),
-    .Font = New Font("Segoe UI", 11.0F),
-    .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
-}
-        Dim lblCost As New Label With {
-    .Text = Peso & po.TotalCost.ToString("N2"), .Font = New Font("Segoe UI", 12.0F, FontStyle.Bold),
-    .ForeColor = MintPrimary, .AutoSize = True, .BackColor = Color.Transparent
-}
-
-        ' Col 5 — Badge (right-aligned)
+        Dim lblPo As Label = CellLabel(po.PoNo, True)
+        Dim lblSupplier As Label = CellLabel(po.SupplierName)
+        Dim lblItems As Label = CellLabel(po.ItemCount & If(po.ItemCount = 1, " item", " items"), False, Theme.N500)
+        Dim lblCost As Label = CellLabel(Fmt.Peso(po.TotalCost), True)
         Dim st = DueBadge(po)
-        Dim badge As New Label With {
-        .Text = st.text, .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-        .ForeColor = st.fore, .BackColor = st.back, .AutoSize = True,
-        .Padding = New Padding(8, 3, 8, 3), .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-    }
-        PillLabel(badge)
+        Dim badge As New StatusBadge With {.Text = st.text, .BadgeTone = st.tone}
 
         row.Controls.AddRange({lblPo, lblSupplier, lblItems, lblCost, badge})
-
         AddHandler row.Resize,
-    Sub()
-        Dim w As Integer = row.Width
-        lblPo.Left = 18 : lblPo.Top = (height - lblPo.Height) \ 2
-        Dim showItems As Boolean = (w >= DUE_ITEMS_MIN_W)
-        Dim supLeft As Integer = DueSupplierLeft(w)
-        TextFit.Clamp(lblSupplier, If(showItems, w - 290, w - 200) - supLeft - 12)
-        lblSupplier.Left = supLeft : lblSupplier.Top = (height - lblSupplier.Height) \ 2
-        lblItems.Left = w - 290 : lblItems.Top = (height - lblItems.Height) \ 2
-        lblItems.Visible = showItems
-        lblCost.Left = w - 200 : lblCost.Top = (height - lblCost.Height) \ 2
-        badge.Left = w - 95 : badge.Top = (height - badge.Height) \ 2
-    End Sub
-        PropagateHover(row)
+            Sub()
+                Dim w As Integer = row.Width
+                lblPo.Left = Theme.S4 : lblPo.Top = (h - lblPo.Height) \ 2
+                Dim showItems As Boolean = (w >= DUE_ITEMS_MIN_W)
+                Dim supLeft As Integer = DueSupplierLeft(w)
+                TextFit.Clamp(lblSupplier, If(showItems, w - 300, w - 210) - supLeft - 12)
+                lblSupplier.Left = supLeft : lblSupplier.Top = (h - lblSupplier.Height) \ 2
+                lblItems.Left = w - 300 : lblItems.Top = (h - lblItems.Height) \ 2
+                lblItems.Visible = showItems
+                lblCost.Left = w - 210 : lblCost.Top = (h - lblCost.Height) \ 2
+                badge.Left = w - 105 : badge.Top = (h - badge.Height) \ 2
+            End Sub
+        TableStyle.AttachRowHover(row)
         Return row
     End Function
 
-    ' =========================================================================
-    '  SHARED LIST-CARD HELPERS
-    ' =========================================================================
-    Private Shared Function BuildListHeader(title As String, countText As String) As Panel
-        Dim header As New Panel With {.Height = 56, .BackColor = Color.Transparent}
-
-        Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 15, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(18, 16), .BackColor = Color.Transparent
-        }
-        Dim lblCount As New Label With {
-            .Text = countText, .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        header.Controls.AddRange({lblTitle, lblCount})
-
-        Dim divider As New Panel With {.Height = 1, .BackColor = RowDivider, .Location = New Point(16, 54)}
-        divider.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        header.Controls.Add(divider)
-
-        AddHandler header.Resize,
-            Sub()
-                lblCount.Left = header.Width - lblCount.Width - 18
-                lblCount.Top = 20
-                divider.Width = header.Width - 32
-            End Sub
-
-        Return header
-    End Function
-
-    Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim lbl As New Label With {
-    .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText,
-    .AutoSize = True, .Location = New Point(20, 28), .BackColor = Color.Transparent
-}
-        p.Controls.Add(lbl)
-        Return p
+    Private Shared Function MakeEmpty(title As String, hint As String, glyph As String) As Control
+        Dim es As Control = EmptyState.Create(title, hint, glyph)
+        es.Dock = DockStyle.Fill
+        Return es
     End Function
 
     Private Shared Sub ReflowRows(host As Panel)
         If host Is Nothing Then Return
-        Dim w As Integer = host.ClientSize.Width - 4
+        Dim w As Integer = host.ClientSize.Width
         For Each c As Control In host.Controls
             c.Width = w
         Next
@@ -690,23 +551,31 @@ Public Class ProcurementDashPanelBuilder
 
 
 
-    Private Shared Function DueBadge(po As DuePO) As (text As String, fore As Color, back As Color)
-        If Not po.HasExpected Then
-            Return ("No date", FaintText, Color.FromArgb(238, 240, 239))
-        End If
+    Private Shared Function DueBadge(po As DuePO) As (text As String, tone As Tone)
+        If Not po.HasExpected Then Return ("No date", Tone.Neutral)
         Dim days As Integer = CInt(Math.Floor((po.ExpectedDate.Date - DateTime.Today).TotalDays))
-        If days < 0 Then
-            Return ("Overdue", NegativeClr, Color.FromArgb(251, 234, 234))
-        ElseIf days <= 2 Then
-            Return ("Due soon", WarningClr, Color.FromArgb(252, 240, 228))
-        Else
-            Return ("Ordered", MintPrimary, TileBg)
-        End If
+        If days < 0 Then Return ("Overdue", Tone.Danger)
+        If days <= 2 Then Return ("Due soon", Tone.Warning)
+        Return ("Ordered", Tone.Info)
     End Function
 
     ' =========================================================================
     '  NAVIGATION
     ' =========================================================================
+    Private Shared Sub Navigate(host As Control, target As String)
+        Try
+            Dim frm = TryCast(host.FindForm(), PROCUREMENT_STAFF)
+            If frm Is Nothing Then Return
+            Select Case target
+                Case "po" : ScreenHost.Press(frm.purchaseOrders)
+                Case "delivery" : ScreenHost.Press(frm.deliveryTracking)
+            End Select
+        Catch ex As Exception
+            AppModal.Show("Could not open that section:" & Environment.NewLine & ErrorLog.ForUser(ex),
+                          "Navigation Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
     Private Shared Sub OpenReview(requestId As Integer)
         Try
             Dim host As Control = If(containerRef, CType(Nothing, Control))
@@ -721,104 +590,14 @@ Public Class ProcurementDashPanelBuilder
     End Sub
 
     ' =========================================================================
-    '  SHARED PAINT / CONTROL HELPERS  (verbatim from InventoryLowStockPanelBuilder)
+    '  HELPERS
     ' =========================================================================
-    Private Shared Sub PaintCard(panel As Panel, e As PaintEventArgs)
-        PanelRenderer.Draw(panel, e, True)
-    End Sub
-
-    Private Shared Function MakeLink(text As String, clr As Color) As Label
-        Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
-        }
-        AddHandler lbl.MouseEnter, Sub() lbl.Font = New Font("Segoe UI", 10F, FontStyle.Bold Or FontStyle.Underline)
-        AddHandler lbl.MouseLeave, Sub() lbl.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
-        Return lbl
-    End Function
-
     Private Shared Function SafeInt(o As Object) As Integer
         If o Is Nothing OrElse IsDBNull(o) Then Return 0
         Dim n As Integer
         If Integer.TryParse(o.ToString(), n) Then Return n
         Return 0
     End Function
-
-
-    Private Shared Function RoundRect(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim r As Integer = radius
-        Dim path As New GraphicsPath()
-        If r <= 0 Then
-            path.AddRectangle(rect)
-            path.CloseFigure()
-            Return path
-        End If
-        path.AddArc(rect.X, rect.Y, r, r, 180, 90)
-        path.AddArc(rect.Right - r, rect.Y, r, r, 270, 90)
-        path.AddArc(rect.Right - r, rect.Bottom - r, r, r, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - r, r, r, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
-    Private Shared ReadOnly RowHover As Color = Theme.RowHover
-
-    Private Shared Sub PropagateHover(row As Panel)
-        AddHandler row.MouseEnter, Sub() SetRowHover(row, True)
-        AddHandler row.MouseLeave, Sub() SetRowHover(row, False)
-        For Each ctrl As Control In row.Controls
-            AddHandler ctrl.MouseEnter, Sub() SetRowHover(row, True)
-            AddHandler ctrl.MouseLeave,
-            Sub()
-                Dim pos = row.PointToClient(Cursor.Position)
-                SetRowHover(row, row.ClientRectangle.Contains(pos))
-            End Sub
-        Next
-    End Sub
-
-    Private Shared Sub SetRowHover(row As Panel, on_ As Boolean)
-        row.Tag = on_      ' row.Paint reads this
-        row.Invalidate()
-    End Sub
-
-
-    ' True pill: corner radius always equals the label's full height, so both
-    ' ends are perfect semicircles no matter how the text/padding sizes it.
-    ' AutoSize labels have usually already sized themselves by the time this is
-    ' called, so apply the region NOW as well as on every later resize.
-    Private Shared Sub PillLabel(lbl As Label)
-        Dim apply As Action =
-            Sub()
-                Dim h As Integer = lbl.Height
-                If h <= 0 OrElse lbl.Width < h Then Return
-                Dim path As New GraphicsPath()
-                path.AddArc(0, 0, h, h, 90, 180)
-                path.AddArc(lbl.Width - h, 0, h, h, 270, 180)
-                path.CloseFigure()
-                lbl.Region = New Region(path)
-            End Sub
-        AddHandler lbl.Resize, Sub() apply()
-        AddHandler lbl.TextChanged, Sub() apply()
-        AddHandler lbl.FontChanged, Sub() apply()
-        ' AutoSize labels report their final size only once they have a parent /
-        ' have been laid out; cover both the immediate and deferred cases.
-        AddHandler lbl.HandleCreated, Sub() apply()
-        AddHandler lbl.ParentChanged, Sub() apply()
-        apply()
-    End Sub
-
-    Private Shared Sub RoundLabel(lbl As Label, radius As Integer)
-        AddHandler lbl.Resize,
-            Sub()
-                Dim path As New GraphicsPath()
-                Dim r As Integer = radius
-                path.AddArc(0, 0, r, r, 180, 90)
-                path.AddArc(lbl.Width - r, 0, r, r, 270, 90)
-                path.AddArc(lbl.Width - r, lbl.Height - r, r, r, 0, 90)
-                path.AddArc(0, lbl.Height - r, r, r, 90, 90)
-                path.CloseFigure()
-                lbl.Region = New Region(path)
-            End Sub
-    End Sub
 
     Private Sub ProcurementDashPanelBuilder_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 

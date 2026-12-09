@@ -10,13 +10,13 @@ Public Class AccountantDashPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly AccentOrange As Color = Theme.Warning
-    Private Shared ReadOnly AccentBlue As Color = Color.FromArgb(80, 160, 255)
+    Private Shared ReadOnly AccentBlue As Color = Theme.Info
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
@@ -242,11 +242,11 @@ Public Class AccountantDashPanelBuilder
         Dim titleBar As New Panel With {
             .Height = 72,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblTitle As New Label With {
             .Text = "Dashboard",
-            .Font = New Font("Segoe UI", If(shortScreen, 22, 28), FontStyle.Bold),
+            .Font = Theme.Bold(If(shortScreen, 22, 28)),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, If(shortScreen, 10, 16))
@@ -258,7 +258,7 @@ Public Class AccountantDashPanelBuilder
         Dim pillBar As New Panel With {
             .Height = 52,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' From / To replaces the old Today / This Week / This Month / All Time.
@@ -271,7 +271,7 @@ Public Class AccountantDashPanelBuilder
         Dim kpiBar As New Panel With {
             .Height = 165,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Padding = New Padding(SIDE_PAD, 8, SIDE_PAD, 0)
         }
 
@@ -279,7 +279,7 @@ Public Class AccountantDashPanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 4,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i = 0 To 3
@@ -338,8 +338,8 @@ Public Class AccountantDashPanelBuilder
         ' is taller than that under Windows display scaling.
         titleBar.Height = Math.Max(If(shortScreen, 52, 72), lblTitle.PreferredHeight + 2 * lblTitle.Top)
         pillBar.Height = Math.Max(52, period.Height + 18)
-        Dim kpiText As Integer = New Font("Segoe UI", 11).Height + New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold).Height +
-                                 New Font("Segoe UI", 10).Height
+        Dim kpiText As Integer = Theme.Regular(11).Height + Theme.Bold(Theme.KpiValueSize).Height +
+                                 Theme.Regular(10).Height
         kpiBar.Height = Math.Max(If(shortScreen, 140, 165) - Theme.KpiSaved, kpiText + 14 + 4 + 18 + kpiBar.Padding.Vertical)
         region.Height = titleBar.Height + pillBar.Height + kpiBar.Height
 
@@ -348,53 +348,11 @@ Public Class AccountantDashPanelBuilder
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
-        }
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = valueClr, .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
-
-        ' Stack from the measured heights (display scaling makes text taller
-        ' than the old fixed slots) and shrink the figure until it fits the
-        ' card - on a laptop a quarter of the width is too narrow for a
-        ' 26pt seven-digit amount.
-        AddHandler card.Resize,
-            Sub()
-                If card.Width <= 0 Then Return
-                Dim maxW As Integer = card.Width - 40
-                Dim size As Single = Theme.KpiValueSize
-                Do While size > 12
-                    Using f As New Font("Segoe UI", size, FontStyle.Bold)
-                        If TextRenderer.MeasureText(value, f).Width <= maxW Then Exit Do
-                    End Using
-                    size -= 1
-                Loop
-                If Math.Abs(lblVal.Font.Size - size) > 0.1F Then lblVal.Font = New Font("Segoe UI", size, FontStyle.Bold)
-                lblVal.Top = lblCap.Bottom + 2
-                lblSub.Top = lblVal.Bottom + 2
-            End Sub
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     ' =========================================================================
     '  BODY — 3 equal columns
     ' =========================================================================
@@ -404,7 +362,7 @@ Public Class AccountantDashPanelBuilder
         Dim grid As New TableLayoutPanel With {
             .Dock = DockStyle.Fill,
             .ColumnCount = 3, .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.33F))
@@ -436,18 +394,18 @@ Public Class AccountantDashPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim lblH As New Label With {
             .Text = "Recent Sales",
-            .Font = New Font("Segoe UI", 15, FontStyle.Bold),
+            .Font = Theme.Bold(15),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(18, 16), .BackColor = Color.Transparent
+            .Location = New Point(18, 16), .BackColor = Theme.Clear
         }
         Dim lblCount As New Label With {
             .Text = _recentSales.Count & " shown",
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         header.Controls.AddRange({lblH, lblCount})
@@ -465,10 +423,10 @@ Public Class AccountantDashPanelBuilder
             End Sub
         card.Controls.Add(header)
 
-        Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim chNo As New Label With {.Text = "RECEIPT #", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
-        Dim chMethod As New Label With {.Text = "METHOD", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold), .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent}
-        Dim chTotal As New Label With {.Text = "TOTAL", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold), .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
+        Dim chNo As New Label With {.Text = "RECEIPT #", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
+        Dim chMethod As New Label With {.Text = "METHOD", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear}
+        Dim chTotal As New Label With {.Text = "TOTAL", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHdr.Controls.AddRange({chNo, chMethod, chTotal})
         AddHandler colHdr.Resize,
             Sub()
@@ -487,7 +445,7 @@ Public Class AccountantDashPanelBuilder
         colHdr.BringToFront()
 
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
             .AutoScroll = True, .Padding = New Padding(0, 2, 0, 8)
         }
         card.Controls.Add(rowsHost)
@@ -517,13 +475,13 @@ Public Class AccountantDashPanelBuilder
     End Function
 
     Private Shared Function BuildSaleRow(sale As SaleRow, height As Integer) As Panel
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler row.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
                     Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -536,29 +494,29 @@ Public Class AccountantDashPanelBuilder
 
         Dim lblNo As New Label With {
             .Text = sale.SaleNo,
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(13),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblDate As New Label With {
             .Text = sale.SaleDate.ToString("MMM dd  hh:mm tt"),
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(10.5F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim methodBadge As New Label With {
             .Text = sale.PayMethod,
-            .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
+            .Font = Theme.Bold(10.0F),
             .ForeColor = MintDeep,
-            .BackColor = Color.FromArgb(220, 248, 242),
+            .BackColor = Theme.SuccessBg,
             .AutoSize = True,
             .Padding = New Padding(7, 3, 7, 3)
         }
-        RoundLabel(methodBadge, 8)
+        RoundLabel(methodBadge, Theme.RadiusMd)
 
         Dim lblTotal As New Label With {
             .Text = Peso & sale.Total.ToString("N2"),
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
+            .Font = Theme.Bold(13),
             .ForeColor = MintPrimary, .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
@@ -584,18 +542,18 @@ Public Class AccountantDashPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
+        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim lblH As New Label With {
             .Text = "Recent Purchase Orders",
-            .Font = New Font("Segoe UI", 15, FontStyle.Bold),
+            .Font = Theme.Bold(15),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(18, 16), .BackColor = Color.Transparent
+            .Location = New Point(18, 16), .BackColor = Theme.Clear
         }
         Dim lblCount As New Label With {
             .Text = _recentPos.Count & " shown",
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         header.Controls.AddRange({lblH, lblCount})
@@ -613,9 +571,9 @@ Public Class AccountantDashPanelBuilder
             End Sub
         card.Controls.Add(header)
 
-        Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim chPo As New Label With {.Text = "PO NO. / SUPPLIER", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Color.Transparent}
-        Dim chStat As New Label With {.Text = "STATUS", .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold), .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
+        Dim chPo As New Label With {.Text = "PO NO. / SUPPLIER", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
+        Dim chStat As New Label With {.Text = "STATUS", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHdr.Controls.AddRange({chPo, chStat})
         AddHandler colHdr.Resize,
             Sub()
@@ -632,7 +590,7 @@ Public Class AccountantDashPanelBuilder
         colHdr.BringToFront()
 
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
             .AutoScroll = True, .Padding = New Padding(0, 2, 0, 8)
         }
         card.Controls.Add(rowsHost)
@@ -662,13 +620,13 @@ Public Class AccountantDashPanelBuilder
     End Function
 
     Private Shared Function BuildPoRow(po As PoRow, height As Integer) As Panel
-        Dim row As New BufferedPanel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler row.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf row.Tag Is Boolean AndAlso CBool(row.Tag) Then
                     Dim rect As New Rectangle(8, 3, row.Width - 16, row.Height - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -681,30 +639,30 @@ Public Class AccountantDashPanelBuilder
 
         Dim lblPo As New Label With {
             .Text = po.PoNo,
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(13),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         ' The card is about a quarter of the screen wide: a separate Supplier
         ' column got ~50px ("Nippo...") and the "Partially Received" pill ran
         ' over it. The supplier now shares the second line with the date.
         Dim lblDate As New Label With {
             .Text = po.Supplier & "  " & ChrW(183) & "  " & po.OrderDate.ToString("MMM dd"),
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent,
+            .Font = Theme.Regular(9.5F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
             .UseMnemonic = False
         }
 
         Dim badgeInfo = GetPoBadge(po.Status)
         Dim badge As New Label With {
             .Text = If(po.Status = "Partially Received", "Partial", po.Status),
-            .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold),
+            .Font = Theme.Bold(10.0F),
             .ForeColor = badgeInfo.fore,
             .BackColor = badgeInfo.back,
             .AutoSize = True,
             .Padding = New Padding(8, 3, 8, 3),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(badge, 8)
+        RoundLabel(badge, Theme.RadiusMd)
 
         row.Controls.AddRange({lblPo, lblDate, badge})
         If badge.Text <> po.Status Then
@@ -728,12 +686,12 @@ Public Class AccountantDashPanelBuilder
 
     Private Shared Function GetPoBadge(status As String) As (fore As Color, back As Color)
         Select Case status
-            Case "Draft" : Return (Color.FromArgb(100, 100, 100), Color.FromArgb(238, 238, 238))
-            Case "Ordered" : Return (AccentOrange, Color.FromArgb(252, 240, 228))
-            Case "Partially Received" : Return (AccentBlue, Color.FromArgb(220, 235, 255))
-            Case "Received" : Return (MintDeep, Color.FromArgb(220, 248, 240))
-            Case "Cancelled" : Return (AccentRed, Color.FromArgb(251, 234, 234))
-            Case Else : Return (SubText, Color.FromArgb(238, 238, 238))
+            Case "Draft" : Return (Theme.N600, Theme.N100)
+            Case "Ordered" : Return (AccentOrange, Theme.WarningBg)
+            Case "Partially Received" : Return (AccentBlue, Theme.InfoBg)
+            Case "Received" : Return (MintDeep, Theme.Brand100)
+            Case "Cancelled" : Return (AccentRed, Theme.DangerBg)
+            Case Else : Return (SubText, Theme.N100)
         End Select
     End Function
 
@@ -770,18 +728,18 @@ Public Class AccountantDashPanelBuilder
             netSign = ""
         End If
 
-        Dim capFont As New Font("Segoe UI", 9, FontStyle.Bold)
-        Dim rowFont As New Font("Segoe UI", 10.5F)
-        Dim rowBold As New Font("Segoe UI", 10.5F, FontStyle.Bold)
+        Dim capFont As Font = Theme.Bold(9)
+        Dim rowFont As Font = Theme.Regular(10.5F)
+        Dim rowBold As Font = Theme.Bold(10.5F)
         ' Normal / compact sizes for the title and the two headline figures.
-        Dim titleFonts = {New Font("Segoe UI", 13, FontStyle.Bold), New Font("Segoe UI", 12, FontStyle.Bold)}
-        Dim methodFonts = {New Font("Segoe UI", 22, FontStyle.Bold), New Font("Segoe UI", 16, FontStyle.Bold)}
-        Dim txnFonts = {New Font("Segoe UI", 32, FontStyle.Bold), New Font("Segoe UI", 20, FontStyle.Bold)}
+        Dim titleFonts = {Theme.Bold(13), Theme.Bold(12)}
+        Dim methodFonts = {Theme.Bold(22), Theme.Bold(16)}
+        Dim txnFonts = {Theme.Bold(32), Theme.Bold(20)}
 
         Dim MakeLbl As Func(Of String, Font, Color, Label) =
             Function(text, fnt, clr) New Label With {
                 .Text = text, .Font = fnt, .ForeColor = clr,
-                .AutoSize = True, .BackColor = Color.Transparent}
+                .AutoSize = True, .BackColor = Theme.Clear}
 
         Dim lblH = MakeLbl("Period Summary", titleFonts(0), MintDark)
         Dim lblCapMethod = MakeLbl("TOP PAYMENT METHOD", capFont, FaintText)
@@ -925,8 +883,8 @@ Public Class AccountantDashPanelBuilder
                             End Using
                         End If
                     End Sub
-                DrawBar(barY(0), _revenue, Color.FromArgb(215, 240, 235), MintPrimary)
-                DrawBar(barY(1), _expenses, Color.FromArgb(252, 235, 215), AccentOrange)
+                DrawBar(barY(0), _revenue, Theme.Brand100, MintPrimary)
+                DrawBar(barY(1), _expenses, Theme.WarningBg, AccentOrange)
             End Sub
 
         Return card
@@ -936,17 +894,8 @@ Public Class AccountantDashPanelBuilder
     '  SHARED HELPERS
     ' =========================================================================
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim lbl As New Label With {
-            .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(20, 28), .BackColor = Color.Transparent
-        }
-        p.Controls.Add(lbl)
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Chart)
     End Function
-
     Private Shared Sub ReflowRows(host As Panel)
         If host Is Nothing Then Return
         Dim w As Integer = host.ClientSize.Width - 4

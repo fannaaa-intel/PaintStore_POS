@@ -54,7 +54,7 @@ Public Class InventoryPutAwayPanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly CardBorder As Color = Theme.BorderSoft
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
@@ -63,7 +63,7 @@ Public Class InventoryPutAwayPanelBuilder
     Private Shared ReadOnly PositiveClr As Color = Theme.Success
     Private Shared ReadOnly WarningClr As Color = Theme.Warning
     ' Border for the quantity field — dark enough to read as an editable input.
-    Private Shared ReadOnly InputBorder As Color = Color.FromArgb(196, 214, 206)
+    Private Shared ReadOnly InputBorder As Color = Theme.N300
     Private Const PaintCategory As String = "Paint"
 
     ' ── DATA MODELS ───────────────────────────────────────────────────────────
@@ -142,11 +142,11 @@ Public Class InventoryPutAwayPanelBuilder
         container.BackColor = MintBg
 
         Dim listHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20),
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(Theme.PagePad, 0, Theme.PagePad, Theme.PagePad),
             .AutoScroll = False
         }
         Dim rowsHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = Color.Transparent, .AutoScroll = True,
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
             .Padding = New Padding(0)
         }
         listHost.Controls.Add(rowsHost)
@@ -162,10 +162,9 @@ Public Class InventoryPutAwayPanelBuilder
 
         If rows.Count = 0 Then
             Dim empty As Panel = BuildEmptyCard(
-                "No Incoming Stock",
-                "All incoming stock has been processed." &
-                "  Check back after Procurement confirms a new delivery.")
-            empty.Location = New Point(0, 16)
+                "No incoming stock",
+                "All incoming stock has been processed. Check back after Procurement confirms a new delivery.")
+            empty.Location = New Point(0, 8)
             empty.Width = rowsHost.ClientSize.Width - 4
             empty.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             rowsHost.Controls.Add(empty)
@@ -204,30 +203,24 @@ Public Class InventoryPutAwayPanelBuilder
     End Sub
 
     Private Shared Function BuildListTop(count As Integer) As Panel
-        Dim region As New Panel With {
-            .Height = 104, .BackColor = MintBg, .Padding = New Padding(24, 22, 24, 0)
-        }
-        Dim lblTitle As New Label With {
-            .Text = "Incoming Stock", .Font = New Font("Segoe UI", 24, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(24, 14)
-        }
+        ' The shell's breadcrumb names the page; this row says what is waiting.
+        Dim top0 As Integer = Theme.Dense(Theme.S5, Theme.S3)
+        Dim region As New Panel With {.Height = top0 + Theme.ControlH, .BackColor = MintBg}
         Dim lblSub As New Label With {
             .Text = If(count = 0,
                        "All stock is processed — nothing pending",
                        count & If(count = 1, " order has", " orders have") &
                        " stock waiting to be stocked in"),
-            .Font = New Font("Segoe UI", 11), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(30, 60)
-        }
-
-        region.Controls.AddRange({lblTitle, lblSub})
-
-        Dim PositionRefresh As Action =
-            Sub()
-            End Sub
-        AddHandler region.Resize, Sub() PositionRefresh()
-        PositionRefresh()
-
+            .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
+        lblSub.Location = New Point(Theme.PagePad, top0 + (Theme.ControlH - lblSub.PreferredHeight) \ 2)
+        region.Controls.Add(lblSub)
+        If count > 0 Then
+            Dim badge As New StatusBadge With {.Text = "Pending"}
+            badge.Location = New Point(lblSub.Left + lblSub.PreferredWidth + Theme.S2,
+                                       top0 + (Theme.ControlH - badge.Height) \ 2)
+            region.Controls.Add(badge)
+        End If
         Return region
     End Function
 
@@ -244,16 +237,16 @@ Public Class InventoryPutAwayPanelBuilder
         Dim headerH As Integer = 40
         Dim host As New Panel With {
             .Height = headerH + rows.Count * rowH + 8,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim lblHead As New Label With {
-            .Text = "RECENTLY STOCKED IN",
-            .Font = New Font("Segoe UI Semibold", 9F),
-            .ForeColor = FaintText,
+            .Text = "Recently stocked in",
+            .Font = Theme.FontH3,
+            .ForeColor = Theme.N700,
             .AutoSize = True,
             .Location = New Point(24, 16),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         host.Controls.Add(lblHead)
 
@@ -291,7 +284,7 @@ Public Class InventoryPutAwayPanelBuilder
         Dim hasIssue As Boolean =
             String.Equals(h.ConditionNote, "Discrepancy", StringComparison.OrdinalIgnoreCase)
 
-        Dim row As New BufferedPanel With {.Height = rowH, .BackColor = Color.Transparent}
+        Dim row As New BufferedPanel With {.Height = rowH, .BackColor = Theme.Clear}
 
         AddHandler row.Paint,
             Sub(s, e)
@@ -305,11 +298,11 @@ Public Class InventoryPutAwayPanelBuilder
         ' is the column the eye should land on first, not the PO number.
         Dim lblWho As New Label With {
             .Text = h.OfficerName,
-            .Font = New Font("Segoe UI Semibold", 10.5F),
+            .Font = Theme.Semibold(10.5F),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(22, 9),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim meta As String = h.PoNo & "   " & ChrW(8226) & "   " & h.SupplierName
@@ -319,19 +312,19 @@ Public Class InventoryPutAwayPanelBuilder
         End If
         Dim lblMeta As New Label With {
             .Text = meta,
-            .Font = New Font("Segoe UI", 9F),
+            .Font = Theme.Regular(9F),
             .ForeColor = SubText,
             .AutoSize = True,
             .Location = New Point(24, 29),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         Dim lblWhen As New Label With {
             .Text = h.HappenedAt.ToString("MMM d, h:mm tt"),
-            .Font = New Font("Segoe UI", 9F),
+            .Font = Theme.Regular(9F),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
@@ -344,14 +337,14 @@ Public Class InventoryPutAwayPanelBuilder
         If hasIssue Then
             chip = New Label With {
                 .Text = "Discrepancy",
-                .Font = New Font("Segoe UI Semibold", 8.5F),
+                .Font = Theme.Semibold(8.5F),
                 .ForeColor = WarningClr,
-                .BackColor = Color.FromArgb(252, 240, 228),
+                .BackColor = Theme.WarningBg,
                 .AutoSize = True,
                 .Padding = New Padding(10, 4, 10, 4),
                 .BackgroundImageLayout = ImageLayout.Stretch
             }
-            RoundLabel(chip, 10)
+            RoundLabel(chip, Theme.RadiusMd)
             If Not String.IsNullOrWhiteSpace(h.Remarks) Then
                 Dim tip As New ToolTip()
                 tip.SetToolTip(chip, h.Remarks)
@@ -388,9 +381,9 @@ Public Class InventoryPutAwayPanelBuilder
             End Sub
 
         Dim lblPo As New Label With {
-            .Text = po.PoNo, .Font = New Font("Segoe UI", 16, FontStyle.Bold),
+            .Text = po.PoNo, .Font = Theme.Bold(16),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(22, 18), .BackColor = Color.Transparent
+            .Location = New Point(22, 18), .BackColor = Theme.Clear
         }
         Dim dateStr As String = If(po.HasReceivedAt,
             "Received " & po.ReceivedAt.ToString("MMM d, yyyy"),
@@ -399,8 +392,8 @@ Public Class InventoryPutAwayPanelBuilder
             .Text = po.SupplierName & "   " & ChrW(8226) & "   " & dateStr &
                     "   " & ChrW(8226) & "   " &
                     po.LineCount & If(po.LineCount = 1, " product", " products"),
-            .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(24, 52), .BackColor = Color.Transparent
+            .Font = Theme.Regular(10.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(24, 52), .BackColor = Theme.Clear
         }
         card.Controls.AddRange({lblPo, lblMeta})
 
@@ -409,12 +402,12 @@ Public Class InventoryPutAwayPanelBuilder
         ' not compete with the Stock In button for "clickable" affordance.
         Dim badge As New Label With {
             .Text = po.TotalPending & If(po.TotalPending = 1, " unit pending", " units pending"),
-            .Font = New Font("Segoe UI Semibold", 10F, FontStyle.Bold),
+            .Font = Theme.SemiboldBold(10F),
             .ForeColor = MintDeep, .BackColor = TileBg,
             .AutoSize = True, .Padding = New Padding(12, 5, 12, 5),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(badge, 12)
+        RoundLabel(badge, Theme.RadiusLg)
         card.Controls.Add(badge)
 
         ' ── Stock In pill — bottom right with chevron icon ────────────────────
@@ -477,8 +470,8 @@ Public Class InventoryPutAwayPanelBuilder
                 Const ICON_SIZE As Integer = 16
                 Const ICON_GAP As Integer = 8
 
-                Using f As New Font("Segoe UI Semibold", 11.5F, FontStyle.Bold),
-                      br As New SolidBrush(Color.White)
+                Dim f As Font = Theme.SemiboldBold(11.5F)
+                Using br As New SolidBrush(Theme.White)
                     Dim textW As Single = e.Graphics.MeasureString("Stock In", f).Width
                     Dim groupW As Single = textW + ICON_GAP + ICON_SIZE
                     Dim startX As Single = (b.Width - groupW) / 2.0F
@@ -522,7 +515,7 @@ Public Class InventoryPutAwayPanelBuilder
 
         AddHandler card.MouseEnter,
             Sub()
-                card.BackColor = Color.FromArgb(248, 252, 250)
+                card.BackColor = Theme.N25
                 card.Invalidate()
             End Sub
         AddHandler card.MouseLeave,
@@ -614,7 +607,7 @@ Public Class InventoryPutAwayPanelBuilder
         Dim body As New Panel With {
             .Dock = DockStyle.Fill,
             .BackColor = MintBg,
-            .Padding = New Padding(24, 4, 24, 20),
+            .Padding = New Padding(Theme.PagePad, 4, Theme.PagePad, Theme.PagePad),
             .AutoScroll = True
         }
 
@@ -632,14 +625,14 @@ Public Class InventoryPutAwayPanelBuilder
 
         Dim lblHead As New Label With {
             .Text = "Items to Stock In",
-            .Font = New Font("Segoe UI", 13, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(20, 14), .BackColor = Color.Transparent
+            .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True,
+            .Location = New Point(20, 14), .BackColor = Theme.Clear
         }
         Dim lblHint As New Label With {
             .Text = "Defaults to stocking in everything pending. Reduce a quantity to only partially stock a product.",
-            .Font = New Font("Segoe UI", 9F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(21, 41), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(21, 41), .BackColor = Theme.Clear
         }
         linesCard.Controls.AddRange({lblHead, lblHint})
 
@@ -656,7 +649,7 @@ Public Class InventoryPutAwayPanelBuilder
         ' ── Confirm Stock In button — inside the lines card, below all rows ──
         Dim confirmBarY As Integer = 72 + putAwayLines.Count * 96
         Dim confirmBar As New Panel With {
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Location = New Point(CARD_INSET, confirmBarY),
             .Height = 64,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
@@ -668,20 +661,9 @@ Public Class InventoryPutAwayPanelBuilder
                 End Using
             End Sub
 
-        Dim btnConfirm As New Button With {
-            .Text = "Confirm Stock In",
-            .Size = New Size(186, 44),
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Font = New Font("Segoe UI Semibold", 11, FontStyle.Bold),
-            .ForeColor = Color.White,
-            .BackColor = MintDeep,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnConfirm.FlatAppearance.BorderSize = 0
-        btnConfirm.FlatAppearance.MouseOverBackColor = MintDark
-        btnConfirm.FlatAppearance.MouseDownBackColor = MintDark
-        RoundControl(btnConfirm, 12)
+        Dim btnConfirm = AppButton.Create("Confirm Stock In", ButtonVariant.Primary, Icons.Check, Nothing, AppButtonSize.Lg)
+        btnConfirm.SurfaceColor = CardBg
+        btnConfirm.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnConfirm.Click, Sub() CommitPutAway()
         confirmBar.Controls.Add(btnConfirm)
 
@@ -713,7 +695,7 @@ Public Class InventoryPutAwayPanelBuilder
 
         ' ── 4. Spacer before lines card ───────────────────────────────────────
         body.Controls.Add(New Panel With {
-            .Height = 12, .BackColor = Color.Transparent, .Dock = DockStyle.Top
+            .Height = 12, .BackColor = Theme.Clear, .Dock = DockStyle.Top
         })
 
         ' ── 3. INFO BANNER ────────────────────────────────────────────────────
@@ -723,26 +705,28 @@ Public Class InventoryPutAwayPanelBuilder
                 Dim b As Panel = CType(s, Panel)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
 
-                Using path = RoundRect(New Rectangle(0, 0, b.Width - 1, b.Height - 1), 10)
+                Using path = RoundRect(New Rectangle(0, 0, b.Width - 1, b.Height - 1), Theme.RadiusMd)
                     Using br As New SolidBrush(TileBg)
                         e.Graphics.FillPath(br, path)
                     End Using
                 End Using
             End Sub
 
+        AddHandler bannerCard.Paint,
+            Sub(s, e) Icons.Draw(e.Graphics, Icons.Info, New Rectangle(Theme.S4, 0, 18, bannerCard.Height), Theme.Brand700, 16)
         Dim lblBanner As New Label With {
             .Text = "Only units already confirmed by Procurement are shown." &
                     "  Adjust quantities if you are partially shelving — the rest stays in the queue.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = MintDark,
-            .AutoSize = False, .Dock = DockStyle.Fill, .BackColor = Color.Transparent,
-            .Padding = New Padding(22, 0, 18, 0), .TextAlign = ContentAlignment.MiddleLeft
+            .Font = Theme.FontBody, .ForeColor = Theme.Brand800,
+            .AutoSize = False, .Dock = DockStyle.Fill, .BackColor = Theme.Clear,
+            .Padding = New Padding(Theme.S4 + 26, 0, 18, 0), .TextAlign = ContentAlignment.MiddleLeft
         }
         bannerCard.Controls.Add(lblBanner)
         body.Controls.Add(bannerCard)
 
         ' ── 2. Spacer below header ────────────────────────────────────────────
         body.Controls.Add(New Panel With {
-            .Height = 12, .BackColor = Color.Transparent, .Dock = DockStyle.Top
+            .Height = 12, .BackColor = Theme.Clear, .Dock = DockStyle.Top
         })
 
         Dim header As New Panel With {
@@ -752,68 +736,35 @@ Public Class InventoryPutAwayPanelBuilder
             .Dock = DockStyle.Top
         }
 
-        ' Load previous.png for the back chevron
-        Dim prevImg As Image = Nothing
-        Dim prevPath As String = IO.Path.Combine(Application.StartupPath, "previous.png")
-        If IO.File.Exists(prevPath) Then
-            Try
-                Dim raw As Image = Image.FromFile(prevPath)
-                Dim bmp As New Bitmap(raw.Width, raw.Height)
-                Using g As Graphics = Graphics.FromImage(bmp)
-                    Dim cm As New Imaging.ColorMatrix(New Single()() {
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 1, 0},
-                        New Single() {CSng(10 / 255.0F), CSng(79 / 255.0F), CSng(66 / 255.0F), 0, 1}
-                    })
-                    Dim ia As New Imaging.ImageAttributes()
-                    ia.SetColorMatrix(cm)
-                    g.DrawImage(raw, New Rectangle(0, 0, bmp.Width, bmp.Height),
-                                0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel, ia)
-                End Using
-                prevImg = bmp
-                raw.Dispose()
-            Catch
-            End Try
-        End If
-
-        Dim picBack As New PictureBox With {
-            .Size = New Size(22, 22),
-            .Location = New Point(24, 16),
-            .BackColor = Color.Transparent,
-            .SizeMode = PictureBoxSizeMode.Zoom,
-            .Cursor = Cursors.Hand
-        }
-        If prevImg IsNot Nothing Then picBack.Image = prevImg
-        AddHandler picBack.Click, Sub() RenderList()
-        AddHandler picBack.MouseEnter, Sub() picBack.BackColor = Color.FromArgb(30, 0, 130, 109)
-        AddHandler picBack.MouseLeave, Sub() picBack.BackColor = Color.Transparent
+        ' Back to the list: an icon button (the old one drew previous.png,
+        ' which shows nothing when the file is missing).
+        Dim picBack = AppButton.IconOnly(Icons.Back, "Back to Incoming Stock", ButtonVariant.Ghost, Sub() RenderList())
+        picBack.SurfaceColor = MintBg
+        picBack.TabStop = False
+        picBack.Location = New Point(Theme.PagePad - 6, 16)
         header.Controls.Add(picBack)
-
-
 
         Dim lblTitle As New Label With {
             .Text = "Incoming Stock: " & poNo,
-            .Font = New Font("Segoe UI", 20, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True,
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True,
             .Location = New Point(picBack.Right + 10, 10),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblMeta As New Label With {
             .Text = supplierName & "   " & ChrW(8226) & "   " &
                     putAwayLines.Count & If(putAwayLines.Count = 1, " product pending", " products pending"),
-            .Font = New Font("Segoe UI", 10), .ForeColor = SubText,
+            .Font = Theme.FontBody, .ForeColor = Theme.N500,
             .AutoSize = True, .Location = New Point(picBack.Right + 12, 44),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' Position everything once immediately, then again on resize
         Dim LayoutHeader As Action =
             Sub()
-                Dim titleH As Integer = 30   ' approx pixel height of font size 20 bold
-                Dim metaH As Integer = 20   ' approx pixel height of font size 10
-                Dim gap As Integer = 8    ' gap between title and subtitle
+                Dim titleH As Integer = lblTitle.PreferredHeight
+                Dim metaH As Integer = lblMeta.PreferredHeight
+                Dim gap As Integer = 2    ' gap between title and subtitle
                 Dim totalH As Integer = titleH + gap + metaH
 
                 ' Center the title+meta block vertically in the header
@@ -823,7 +774,7 @@ Public Class InventoryPutAwayPanelBuilder
                 lblMeta.Top = blockTop + titleH + gap
 
                 ' Align chevron to the vertical center of the title line
-                picBack.Top = blockTop + (titleH - picBack.Height) \ 2 + 6
+                picBack.Top = blockTop + (titleH - picBack.Height) \ 2
             End Sub
 
         AddHandler header.Resize, Sub() LayoutHeader()
@@ -839,7 +790,7 @@ Public Class InventoryPutAwayPanelBuilder
     '  LINE ROW  — "N remaining" badge instead of "N pending"
     ' =========================================================================
     Private Shared Function BuildPutAwayLineRow(ln As PutAwayLine, height As Integer) As Panel
-        Dim row As New Panel With {.Height = height, .BackColor = Color.Transparent}
+        Dim row As New Panel With {.Height = height, .BackColor = Theme.Clear}
         AddHandler row.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -856,14 +807,14 @@ Public Class InventoryPutAwayPanelBuilder
 
         Dim lblName As New Label With {
             .Text = ln.ProductName,
-            .Font = New Font("Segoe UI", 12F, FontStyle.Bold),
+            .Font = Theme.Bold(12F),
             .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(76, 26), .BackColor = Color.Transparent
+            .Location = New Point(76, 26), .BackColor = Theme.Clear
         }
         Dim lblMeta As New Label With {
             .Text = ln.Sku & "   " & ChrW(8226) & "   Current stock: " & ln.CurrentStock,
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(76, 50), .BackColor = Color.Transparent
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(76, 50), .BackColor = Theme.Clear
         }
         row.Controls.Add(lblName)
         row.Controls.Add(lblMeta)
@@ -879,9 +830,9 @@ Public Class InventoryPutAwayPanelBuilder
         ' LayoutRight() owns all three positions instead.
         Dim pendBadge As New Label With {
             .Text = ln.PendingQty & " pending",
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoSize = True
         }
         row.Controls.Add(pendBadge)
@@ -891,8 +842,8 @@ Public Class InventoryPutAwayPanelBuilder
         ' caption read as disabled, and floated away from its own field.
         Dim lblCap As New Label With {
             .Text = "Stock in",
-            .Font = New Font("Segoe UI", 9F, FontStyle.Bold),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Bold(9F),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         ' The textbox is hosted in a rounded panel — a bare FixedSingle box drew a
@@ -912,8 +863,8 @@ Public Class InventoryPutAwayPanelBuilder
                 ' Inset by 1px on every side: a 1.4px pen straddles the path by
                 ' 0.7px, so drawing on the panel's outermost pixels clipped the
                 ' top and right edges of the stroke and the border looked broken.
-                Using path = RoundRect(New Rectangle(1, 1, qtyHost.Width - 3, qtyHost.Height - 3), 10)
-                    Using br As New SolidBrush(Color.White)
+                Using path = RoundRect(New Rectangle(1, 1, qtyHost.Width - 3, qtyHost.Height - 3), Theme.RadiusMd)
+                    Using br As New SolidBrush(Theme.White)
                         e.Graphics.FillPath(br, path)
                     End Using
                     Using pen As New Pen(InputBorder, 1.4F)
@@ -928,8 +879,8 @@ Public Class InventoryPutAwayPanelBuilder
         Dim txtQty As New TextBox With {
             .Width = 66, .Height = 26,
             .BorderStyle = BorderStyle.None,
-            .BackColor = Color.White,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
+            .BackColor = Theme.White,
+            .Font = Theme.Bold(14),
             .ForeColor = MintDark,
             .TextAlign = HorizontalAlignment.Center,
             .Text = ln.ShelveNow.ToString()
@@ -1219,7 +1170,7 @@ Public Class InventoryPutAwayPanelBuilder
     ' (cx, cy) so it drops into the same slot as the bitmap icon.
     Private Shared Sub DrawChevron(g As Graphics, cx As Single, cy As Single)
         Const ARM As Single = 4.5F
-        Using pen As New Pen(Color.White, 2.2F)
+        Using pen As New Pen(Theme.White, 2.2F)
             pen.LineJoin = LineJoin.Round
             pen.StartCap = LineCap.Round
             pen.EndCap = LineCap.Round
@@ -1394,7 +1345,7 @@ Public Class InventoryPutAwayPanelBuilder
     '  THUMBNAIL  (paint = colour chip, product = photo, fallback = initial)
     ' =========================================================================
     Private Shared Function BuildThumb(ln As PutAwayLine, size As Integer) As Panel
-        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Color.Transparent}
+        Dim box As New Panel With {.Size = New Size(size, size), .BackColor = Theme.Clear}
         Dim img As Image = If(ln.IsPaint, Nothing, GetThumb(ln.ImagePath, size - 2))
         Dim chip As Color = HexToColor(ln.ColorHex, MintPrimary)
         Dim initial As String = If(String.IsNullOrEmpty(ln.ProductName), "?",
@@ -1405,7 +1356,7 @@ Public Class InventoryPutAwayPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, capSize - 1, capSize - 1)
-                Using path = RoundRect(r, 8)
+                Using path = RoundRect(r, Theme.RadiusMd)
                     If ln.IsPaint Then
                         Using br As New SolidBrush(chip) : g.FillPath(br, path) : End Using
                     ElseIf img IsNot Nothing Then
@@ -1416,15 +1367,14 @@ Public Class InventoryPutAwayPanelBuilder
                         g.Clip = oldClip
                     Else
                         Using br As New SolidBrush(TileBg) : g.FillPath(br, path) : End Using
-                        Using f As New Font("Segoe UI", capSize \ 3, FontStyle.Bold)
+                        Dim f As Font = Theme.Bold(capSize \ 3)
                             Using br As New SolidBrush(MintPrimary)
                                 Dim sz = g.MeasureString(initial, f)
                                 g.DrawString(initial, f, br,
                                              (capSize - sz.Width) / 2, (capSize - sz.Height) / 2)
                             End Using
-                        End Using
                     End If
-                    Using pen As New Pen(Color.FromArgb(213, 221, 217), 1) : g.DrawPath(pen, path) : End Using
+                    Using pen As New Pen(Theme.N200, 1) : g.DrawPath(pen, path) : End Using
                 End Using
             End Sub
         Return box
@@ -1468,29 +1418,22 @@ Public Class InventoryPutAwayPanelBuilder
 
     Private Shared Function MakeLink(text As String, clr As Color) As Label
         Dim lbl As New Label With {
-            .Text = text, .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Color.Transparent
+            .Text = text, .Font = Theme.Bold(9.5F),
+            .ForeColor = clr, .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
         }
         AddHandler lbl.MouseEnter,
-            Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
+            Sub() lbl.Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
         AddHandler lbl.MouseLeave,
-            Sub() lbl.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
+            Sub() lbl.Font = Theme.Bold(9.5F)
         Return lbl
     End Function
 
     Private Shared Function BuildEmptyCard(title As String, message As String) As Panel
-        Dim card As New BufferedPanel With {.Height = 150, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Height = Theme.Dense(220, 190), .BackColor = CardBg, .Padding = New Padding(Theme.RadiusLg)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-        Dim lbl As New Label With {
-            .Text = title, .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(28, 44),
-            .BackColor = Color.Transparent
-        }
-        Dim sub_ As New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(30, 76), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lbl, sub_})
+        Dim empty = EmptyState.Create(title, message, Icons.Truck)
+        empty.Dock = DockStyle.Fill
+        card.Controls.Add(empty)
         Return card
     End Function
 

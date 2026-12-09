@@ -1,5 +1,4 @@
 ﻿Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 Imports MySql.Data.MySqlClient
 
@@ -60,25 +59,7 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 Public Module ReceiveConfirmModal
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BodyClr As Color = Color.FromArgb(80, 100, 94)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly MintDark As Color = Theme.Dark
-    Private ReadOnly MintDeep As Color = Theme.Deep
-    Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly FieldBg As Color = Theme.PageBg
-    Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly TileBg As Color = Theme.TileBg
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
-    Private ReadOnly WarnClr As Color = Theme.Warning
-
-    Private Const RADIUS As Integer = 10
     Private Const CARD_W As Integer = 470
-    Private Const PAD As Integer = 24
-    Private Const FIELD_H As Integer = 40
 
     ' The two moments goods can be attested for. These strings are the values
     ' stored in goods_receipts.phase, so they must match the ENUM exactly.
@@ -147,49 +128,31 @@ Public Module ReceiveConfirmModal
         Dim isPutAway As Boolean =
             String.Equals(phase, PHASE_PUTAWAY, StringComparison.OrdinalIgnoreCase)
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg,
-            .ShowInTaskbar = False,
-            .Width = CARD_W,
-            .KeyPreview = True
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = w.Title,
-            .Font = New Font("Segoe UI Semibold", 12.0F),
-            .ForeColor = TitleClr,
-            .AutoSize = False,
-            .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22),
-            .BackColor = Color.Transparent
-        }
+        Dim dlg As New DialogShell(w.Title, CARD_W, Tone.Brand, If(isPutAway, Icons.Box, Icons.Truck))
+        Dim f As Form = dlg.Form
+        Dim bw As Integer = dlg.BodyWidth
 
         ' A summary tile rather than a sentence: the receiver is checking these
         ' three facts against the delivery in front of them, so they need to be
         ' scannable, not buried in prose.
         Dim summary As New Panel With {
-            .Location = New Point(PAD, lblTitle.Bottom + 10),
-            .Size = New Size(CARD_W - PAD * 2, 58),
-            .BackColor = TileBg
+            .Location = New Point(0, 0),
+            .Size = New Size(bw, 58),
+            .BackColor = Theme.N0
         }
         AddHandler summary.Paint,
             Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Surface.HighQuality(e.Graphics)
                 Dim rc As New Rectangle(0, 0, summary.Width - 1, summary.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
-                    Using br As New SolidBrush(TileBg)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
+                Surface.Fill(e.Graphics, rc, Theme.RadiusMd, Theme.N50)
+                Surface.Stroke(e.Graphics, rc, Theme.RadiusMd, Theme.N150)
             End Sub
 
         Dim lblPo As New Label With {
             .Text = poNo,
-            .Font = New Font("Segoe UI Semibold", 11.0F),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(14, 9), .BackColor = Color.Transparent
+            .Font = Theme.Semibold(11.0F),
+            .ForeColor = Theme.N900, .AutoSize = True,
+            .Location = New Point(14, 9), .BackColor = Theme.Clear, .UseMnemonic = False
         }
         Dim lblPoSub As New Label With {
             .Text = If(String.IsNullOrWhiteSpace(summaryLine),
@@ -197,73 +160,42 @@ Public Module ReceiveConfirmModal
                        lineCount & If(lineCount = 1, " item", " items") & "   " & ChrW(8226) & "   " &
                        totalUnits & If(totalUnits = 1, " unit", " units"),
                        summaryLine),
-            .Font = New Font("Segoe UI", 9.0F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(14, 32), .BackColor = Color.Transparent
+            .Font = Theme.FontSmall,
+            .ForeColor = Theme.N600, .AutoSize = True,
+            .Location = New Point(14, 32), .BackColor = Theme.Clear, .UseMnemonic = False
         }
         summary.Controls.AddRange({lblPo, lblPoSub})
 
         ' ── Receiver name ─────────────────────────────────────────────────────
-        Dim lblWho As New Label With {
-            .Text = w.NameLabel,
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, summary.Bottom + 14),
-            .BackColor = Color.Transparent
-        }
-        Dim txtWho As TextBox = MakeField(PAD, lblWho.Bottom + 4, CARD_W - PAD * 2, f, False)
+        Dim txtWho As New AppTextBox With {
+            .Label = w.NameLabel, .Helper = w.NameHint,
+            .Location = New Point(0, summary.Bottom + Theme.S3), .Width = bw}
         txtWho.Text = If(String.IsNullOrWhiteSpace(Session.CurrentFullName),
                          "", Session.CurrentFullName.Trim())
 
-        Dim lblWhoHint As New Label With {
-            .Text = w.NameHint,
-            .Font = New Font("Segoe UI", 8.5F),
-            .ForeColor = Color.FromArgb(150, 165, 160), .AutoSize = True,
-            .Location = New Point(PAD, txtWho.Parent.Bottom + 3),
-            .BackColor = Color.Transparent
-        }
-
         ' ── Condition ─────────────────────────────────────────────────────────
-        Dim lblCond As New Label With {
-            .Text = "Condition of goods",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, lblWhoHint.Bottom + 12),
-            .BackColor = Color.Transparent
-        }
-        Dim rbGood As New RadioButton With {
+        Dim lblCond As Label = DialogShell.FieldLabel("Condition of goods", 0, txtWho.Bottom + Theme.S1)
+        Dim rbGood As New AppRadio With {
             .Text = "Complete and in good condition",
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = TitleClr, .AutoSize = True,
-            .Location = New Point(PAD + 2, lblCond.Bottom + 6),
-            .BackColor = Color.Transparent,
-            .Cursor = Cursors.Hand,
+            .Width = bw, .Location = New Point(0, lblCond.Bottom + 4),
             .Checked = True
         }
-        Dim rbBad As New RadioButton With {
+        Dim rbBad As New AppRadio With {
             .Text = "Received with a discrepancy",
-            .Font = New Font("Segoe UI", 9.5F),
-            .ForeColor = TitleClr, .AutoSize = True,
-            .Location = New Point(PAD + 2, rbGood.Bottom + 4),
-            .BackColor = Color.Transparent,
-            .Cursor = Cursors.Hand
+            .Width = bw, .Location = New Point(0, rbGood.Bottom + 2)
         }
+        ' Parented before any preset below, so ticking one clears the other.
+        dlg.Body.Controls.AddRange({rbGood, rbBad})
 
         ' ── Remarks ───────────────────────────────────────────────────────────
-        Dim lblRem As New Label With {
-            .Text = "Remarks",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, rbBad.Bottom + 10),
-            .BackColor = Color.Transparent
-        }
-        Dim txtRem As TextBox = MakeField(PAD, lblRem.Bottom + 4, CARD_W - PAD * 2, f, False)
+        Dim txtRem As New AppTextBox With {
+            .Label = "Remarks", .Location = New Point(0, rbBad.Bottom + Theme.S3), .Width = bw}
         Dim lblRemHint As New Label With {
             .Text = "Optional.",
-            .Font = New Font("Segoe UI", 8.5F),
-            .ForeColor = Color.FromArgb(150, 165, 160), .AutoSize = True,
-            .Location = New Point(PAD, txtRem.Parent.Bottom + 3),
-            .BackColor = Color.Transparent
+            .Font = Theme.FontSmall,
+            .ForeColor = Theme.N500, .AutoSize = False, .Size = New Size(bw, 18),
+            .Location = New Point(0, txtRem.Bottom - 20),
+            .BackColor = Theme.Clear, .UseMnemonic = False
         }
 
         ' Picking "discrepancy" turns remarks into the required field it has to
@@ -271,13 +203,13 @@ Public Module ReceiveConfirmModal
         Dim SyncRemarks As Action =
             Sub()
                 If rbBad.Checked Then
-                    lblRem.Text = "Remarks *"
+                    txtRem.Label = "Remarks *"
                     lblRemHint.Text = "Required — say what was short, damaged or wrong."
-                    lblRemHint.ForeColor = WarnClr
+                    lblRemHint.ForeColor = Theme.WarningText
                 Else
-                    lblRem.Text = "Remarks"
+                    txtRem.Label = "Remarks"
                     lblRemHint.Text = "Optional."
-                    lblRemHint.ForeColor = Color.FromArgb(150, 165, 160)
+                    lblRemHint.ForeColor = Theme.N500
                 End If
             End Sub
         AddHandler rbGood.CheckedChanged, Sub() SyncRemarks()
@@ -293,55 +225,45 @@ Public Module ReceiveConfirmModal
         End If
 
         ' ── Certification ─────────────────────────────────────────────────────
-        Dim chkCert As New CheckBox With {
-            .Text = w.Certification,
-            .Font = New Font("Segoe UI", 9.0F),
-            .ForeColor = TitleClr,
-            .AutoSize = False,
-            .Size = New Size(CARD_W - PAD * 2, 38),
-            .Location = New Point(PAD + 2, lblRemHint.Bottom + 12),
-            .BackColor = Color.Transparent,
-            .Cursor = Cursors.Hand
+        ' The tick box draws one line, so the two-line sentence sits beside it.
+        Dim chkCert As New AppCheckBox With {
+            .Text = "", .AccessibleName = w.Certification,
+            .Size = New Size(22, 24),
+            .Location = New Point(0, lblRemHint.Bottom + Theme.S3)
         }
+        Dim lblCert As New Label With {
+            .Text = w.Certification, .Font = Theme.FontBody, .ForeColor = Theme.N900,
+            .AutoSize = False, .Size = New Size(bw - 28, 38),
+            .Location = New Point(28, chkCert.Top + 3), .BackColor = Theme.Clear,
+            .Cursor = Cursors.Hand, .UseMnemonic = False
+        }
+        AddHandler lblCert.Click, Sub() chkCert.Checked = Not chkCert.Checked
 
         ' ── Password ──────────────────────────────────────────────────────────
-        Dim lblPw As New Label With {
-            .Text = "Your password",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, chkCert.Bottom + 8),
-            .BackColor = Color.Transparent
-        }
-        Dim txtPw As TextBox = MakeField(PAD, lblPw.Bottom + 4, CARD_W - PAD * 2, f, True)
-        Dim lblPwHint As New Label With {
-            .Text = "Confirms this " & If(isPutAway, "stock-in", "receipt") &
-                    " is being accepted by you, " &
-                    If(String.IsNullOrWhiteSpace(Session.CurrentUsername),
-                       "the signed-in user", Session.CurrentUsername) & ".",
-            .Font = New Font("Segoe UI", 8.5F),
-            .ForeColor = Color.FromArgb(150, 165, 160), .AutoSize = True,
-            .Location = New Point(PAD, txtPw.Parent.Bottom + 3),
-            .BackColor = Color.Transparent
-        }
+        Dim txtPw As New AppTextBox With {
+            .Label = "Your password", .IsPassword = True,
+            .Helper = "Confirms this " & If(isPutAway, "stock-in", "receipt") &
+                      " is being accepted by you, " &
+                      If(String.IsNullOrWhiteSpace(Session.CurrentUsername),
+                         "the signed-in user", Session.CurrentUsername) & ".",
+            .Location = New Point(0, lblCert.Bottom + Theme.S2), .Width = bw}
 
         Dim lblErr As New Label With {
             .Text = "",
-            .Font = New Font("Segoe UI", 9.0F),
-            .ForeColor = ErrClr,
+            .Font = Theme.FontBody,
+            .ForeColor = Theme.Danger,
             .AutoSize = False,
-            .Location = New Point(PAD, lblPwHint.Bottom + 6),
-            .Size = New Size(CARD_W - PAD * 2, 32),
-            .BackColor = Color.Transparent
+            .Location = New Point(0, txtPw.Bottom + 2),
+            .Size = New Size(bw, 32),
+            .BackColor = Theme.Clear, .UseMnemonic = False
         }
 
-        Dim dividerY As Integer = lblErr.Bottom + 8
-        Dim btnY As Integer = dividerY + 14
-        Dim cardH As Integer = btnY + 38 + PAD
+        dlg.Body.Controls.AddRange({summary, txtWho, lblCond, txtRem, lblRemHint,
+                                    chkCert, lblCert, txtPw, lblErr})
+        lblRemHint.BringToFront()
 
-        Dim btnOk As Button = MakeButton(w.ConfirmButton, True,
-            New Point(CARD_W - PAD - 150, btnY), New Size(150, 38))
-        Dim btnCancel As Button = MakeButton("Cancel", False,
-            New Point(CARD_W - PAD - 150 - 8 - 96, btnY), New Size(96, 38))
+        Dim btnCancel As AppButton = dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk As AppButton = dlg.AddButton(w.ConfirmButton, ButtonVariant.Primary)
 
         AddHandler btnCancel.Click,
             Sub()
@@ -390,7 +312,7 @@ Public Module ReceiveConfirmModal
                 If Not AccountRequests.VerifyCurrentPassword(Session.CurrentUserId, txtPw.Text) Then
                     lblErr.Text = "That password is not correct."
                     txtPw.Focus()
-                    txtPw.SelectAll()
+                    txtPw.Field.SelectAll()
                     Return
                 End If
 
@@ -403,42 +325,10 @@ Public Module ReceiveConfirmModal
                 f.Close()
             End Sub
 
-        f.Height = cardH
-        f.Controls.AddRange({lblTitle, summary, lblWho, lblWhoHint, lblCond,
-                             rbGood, rbBad, lblRem, lblRemHint, chkCert,
-                             lblPw, lblPwHint, lblErr, btnOk, btnCancel})
-
-        Dim dividerYLocal As Integer = dividerY
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerYLocal, f.Width - PAD, dividerYLocal)
-                End Using
-                Using path As GraphicsPath = RoundedPath(card, RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, cardH), RADIUS)
-            f.Region = New System.Drawing.Region(gp)
-        End Using
-
         ' Enter confirms, Escape backs out. Escape IS allowed here, unlike the
         ' forced password change: abandoning a receipt is a legitimate choice —
         ' the goods simply stay un-received until someone confirms.
-        f.AcceptButton = btnOk
-        AddHandler f.KeyDown,
-            Sub(s As Object, e As KeyEventArgs)
-                If e.KeyCode <> Keys.Escape Then Return
-                e.Handled = True
-                result = Nothing
-                f.Close()
-            End Sub
+        dlg.Finish(lblErr.Bottom)
 
         AddHandler f.Shown, Sub() txtWho.Focus()
 
@@ -544,131 +434,6 @@ Public Module ReceiveConfirmModal
             ' back to receiving without a stored attestation, exactly as before.
             Return False
         End Try
-    End Function
-
-    ' =========================================================================
-    '  CHROME  (matched to ChangePasswordModal so the two read as one app)
-    ' =========================================================================
-    Private Function MakeField(x As Integer, y As Integer, w As Integer,
-                               host As Form, masked As Boolean) As TextBox
-        Dim pnl As New Panel With {
-            .Location = New Point(x, y),
-            .Size = New Size(w, FIELD_H),
-            .BackColor = FieldBg
-        }
-
-        Dim txt As New TextBox With {
-            .BorderStyle = BorderStyle.None,
-            .Font = New Font("Segoe UI", 10.5F),
-            .BackColor = FieldBg,
-            .ForeColor = TitleClr,
-            .Location = New Point(12, (FIELD_H - 20) \ 2),
-            .Width = If(masked, w - 70, w - 24),
-            .UseSystemPasswordChar = masked
-        }
-
-        If masked Then
-            Dim btnEye As New Label With {
-                .Text = "SHOW",
-                .Font = New Font("Segoe UI", 7.5F, FontStyle.Bold),
-                .ForeColor = SubText,
-                .AutoSize = True,
-                .BackColor = Color.Transparent,
-                .Cursor = Cursors.Hand
-            }
-            btnEye.Location = New Point(w - btnEye.PreferredWidth - 12,
-                                        (FIELD_H - btnEye.PreferredHeight) \ 2)
-            AddHandler btnEye.Click,
-                Sub()
-                    txt.UseSystemPasswordChar = Not txt.UseSystemPasswordChar
-                    btnEye.Text = If(txt.UseSystemPasswordChar, "SHOW", "HIDE")
-                    btnEye.ForeColor = If(txt.UseSystemPasswordChar, SubText, MintPrimary)
-                End Sub
-            pnl.Controls.Add(btnEye)
-        End If
-
-        AddHandler pnl.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
-                    Using b As New SolidBrush(FieldBg)
-                        e.Graphics.FillPath(b, path)
-                    End Using
-                    Using pen As New Pen(If(txt.Focused, MintPrimary, FieldBorder), 1.2F)
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        AddHandler txt.GotFocus, Sub() pnl.Invalidate()
-        AddHandler txt.LostFocus, Sub() pnl.Invalidate()
-
-        pnl.Controls.Add(txt)
-        host.Controls.Add(pnl)
-        Return txt
-    End Function
-
-    Private Function MakeButton(caption As String, isPrimary As Boolean,
-                                loc As Point, size As Size) As Button
-        Dim b As New Button With {
-            .Text = caption,
-            .Size = size,
-            .Location = loc,
-            .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, MintPrimary, Color.FromArgb(243, 246, 244)),
-            .ForeColor = If(isPrimary, Color.White, Color.FromArgb(70, 86, 80))
-        }
-        b.FlatAppearance.BorderSize = 0
-
-        Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, MintDeep, Color.FromArgb(231, 234, 232))
-
-        AddHandler b.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality
-                Using bgBrush As New SolidBrush(CardBg)
-                    g.FillBackground(bgBrush, b.ClientRectangle)
-                End Using
-                Dim rect = b.ClientRectangle
-                rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, 7)
-                    Using br As New SolidBrush(b.BackColor)
-                        g.FillPath(br, path)
-                    End Using
-                    If Not isPrimary Then
-                        Using pen As New Pen(Color.FromArgb(200, 215, 210), 1.0F)
-                            g.DrawPath(pen, path)
-                        End Using
-                    End If
-                End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
-                                     b.Invalidate()
-                                 End Sub
-        Return b
-    End Function
-
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
     End Function
 
 End Module

@@ -36,33 +36,14 @@ Imports System.Windows.Forms
 ' =============================================================================
 Public Module ChangePasswordModal
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly BodyClr As Color = Color.FromArgb(80, 100, 94)
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly MintDark As Color = Theme.Dark
-    Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly FieldBg As Color = Theme.PageBg
-    Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
+    ' Same frame as AppModal: white card, Elev3 rounded corners, a scrim
+    ' over the app, a footer band with the buttons.
+    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly ErrClr As Color = Theme.DangerText
+    Private ReadOnly OkClr As Color = Theme.SuccessText
 
-    Private Const RADIUS As Integer = 10
-    Private Const CARD_W As Integer = 430
-    Private Const PAD As Integer = 24
-    Private Const FIELD_H As Integer = 40
-
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
+    Private Const CARD_W As Integer = 460
+    Private Const PAD As Integer = 28
 
     ' =========================================================================
     '  FORCED - shown by LogIn when must_change_password is set.
@@ -133,7 +114,8 @@ Public Module ChangePasswordModal
             "Type the email on your account and we will send you a 6-digit code.",
             "Step 1 of 2. Confirm it is you: type your current password and the email " &
             "on your account. We will send a 6-digit code to that email.")
-        Dim y As Integer = AddHeader(f, If(forced, "Choose a new password", "Change your password"), intro)
+        Dim y As Integer = AddHeader(f, If(forced, "Choose a new password", "Change your password"), intro,
+                                     stepIndex:=0)
 
         Dim txtCurrent As TextBox = Nothing
         If Not forced Then
@@ -168,7 +150,9 @@ Public Module ChangePasswordModal
                     Return
                 End If
 
+                CType(btnSend, AppButton).IsLoading = True
                 Dim err As String = SendCode(f, userId, fullName, email)
+                CType(btnSend, AppButton).IsLoading = False
                 If err <> "" Then
                     lblErr.Text = err
                     Return
@@ -192,7 +176,7 @@ Public Module ChangePasswordModal
         Dim y As Integer = AddHeader(f, "Enter the code",
             "Step 2 of 2. We sent a 6-digit code to " & PasswordOtp.MaskEmail(email) &
             ". It expires in " & PasswordOtp.CodeMinutes.ToString() & " minutes. " &
-            "Check Spam if it is not in the inbox.")
+            "Check Spam if it is not in the inbox.", stepIndex:=1)
 
         y = AddLabel(f, "6-digit code", y + 14)
         Dim txtCode As TextBox = MakeField(PAD, y + 4, CARD_W - PAD * 2, f, masked:=False)
@@ -203,12 +187,13 @@ Public Module ChangePasswordModal
         ' impatient double-click does not fire off a pile of emails.
         Dim lnkResend As New LinkLabel With {
             .Text = "Resend code",
-            .Font = New Font("Segoe UI", 9.0F),
+            .Font = Theme.Semibold(8.5F),
             .AutoSize = True,
-            .LinkColor = MintPrimary,
-            .ActiveLinkColor = MintDark,
-            .DisabledLinkColor = Color.FromArgb(160, 175, 170),
-            .BackColor = Color.Transparent
+            .LinkBehavior = LinkBehavior.HoverUnderline,
+            .LinkColor = Theme.Brand700,
+            .ActiveLinkColor = Theme.Brand800,
+            .DisabledLinkColor = Theme.N500,
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lnkResend)
         lnkResend.Location = New Point(CARD_W - PAD - lnkResend.PreferredWidth, y)
@@ -249,7 +234,7 @@ Public Module ChangePasswordModal
         AddHandler lnkResend.LinkClicked,
             Sub()
                 Dim err As String = SendCode(f, userId, fullName, email)
-                lblErr.ForeColor = If(err = "", MintDark, ErrClr)
+                lblErr.ForeColor = If(err = "", OkClr, ErrClr)
                 lblErr.Text = If(err = "", "A new code was sent. Earlier codes no longer work.", err)
                 If err = "" Then startCooldown()
                 txtCode.Focus()
@@ -404,43 +389,57 @@ Public Module ChangePasswordModal
         }
     End Function
 
-    ' Title + wrapped intro. Returns the y below the intro.
-    Private Function AddHeader(f As Form, title As String, intro As String) As Integer
+    ' Optional stepper (two-step flow), title + wrapped intro. Returns the y
+    ' below the intro.
+    Private Function AddHeader(f As Form, title As String, intro As String,
+                               Optional stepIndex As Integer = -1) As Integer
+        Dim top As Integer = PAD
+        If stepIndex >= 0 Then
+            Dim st As New Stepper With {
+                .Location = New Point(PAD - 4, PAD - 10),
+                .Width = CARD_W - PAD * 2 + 8,
+                .Steps = {"Verify it's you", "Code & new password"}
+            }
+            st.SetCurrent(stepIndex)
+            f.Controls.Add(st)
+            top = st.Bottom + 6
+        End If
         Dim lblTitle As New Label With {
             .Text = title,
-            .Font = New Font("Segoe UI Semibold", 12.0F),
-            .ForeColor = TitleClr,
+            .Font = Theme.SemiboldBold(13.0F),
+            .ForeColor = Theme.N900,
             .AutoSize = False,
-            .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22),
-            .BackColor = Color.Transparent
+            .Location = New Point(PAD - 1, top),
+            .Size = New Size(CARD_W - PAD * 2, 28),
+            .BackColor = Theme.Clear
         }
-        Dim bodyFont As New Font("Segoe UI", 9.5F)
+        Dim bodyFont As Font = Theme.Regular(9.5F)
         Dim measured As Size = TextRenderer.MeasureText(
             intro, bodyFont, New Size(CARD_W - PAD * 2, 0),
             TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
         Dim lblBody As New Label With {
             .Text = intro,
             .Font = bodyFont,
-            .ForeColor = BodyClr,
+            .ForeColor = Theme.N600,
             .AutoSize = False,
-            .Location = New Point(PAD, lblTitle.Bottom + 8),
+            .UseMnemonic = False,
+            .Location = New Point(PAD, lblTitle.Bottom + 4),
             .Size = New Size(CARD_W - PAD * 2, Math.Max(20, measured.Height + 4)),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.AddRange({lblTitle, lblBody})
         Return lblBody.Bottom
     End Function
 
-    ' A field caption at y. Returns its bottom.
+    ' A field caption at y (the same style as AppTextBox labels). Returns its bottom.
     Private Function AddLabel(f As Form, text As String, y As Integer) As Integer
         Dim lbl As New Label With {
             .Text = text,
-            .Font = New Font("Segoe UI Semibold", 9.0F),
-            .ForeColor = SubText,
+            .Font = Theme.Semibold(8.5F),
+            .ForeColor = Theme.N700,
             .AutoSize = True,
             .Location = New Point(PAD, y),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lbl)
         Return lbl.Bottom
@@ -450,46 +449,50 @@ Public Module ChangePasswordModal
     Private Function AddError(f As Form, y As Integer) As Label
         Dim lblErr As New Label With {
             .Text = "",
-            .Font = New Font("Segoe UI", 9.0F),
+            .Font = Theme.Regular(9.0F),
             .ForeColor = ErrClr,
             .AutoSize = False,
             .Location = New Point(PAD, y),
             .Size = New Size(CARD_W - PAD * 2, 32),
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         f.Controls.Add(lblErr)
         Return lblErr
     End Function
 
-    ' Divider, button row, rounded chrome and final height.
+    ' Footer band with the buttons, rounded corners and final height.
     Private Sub FinishCard(f As Form, dividerY As Integer, okText As String, cancelText As String,
                            ByRef btnOk As Button, ByRef btnCancel As Button)
-        Dim btnY As Integer = dividerY + 16
-        Dim cardH As Integer = btnY + 38 + PAD
+        Dim footerH As Integer = Theme.S4 * 2 + Theme.ControlH
+        Dim cardH As Integer = dividerY + footerH
 
-        btnOk = MakeButton(okText, True, New Point(CARD_W - PAD - 130, btnY), New Size(130, 38))
-        btnCancel = MakeButton(cancelText, False, New Point(CARD_W - PAD - 130 - 8 - 96, btnY), New Size(96, 38))
-        f.Controls.AddRange({btnOk, btnCancel})
+        Dim ok = AppButton.Create(okText, ButtonVariant.Primary)
+        Dim cancel = AppButton.Create(cancelText, ButtonVariant.Secondary)
+        ok.AlwaysShowFocus = True
+        cancel.AlwaysShowFocus = True
+        ok.Width = Math.Max(ok.Width, 130)
+        ok.Location = New Point(CARD_W - PAD - ok.Width, dividerY + (footerH - ok.Height) \ 2)
+        cancel.Location = New Point(ok.Left - Theme.S2 - cancel.Width, ok.Top)
+        ok.SurfaceColor = Theme.N25
+        cancel.SurfaceColor = Theme.N25
+        f.Controls.AddRange({ok, cancel})
+        btnOk = ok
+        btnCancel = cancel
         f.Height = cardH
 
+        Dim drawOutline As Boolean = Not ModalFrame.RoundCorners(f)
         AddHandler f.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
+                Using br As New SolidBrush(Theme.N25)
+                    g.FillRectangle(br, 0, dividerY, f.Width, f.Height - dividerY)
                 End Using
-                Using path As GraphicsPath = RoundedPath(card, RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
+                Using pen As New Pen(Theme.N200, 1.0F)
+                    g.DrawLine(pen, 0, dividerY, f.Width, dividerY)
                 End Using
+                If drawOutline Then ModalFrame.DrawOutline(g, f, dwmRounded:=False)
             End Sub
-
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, cardH), RADIUS)
-            f.Region = New System.Drawing.Region(gp)
-        End Using
+        ModalFrame.Attach(f)
     End Sub
 
     ' Forced dialogs ignore Escape - "later" would leave a spoken-aloud
@@ -514,117 +517,21 @@ Public Module ChangePasswordModal
         End Try
     End Sub
 
-    ' A masked field on the rounded panel the rest of the app uses. The panel is
-    ' reachable as the textbox's Parent, so callers stack by .Parent.Bottom.
-    ' masked:=False gives a plain field (email, code) with no SHOW toggle.
+    ' An AppTextBox (masked fields get the eye toggle). Returns its inner
+    ' TextBox; the field itself is the TextBox's Parent, so callers stack by
+    ' .Parent.Bottom. masked:=False gives a plain field (email, code).
     Private Function MakeField(x As Integer, y As Integer, w As Integer, host As Form,
                                Optional masked As Boolean = True) As TextBox
-        Dim pnl As New Panel With {
-            .Location = New Point(x, y),
-            .Size = New Size(w, FIELD_H),
-            .BackColor = FieldBg
+        Dim fld As New AppTextBox With {
+            .Location = New Point(x - 3, y),
+            .Width = w + 6,
+            .IsPassword = masked
         }
-
-        Dim txt As New TextBox With {
-            .BorderStyle = BorderStyle.None,
-            .Font = New Font("Segoe UI", 10.5F),
-            .BackColor = FieldBg,
-            .ForeColor = TitleClr,
-            .Location = New Point(12, (FIELD_H - 20) \ 2),
-            .Width = If(masked, w - 70, w - 24),
-            .UseSystemPasswordChar = masked
-        }
-
-        ' Show/hide toggle, the same affordance the login screen offers.
-        Dim btnEye As New Label With {
-            .Text = "SHOW",
-            .Font = New Font("Segoe UI", 7.5F, FontStyle.Bold),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .BackColor = Color.Transparent,
-            .Cursor = Cursors.Hand
-        }
-        btnEye.Location = New Point(w - btnEye.PreferredWidth - 12,
-                                    (FIELD_H - btnEye.PreferredHeight) \ 2)
-        AddHandler btnEye.Click,
-            Sub()
-                txt.UseSystemPasswordChar = Not txt.UseSystemPasswordChar
-                btnEye.Text = If(txt.UseSystemPasswordChar, "SHOW", "HIDE")
-                btnEye.ForeColor = If(txt.UseSystemPasswordChar, SubText, MintPrimary)
-            End Sub
-
-        AddHandler pnl.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, 8)
-                    Using b As New SolidBrush(FieldBg)
-                        e.Graphics.FillPath(b, path)
-                    End Using
-                    Using pen As New Pen(If(txt.Focused, MintPrimary, FieldBorder), 1.2F)
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        AddHandler txt.GotFocus, Sub() pnl.Invalidate()
-        AddHandler txt.LostFocus, Sub() pnl.Invalidate()
-
-        pnl.Controls.Add(txt)
-        If masked Then pnl.Controls.Add(btnEye)
-        host.Controls.Add(pnl)
-        Return txt
-    End Function
-
-    Private Function MakeButton(caption As String, isPrimary As Boolean,
-                                loc As Point, size As Size) As Button
-        Dim b As New Button With {
-            .Text = caption,
-            .Size = size,
-            .Location = loc,
-            .FlatStyle = FlatStyle.Flat,
-            .Font = New Font("Segoe UI Semibold", 9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, MintPrimary, Color.FromArgb(243, 246, 244)),
-            .ForeColor = If(isPrimary, Color.White, Color.FromArgb(70, 86, 80))
-        }
-        b.FlatAppearance.BorderSize = 0
-
-        Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, MintDark, Color.FromArgb(231, 234, 232))
-
-        AddHandler b.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality
-                Using bgBrush As New SolidBrush(CardBg)
-                    g.FillBackground(bgBrush, b.ClientRectangle)
-                End Using
-                Dim rect = b.ClientRectangle
-                rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, 7)
-                    Using br As New SolidBrush(b.BackColor)
-                        g.FillPath(br, path)
-                    End Using
-                    If Not isPrimary Then
-                        Using pen As New Pen(Color.FromArgb(200, 215, 210), 1.0F)
-                            g.DrawPath(pen, path)
-                        End Using
-                    End If
-                End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     b.BackColor = hoverClr
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     b.BackColor = normalClr
-                                     b.Invalidate()
-                                 End Sub
-        Return b
+        host.Controls.Add(fld)
+        ' The field reserves a message row below the box; this dialog has its
+        ' own error line, so the next caption sits closer.
+        fld.Height = Theme.ControlH + 4
+        Return fld.Field
     End Function
 
 End Module

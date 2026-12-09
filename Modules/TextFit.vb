@@ -37,14 +37,13 @@ Public Module TextFit
                     Dim avail As Integer = host.Width - lbl.Left - rightPad
                     Dim size As Single = full
                     Do
-                        Using f As New System.Drawing.Font(family, size, style)
+                        Dim f As Font = Theme.GetFont(family, size, style)
                             If TextRenderer.MeasureText(lbl.Text, f).Width <= avail OrElse size <= minSize Then Exit Do
-                        End Using
                         size -= 1.0F
                     Loop
                     If Math.Abs(lbl.Font.Size - size) > 0.01F Then
                         lbl.Font = If(style = System.Drawing.FontStyle.Bold AndAlso family = "Segoe UI",
-                                      BoldCache(size), New System.Drawing.Font(family, size, style))
+                                      BoldCache(size), Theme.GetFont(family, size, style))
                     End If
                 Finally
                     busy = False
@@ -59,7 +58,7 @@ Public Module TextFit
     Private Function BoldCache(size As Single) As System.Drawing.Font
         Dim f As System.Drawing.Font = Nothing
         If Not _bold.TryGetValue(size, f) Then
-            f = New System.Drawing.Font("Segoe UI", size, System.Drawing.FontStyle.Bold)
+            f = Theme.Bold(size)
             _bold(size) = f
         End If
         Return f

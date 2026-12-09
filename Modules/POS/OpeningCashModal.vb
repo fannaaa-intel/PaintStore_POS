@@ -1,5 +1,4 @@
-Imports System.Drawing
-Imports System.Drawing.Drawing2D
+﻿Imports System.Drawing
 Imports System.Windows.Forms
 
 ' =============================================================================
@@ -24,19 +23,9 @@ Public Module OpeningCashModal
         Public Counted As Decimal
     End Class
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly OkClr As Color = Theme.Deep
-    Private ReadOnly ShortClr As Color = Color.FromArgb(200, 65, 65)
-    Private ReadOnly OverClr As Color = Theme.Warning
-    Private ReadOnly Peso As String = ChrW(8369)
+    Private ReadOnly Peso As String = Fmt.PesoSign
 
     Private Const CARD_W As Integer = 560
-    Private Const PAD As Integer = 24
-    Private Const ROW_H As Integer = 34
 
     ' expected: what the last shift on this register left (Nothing = no earlier
     ' count to compare with). lastInfo: who left it and when, for the header.
@@ -68,84 +57,153 @@ Public Module OpeningCashModal
         Dim coins() As Decimal = {20D, 10D, 5D, 1D, 0.25D}
         Dim boxes As New List(Of (value As Decimal, box As TextBox))
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False, .Width = CARD_W, .KeyPreview = True
-        }
+        Dim dlg As New DialogShell("Start of Shift", CARD_W, Tone.Brand, Icons.Calculator,
+                                   "Count the drawer before the first sale")
+        Dim f As Form = dlg.Form
+        Dim bw As Integer = dlg.BodyWidth
 
-        Dim lblTitle As New Label With {
-            .Text = "Start of Shift - Count the Drawer",
-            .Font = New Font("Segoe UI Semibold", 13.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Color.Transparent
-        }
-        Dim lblLast As New Label With {
-            .Text = If(expected.HasValue,
-                       "The last shift left " & Peso & expected.Value.ToString("N2") & " in the drawer" &
+        ' What the last shift left, on a light band at the top: it is the
+        ' figure this count is checked against.
+        Dim lastText As String = If(expected.HasValue,
+                       "The last shift left " & Fmt.Peso(expected.Value) & " in the drawer" &
                        If(lastInfo <> "", " (" & lastInfo & ")", "") & ".",
-                       "No earlier shift count to compare with." & If(lastInfo <> "", " " & lastInfo, "")),
-            .Font = New Font("Segoe UI Semibold", 10.0F), .ForeColor = TitleClr,
-            .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblTitle.Bottom + 8), .BackColor = Color.Transparent
+                       "No earlier shift count to compare with." & If(lastInfo <> "", " " & lastInfo, ""))
+        Dim lblLast As New Label With {
+            .Text = lastText, .Font = Theme.FontBodyStrong, .ForeColor = Theme.Brand800,
+            .AutoSize = False, .Size = New Size(bw, 40), .Location = New Point(0, 0),
+            .BackColor = Theme.Clear, .Padding = New Padding(Theme.S3, 0, Theme.S3, 0),
+            .TextAlign = ContentAlignment.MiddleLeft, .UseMnemonic = False
         }
+        Dim lastBand As New Panel With {.Location = New Point(0, 0), .Size = New Size(bw, 40), .BackColor = Theme.Clear}
+        AddHandler lastBand.Paint,
+            Sub(s As Object, e As PaintEventArgs)
+                Surface.HighQuality(e.Graphics)
+                Surface.Fill(e.Graphics, New Rectangle(0, 0, lastBand.Width - 1, lastBand.Height - 1), Theme.RadiusMd, Theme.Brand50)
+            End Sub
+        lblLast.Location = New Point(0, 0)
+        lastBand.Controls.Add(lblLast)
+
         Dim lblHow As New Label With {
             .Text = "Count every bill and coin now in the drawer and type how many of each.",
-            .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(PAD, lblLast.Bottom + 2), .BackColor = Color.Transparent
+            .Font = Theme.FontSmall, .ForeColor = Theme.N600, .AutoSize = True,
+            .Location = New Point(0, lastBand.Bottom + Theme.S2), .BackColor = Theme.Clear
         }
-        f.Controls.AddRange({lblTitle, lblLast, lblHow})
+        dlg.Body.Controls.AddRange({lastBand, lblHow})
 
         ' Two columns: bills left, coins right.
-        Dim gridTop As Integer = lblHow.Bottom + 14
-        Dim colW As Integer = (CARD_W - PAD * 2 - 20) \ 2
+        Dim rowH As Integer = Theme.Dense(36, 34)
+        Dim fieldH As Integer = Theme.ButtonSmH
+        Dim gridTop As Integer = lblHow.Bottom + Theme.S3
+        Dim colGap As Integer = Theme.S6
+        Dim colW As Integer = (bw - colGap) \ 2
         Dim addColumn =
             Sub(caption As String, values() As Decimal, x As Integer)
-                f.Controls.Add(New Label With {
-                    .Text = caption, .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
-                    .AutoSize = True, .Location = New Point(x, gridTop), .BackColor = Color.Transparent})
+                Dim hdr = TableStyle.HeaderLabel(caption)
+                hdr.Location = New Point(x, gridTop)
+                hdr.Size = New Size(colW, 18)
+                dlg.Body.Controls.Add(hdr)
                 Dim y As Integer = gridTop + 22
                 For Each v In values
-                    f.Controls.Add(New Label With {
-                        .Text = Peso & If(v < 1D, v.ToString("0.00"), v.ToString("N0")),
-                        .Font = New Font("Segoe UI", 10.5F), .ForeColor = TitleClr,
-                        .AutoSize = False, .Size = New Size(80, 26), .TextAlign = ContentAlignment.MiddleLeft,
-                        .Location = New Point(x, y), .BackColor = Color.Transparent})
-                    f.Controls.Add(New Label With {
-                        .Text = "x", .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-                        .AutoSize = True, .Location = New Point(x + 84, y + 5), .BackColor = Color.Transparent})
+                    Dim chipText As String = Peso & If(v < 1D, v.ToString("0.00"), v.ToString("N0"))
+                    Dim chip As New Panel With {.Size = New Size(84, Theme.BadgeH + 4), .BackColor = Theme.Clear}
+                    chip.Location = New Point(x, y + (rowH - chip.Height) \ 2)
+                    AddHandler chip.Paint,
+                        Sub(s As Object, e As PaintEventArgs)
+                            Surface.HighQuality(e.Graphics)
+                            Dim r As New Rectangle(0, 0, chip.Width - 1, chip.Height - 1)
+                            Surface.Fill(e.Graphics, r, Theme.RadiusSm, Theme.Brand50)
+                            TextRenderer.DrawText(e.Graphics, chipText, Theme.FontBodyStrong, r, Theme.Brand800,
+                                TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
+                        End Sub
+                    Dim lblX As New Label With {
+                        .Text = "×", .Font = Theme.FontBody, .ForeColor = Theme.N500,
+                        .AutoSize = True, .BackColor = Theme.Clear}
+                    lblX.Location = New Point(x + colW - 80 - Theme.S2 - lblX.PreferredWidth, y + (rowH - lblX.PreferredHeight) \ 2)
+
+                    ' A borderless box inside a painted field, as on the Cash Drawer.
+                    Dim fieldBox As New Panel With {.Size = New Size(80, fieldH), .BackColor = Theme.Clear, .Cursor = Cursors.IBeam}
+                    fieldBox.Location = New Point(x + colW - fieldBox.Width, y + (rowH - fieldH) \ 2)
                     Dim tb As New TextBox With {
-                        .Font = New Font("Segoe UI", 10.5F), .Width = 70, .Text = "0",
+                        .Font = Theme.Semibold(10.5F), .Width = fieldBox.Width - Theme.S4, .Text = "0",
                         .TextAlign = HorizontalAlignment.Right, .MaxLength = 5,
-                        .Location = New Point(x + 102, y), .BorderStyle = BorderStyle.FixedSingle}
+                        .BorderStyle = BorderStyle.None, .BackColor = Theme.N0, .ForeColor = Theme.N900}
+                    fieldBox.Controls.Add(tb)
+                    tb.Location = New Point(Theme.S2, (fieldH - tb.Height) \ 2 + 1)
+                    AddHandler fieldBox.Paint,
+                        Sub(s As Object, e As PaintEventArgs)
+                            Surface.HighQuality(e.Graphics)
+                            Dim r As New Rectangle(0, 0, fieldBox.Width - 1, fieldBox.Height - 1)
+                            Surface.Fill(e.Graphics, r, Theme.RadiusSm, Theme.N0)
+                            Surface.Stroke(e.Graphics, r, Theme.RadiusSm, If(tb.Focused, Theme.Brand600, Theme.N400),
+                                           If(tb.Focused, 1.5F, 1.0F))
+                        End Sub
+                    AddHandler fieldBox.Click, Sub() tb.Focus()
+                    AddHandler tb.GotFocus, Sub() fieldBox.Invalidate()
+                    AddHandler tb.LostFocus, Sub() fieldBox.Invalidate()
+
                     ' Whole numbers only: a count of notes cannot be fractional.
                     AddHandler tb.KeyPress,
                         Sub(s As Object, e As KeyPressEventArgs)
                             If Not Char.IsDigit(e.KeyChar) AndAlso Not Char.IsControl(e.KeyChar) Then e.Handled = True
                         End Sub
+                    ' Enter moves to the next count, so the whole drawer is typed
+                    ' from the keyboard. (It never starts the shift by accident.)
+                    AddHandler tb.KeyDown,
+                        Sub(s As Object, e As KeyEventArgs)
+                            If e.KeyCode = Keys.Enter Then
+                                e.SuppressKeyPress = True
+                                f.SelectNextControl(tb, True, True, True, True)
+                            End If
+                        End Sub
                     AddHandler tb.Enter, Sub() tb.SelectAll()
-                    f.Controls.Add(tb)
+                    dlg.Body.Controls.AddRange({chip, lblX, fieldBox})
                     boxes.Add((v, tb))
-                    y += ROW_H
+                    y += rowH
                 Next
             End Sub
-        addColumn("BILLS", bills, PAD)
-        addColumn("COINS", coins, PAD + colW + 20)
+        addColumn("Bills", bills, 0)
+        addColumn("Coins", coins, colW + colGap)
 
-        Dim totalTop As Integer = gridTop + 22 + bills.Length * ROW_H + 8
+        ' Counted total, large, with a plain-words comparison under it.
+        Dim totalTop As Integer = gridTop + 22 + bills.Length * rowH + Theme.S3
+        Dim lblTotalCap As New Label With {
+            .Text = "Counted", .Font = Theme.Semibold(10.5F), .ForeColor = Theme.N700,
+            .AutoSize = True, .Location = New Point(0, totalTop + 8), .BackColor = Theme.Clear}
         Dim lblTotal As New Label With {
-            .Font = New Font("Segoe UI Semibold", 14.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, totalTop), .BackColor = Color.Transparent}
+            .Font = Theme.FontDisplayKpi, .ForeColor = Theme.N900, .TextAlign = ContentAlignment.MiddleRight,
+            .AutoSize = False, .Size = New Size(bw - 120, 36), .Location = New Point(120, totalTop), .BackColor = Theme.Clear}
         Dim lblDiff As New Label With {
-            .Font = New Font("Segoe UI Semibold", 10.0F), .AutoSize = False,
-            .Size = New Size(CARD_W - PAD * 2, 22), .Location = New Point(PAD, totalTop + 32),
-            .BackColor = Color.Transparent}
-        f.Controls.AddRange({lblTotal, lblDiff})
+            .Font = Theme.FontBodyStrong, .AutoSize = False,
+            .Size = New Size(bw, 22), .Location = New Point(0, lblTotal.Bottom + Theme.S1),
+            .BackColor = Theme.Clear}
+        dlg.Body.Controls.AddRange({lblTotalCap, lblTotal, lblDiff})
 
-        Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI Semibold", 9.5F), .ForeColor = ShortClr,
-            .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblDiff.Bottom + 8), .BackColor = Color.Transparent}
-        f.Controls.Add(lblErr)
+        ' The "cannot start" message is a danger banner, so a blocked start
+        ' reads as blocked. Its space is kept even when empty, so the window
+        ' does not jump when it appears.
+        Dim errText As String = ""
+        Dim errBand As New Panel With {
+            .Size = New Size(bw, 44), .Location = New Point(0, lblDiff.Bottom + Theme.S2),
+            .BackColor = Theme.Clear}
+        AddHandler errBand.Paint,
+            Sub(s As Object, e As PaintEventArgs)
+                If errText = "" Then Return
+                Dim g = e.Graphics
+                Surface.HighQuality(g)
+                Dim r As New Rectangle(0, 0, errBand.Width - 1, errBand.Height - 1)
+                Surface.Fill(g, r, Theme.RadiusMd, Theme.DangerBg)
+                Surface.Stroke(g, r, Theme.RadiusMd, Theme.DangerBorder)
+                Icons.Draw(g, Icons.ErrorBadge, New Rectangle(Theme.S3, 0, 16, r.Height), Theme.DangerText, 14)
+                TextRenderer.DrawText(g, errText, Theme.FontBodyStrong,
+                    New Rectangle(Theme.S3 + 24, 2, r.Width - Theme.S3 - 24 - Theme.S3, r.Height - 4), Theme.DangerText,
+                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix)
+            End Sub
+        Dim setError As Action(Of String) =
+            Sub(msg As String)
+                errText = If(msg, "")
+                errBand.Invalidate()
+            End Sub
+        dlg.Body.Controls.Add(errBand)
 
         Dim counted = Function() As Decimal
                           Dim sum As Decimal = 0D
@@ -162,48 +220,43 @@ Public Module OpeningCashModal
 
         Dim refresh As Action =
             Sub()
-                lblTotal.Text = "Counted:  " & Peso & counted().ToString("N2")
+                lblTotal.Text = Fmt.Peso(counted())
                 Dim d As Decimal = difference()
                 If Not expected.HasValue Then
                     lblDiff.Text = "Nothing to compare with - this count becomes the starting cash."
-                    lblDiff.ForeColor = SubText
+                    lblDiff.ForeColor = Theme.N600
                 ElseIf d = 0D Then
                     lblDiff.Text = "Matches what the last shift left."
-                    lblDiff.ForeColor = OkClr
+                    lblDiff.ForeColor = Theme.SuccessText
                 ElseIf d < 0D Then
-                    lblDiff.Text = Peso & Math.Abs(d).ToString("N2") & " SHORT compared with what the last shift left."
-                    lblDiff.ForeColor = ShortClr
+                    lblDiff.Text = Fmt.Peso(Math.Abs(d)) & " short compared with what the last shift left."
+                    lblDiff.ForeColor = Theme.DangerText
                 Else
-                    lblDiff.Text = Peso & d.ToString("N2") & " added on top of what the last shift left."
-                    lblDiff.ForeColor = OverClr
+                    lblDiff.Text = Fmt.Peso(d) & " added on top of what the last shift left."
+                    lblDiff.ForeColor = Theme.WarningText
                 End If
-                lblErr.Text = ""
+                setError("")
             End Sub
         For Each b In boxes
             AddHandler b.box.TextChanged, Sub() refresh()
         Next
 
-        Dim dividerY As Integer = lblErr.Bottom + 8
-        Dim btnY As Integer = dividerY + 16
-        Dim cardH As Integer = btnY + 40 + PAD
-        Dim btnOk As Button = PaymentMethodModal.MakeButton("Start Shift", True,
-            New Point(CARD_W - PAD - 140, btnY), New Size(140, 40))
-        f.Controls.Add(btnOk)
-
         Dim out As Result = Nothing
+        Dim btnOk = dlg.AddButton("Start Shift", ButtonVariant.Primary)
+        btnOk.Glyph = Icons.Check
         AddHandler btnOk.Click,
             Sub()
                 Dim total As Decimal = counted()
                 ' Never less than the last shift left. Cash may be added to the
                 ' drawer, but none may leave it between shifts.
                 If difference() < 0D Then
-                    lblErr.Text = "You cannot start with less than " & Peso & expected.Value.ToString("N2") &
-                                  ". Recount the drawer. If cash is really missing, call the admin."
+                    setError("You cannot start with less than " & Fmt.Peso(expected.Value) &
+                             ". Recount the drawer. If cash is really missing, call the admin.")
                     boxes(0).box.Focus()
                     Return
                 End If
                 If total = 0D AndAlso AppModal.Show(
-                        "You counted " & Peso & "0.00. Start the shift with an EMPTY drawer?",
+                        "You counted " & Fmt.Peso(0D) & ". Start the shift with an EMPTY drawer?",
                         "Empty Drawer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
                     Return
                 End If
@@ -211,23 +264,10 @@ Public Module OpeningCashModal
                 f.Close()
             End Sub
 
-        f.Height = cardH
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
-                End Using
-                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), 10)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), 10)
-            f.Region = New Region(gp)
-        End Using
+        dlg.Finish(errBand.Bottom)
+        ' Enter moves between the count boxes; the shift starts only on a click
+        ' (or Space on the focused button), as before.
+        f.AcceptButton = Nothing
 
         ' No Cancel: a shift cannot start without its opening count, and
         ' closing this window by any other route must not skip the check.

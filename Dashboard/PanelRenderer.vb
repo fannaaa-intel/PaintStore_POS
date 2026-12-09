@@ -4,7 +4,7 @@ Imports System.Drawing.Drawing2D
 Public Class PanelRenderer
 
     Public Shared MintPrimary As Color = Theme.Primary
-    Public Shared MintLight As Color = Color.FromArgb(220, 255, 245)
+    Public Shared MintLight As Color = Theme.Brand100
 
     ' How far the shadow reaches past the card on each side. A caller that
     ' wants the lifted look insets its content by this much so the shadow has
@@ -38,7 +38,7 @@ Public Class PanelRenderer
         End If
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
 
-        Dim radius As Integer = 14
+        Dim radius As Integer = Theme.RadiusLg
 
         If drawBackground Then
             If elevated Then
@@ -53,20 +53,20 @@ Public Class PanelRenderer
                     Dim alpha As Integer = CInt(Math.Round(20 * (1.0 - t) * (1.0 - t))) + 1
                     Dim sr As New Rectangle(rect.X - i, rect.Y - i + 3,
                                             rect.Width + i * 2, rect.Height + i * 2)
-                    Using sb As New SolidBrush(Color.FromArgb(alpha, 22, 48, 40))
+                    Using sb As New SolidBrush(Theme.Alpha(Theme.Shadow, alpha))
                         g.FillRoundedRectangle(sb, sr, radius + i)
                     End Using
                 Next
             Else
                 ' soft shadow — single, subtle
                 Dim shadowRect As New Rectangle(rect.X + 1, rect.Y + 2, rect.Width - 2, rect.Height - 2)
-                Using shadowBrush As New SolidBrush(Color.FromArgb(14, 0, 0, 0))
+                Using shadowBrush As New SolidBrush(Theme.Alpha(Theme.Shadow, 14))
                     g.FillRoundedRectangle(shadowBrush, shadowRect, radius)
                 End Using
             End If
 
             ' flat white fill — no gradient
-            Using fillBrush As New SolidBrush(Color.White)
+            Using fillBrush As New SolidBrush(Theme.White)
                 g.FillRoundedRectangle(fillBrush, rect, radius)
             End Using
         End If
@@ -75,8 +75,8 @@ Public Class PanelRenderer
         ' doing the separating, and the darker line then reads as a hard
         ' outline drawn on top of it.
         Using pen As New Pen(If(elevated,
-                                Color.FromArgb(214, 226, 221),
-                                Color.FromArgb(170, 185, 178)), 1.0F)
+                                Theme.N200,
+                                Theme.N350), 1.0F)
             g.DrawRoundedRectangle(pen, rect, radius)
         End Using
     End Sub

@@ -262,15 +262,15 @@ Public Module SupplierLogo
                 g.Clip = oldClip
                 ' A hairline keeps a white-cornered logo from bleeding into a
                 ' white card.
-                Using pen As New Pen(Color.FromArgb(30, 0, 0, 0), 1.0F)
+                Using pen As New Pen(Theme.Alpha(Theme.Shadow, 30), 1.0F)
                     g.DrawPath(pen, path)
                 End Using
             Else
                 Using br As New LinearGradientBrush(box, MintPrimary, MintDeep, 135.0F)
                     g.FillPath(br, path)
                 End Using
-                Using f As New Font("Segoe UI", fontSize, FontStyle.Bold),
-                      br As New SolidBrush(Color.White)
+                Dim f As Font = Theme.Bold(fontSize)
+                Using br As New SolidBrush(Theme.White)
                     Dim sz As SizeF = g.MeasureString(initial, f)
                     g.DrawString(initial, f, br,
                                  box.X + (box.Width - sz.Width) / 2.0F,

@@ -42,9 +42,9 @@ Public Module SupplierPayments
     ''' <summary>Badge colours for a payment status, matching the Paid / Unpaid pills in Payables.</summary>
     Public Function StatusColors(status As String) As (fore As Color, back As Color)
         Select Case status
-            Case STATUS_PAID : Return (Theme.Deep, Color.FromArgb(214, 242, 234))
-            Case STATUS_PARTIAL : Return (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
-            Case Else : Return (Theme.Danger, Color.FromArgb(253, 232, 232))
+            Case STATUS_PAID : Return (Theme.Deep, Theme.Brand100)
+            Case STATUS_PARTIAL : Return (Theme.WarningText, Theme.WarningBg)
+            Case Else : Return (Theme.Danger, Theme.DangerBg)
         End Select
     End Function
 

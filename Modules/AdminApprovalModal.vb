@@ -1,5 +1,4 @@
 Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 
 ' =============================================================================
@@ -18,77 +17,36 @@ Public Module AdminApprovalModal
         Public AdminName As String = ""
     End Class
 
-    Private ReadOnly CardBg As Color = Color.White
-    Private ReadOnly TitleClr As Color = Color.FromArgb(25, 40, 35)
-    Private ReadOnly SubText As Color = Theme.SubText
-    Private ReadOnly BorderClr As Color = Color.FromArgb(160, 195, 185)
-    Private ReadOnly DividerClr As Color = Color.FromArgb(230, 238, 235)
-    Private ReadOnly ErrClr As Color = Color.FromArgb(200, 65, 65)
-
-    Private Const CARD_W As Integer = 440
-    Private Const PAD As Integer = 24
     Private Const MinReason As Integer = 5
 
     ' Returns Nothing when cancelled.
     Public Function Show(title As String, intro As String, actionLabel As String) As Result
         Dim out As Result = Nothing
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False,
-            .Width = CARD_W, .KeyPreview = True
-        }
+        ' Danger tone: this dialog guards voids and other money-moving overrides.
+        Dim dlg As New DialogShell(title, 440, Tone.Danger, Icons.Lock)
+        Dim f As Form = dlg.Form
+        Dim bw As Integer = dlg.BodyWidth
 
-        Dim lblTitle As New Label With {
-            .Text = title, .Font = New Font("Segoe UI Semibold", 13.0F), .ForeColor = TitleClr,
-            .AutoSize = True, .Location = New Point(PAD, PAD), .BackColor = Color.Transparent
-        }
         Dim lblIntro As New Label With {
-            .Text = intro, .Font = New Font("Segoe UI", 9.5F), .ForeColor = SubText,
-            .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 40),
-            .Location = New Point(PAD, lblTitle.Bottom + 6), .BackColor = Color.Transparent
-        }
-        f.Controls.AddRange({lblTitle, lblIntro})
-
-        Dim y As Integer = lblIntro.Bottom + 10
-        Dim addLabel = Function(text As String, top As Integer) As Label
-                           Dim l As New Label With {
-                               .Text = text, .Font = New Font("Segoe UI Semibold", 9.0F), .ForeColor = SubText,
-                               .AutoSize = True, .Location = New Point(PAD, top), .BackColor = Color.Transparent}
-                           f.Controls.Add(l)
-                           Return l
-                       End Function
-
-        Dim lblReason = addLabel("Reason (required)", y)
-        Dim txtReason As TextBox = PaymentMethodModal.MakeField(PAD, lblReason.Bottom + 4, CARD_W - PAD * 2, f, "")
-        txtReason.MaxLength = 200
-
-        Dim lblUser = addLabel("Admin username", txtReason.Parent.Bottom + 12)
-        Dim txtUser As TextBox = PaymentMethodModal.MakeField(PAD, lblUser.Bottom + 4, CARD_W - PAD * 2, f, "")
-        txtUser.MaxLength = 50
-
-        Dim lblPass = addLabel("Admin password", txtUser.Parent.Bottom + 12)
-        Dim txtPass As TextBox = PaymentMethodModal.MakeField(PAD, lblPass.Bottom + 4, CARD_W - PAD * 2, f, "")
-        txtPass.UseSystemPasswordChar = True
-
+            .Text = intro, .Font = Theme.FontBody, .ForeColor = Theme.N600,
+            .AutoSize = False, .Size = New Size(bw, 40), .Location = New Point(0, 0),
+            .BackColor = Theme.Clear, .UseMnemonic = False}
+        Dim txtReason As New AppTextBox With {
+            .Label = "Reason (required)", .Location = New Point(0, lblIntro.Bottom + Theme.S2), .Width = bw, .MaxLength = 200}
+        Dim txtUser As New AppTextBox With {
+            .Label = "Admin username", .Location = New Point(0, txtReason.Bottom + Theme.S1), .Width = bw, .MaxLength = 50}
+        Dim txtPass As New AppTextBox With {
+            .Label = "Admin password", .Location = New Point(0, txtUser.Bottom + Theme.S1), .Width = bw, .IsPassword = True}
         Dim lblErr As New Label With {
-            .Text = "", .Font = New Font("Segoe UI", 9.0F), .ForeColor = ErrClr,
-            .AutoSize = False, .Size = New Size(CARD_W - PAD * 2, 36),
-            .Location = New Point(PAD, txtPass.Parent.Bottom + 8), .BackColor = Color.Transparent
-        }
-        f.Controls.Add(lblErr)
+            .Text = "", .Font = Theme.FontBody, .ForeColor = Theme.Danger,
+            .AutoSize = False, .Size = New Size(bw, 36), .Location = New Point(0, txtPass.Bottom + Theme.S1),
+            .BackColor = Theme.Clear, .UseMnemonic = False}
+        dlg.Body.Controls.AddRange({lblIntro, txtReason, txtUser, txtPass, lblErr})
 
-        Dim dividerY As Integer = lblErr.Bottom + 6
-        Dim btnY As Integer = dividerY + 16
-        Dim cardH As Integer = btnY + 38 + PAD
-        Dim btnOk As Button = PaymentMethodModal.MakeButton(actionLabel, True,
-            New Point(CARD_W - PAD - 140, btnY), New Size(140, 38))
-        Dim btnCancel As Button = PaymentMethodModal.MakeButton("Cancel", False,
-            New Point(CARD_W - PAD - 140 - 8 - 96, btnY), New Size(96, 38))
-        f.Controls.AddRange({btnOk, btnCancel})
+        dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk As AppButton = dlg.AddButton(actionLabel, ButtonVariant.Primary)
 
-        AddHandler btnCancel.Click, Sub() f.Close()
         AddHandler btnOk.Click,
             Sub()
                 Dim reason As String = txtReason.Text.Trim()
@@ -104,11 +62,13 @@ Public Module AdminApprovalModal
                 End If
 
                 f.Cursor = Cursors.WaitCursor
+                btnOk.Enabled = False
                 Dim chk = Credentials.Check(txtUser.Text, txtPass.Text, "Admin")
+                btnOk.Enabled = True
                 f.Cursor = Cursors.Default
                 If Not chk.Ok Then
                     lblErr.Text = chk.Message
-                    txtPass.Clear()
+                    txtPass.Text = ""
                     txtPass.Focus()
                     ActivityLog.Record("APPROVAL_DENIED", "user", Nothing,
                                        title & " - admin check failed for '" & txtUser.Text.Trim() & "'")
@@ -118,29 +78,7 @@ Public Module AdminApprovalModal
                 f.Close()
             End Sub
 
-        f.Height = cardH
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
-                End Using
-                Using path As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), 10)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        Using gp As GraphicsPath = PaymentMethodModal.RoundedPath(New Rectangle(0, 0, CARD_W, cardH), 10)
-            f.Region = New Region(gp)
-        End Using
-
-        f.AcceptButton = btnOk
-        AddHandler f.KeyDown,
-            Sub(s As Object, e As KeyEventArgs)
-                If e.KeyCode = Keys.Escape Then f.Close()
-            End Sub
+        dlg.Finish(lblErr.Bottom)
         AddHandler f.Shown, Sub() txtReason.Focus()
 
         Try

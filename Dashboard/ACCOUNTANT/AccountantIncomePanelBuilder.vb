@@ -22,7 +22,7 @@ Public Class AccountantIncomePanelBuilder
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintDeep As Color = Theme.Deep
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -220,7 +220,7 @@ Public Class AccountantIncomePanelBuilder
 
         _rowsHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0, 4, 0, 8)
         }
@@ -274,11 +274,11 @@ Public Class AccountantIncomePanelBuilder
         Dim titleBar As New Panel With {
             .Height = 72,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         Dim lblTitle As New Label With {
-            .Text = "Income & Expenses",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Text = "Income & Expenses", .UseMnemonic = False,
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -290,7 +290,7 @@ Public Class AccountantIncomePanelBuilder
         Dim pillBar As New Panel With {
             .Height = 52,
             .Dock = DockStyle.Top,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         ' FIX 4: tabs created WITHOUT capturing isActive as a bool —
@@ -350,10 +350,10 @@ Public Class AccountantIncomePanelBuilder
                 Dim isActive As Boolean = (_activeTab = tabKey)
                 If isActive Then
                     b.BackColor = activeColor
-                    b.ForeColor = Color.White
+                    b.ForeColor = Theme.White
                     b.Font = Theme.Semibold(9.5F)
                 Else
-                    b.BackColor = Color.FromArgb(220, 235, 232)
+                    b.BackColor = Theme.N200
                     b.ForeColor = SubText
                     b.Font = Theme.Regular(9.5F)
                 End If
@@ -370,7 +370,7 @@ Public Class AccountantIncomePanelBuilder
                 Dim rect = bb.ClientRectangle
                 rect.Inflate(-1, -1)
                 Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, 8)
+                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
                 TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle,
                     bb.ForeColor,
@@ -381,7 +381,7 @@ Public Class AccountantIncomePanelBuilder
         AddHandler b.MouseEnter,
             Sub()
                 If _activeTab <> tabKey Then
-                    b.BackColor = Color.FromArgb(210, 240, 235)
+                    b.BackColor = Theme.Brand100
                     b.ForeColor = MintDark
                     b.Invalidate()
                 End If
@@ -389,7 +389,7 @@ Public Class AccountantIncomePanelBuilder
         AddHandler b.MouseLeave,
             Sub()
                 If _activeTab <> tabKey Then
-                    b.BackColor = Color.FromArgb(220, 235, 232)
+                    b.BackColor = Theme.N200
                     b.ForeColor = SubText
                     b.Invalidate()
                 End If
@@ -402,7 +402,7 @@ Public Class AccountantIncomePanelBuilder
     '  COLUMN HEADER
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = 44, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
 
         Dim labels As Label()
         If _activeTab = "income" Then
@@ -443,29 +443,14 @@ Public Class AccountantIncomePanelBuilder
                 End Sub
         End If
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point,
                                           Optional anchor As AnchorStyles = AnchorStyles.Top Or AnchorStyles.Left) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Color.Transparent,
-            .Anchor = anchor
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  KPI BAR
     ' =========================================================================
@@ -493,7 +478,7 @@ Public Class AccountantIncomePanelBuilder
 
         Dim bar As New Panel With {
             .Height = 165 - Theme.KpiSaved,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Padding = New Padding(SIDE_PAD, 16, SIDE_PAD, 0)
         }
 
@@ -501,7 +486,7 @@ Public Class AccountantIncomePanelBuilder
             .Dock = DockStyle.Fill,
             .ColumnCount = 3,
             .RowCount = 1,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i = 0 To 2
@@ -532,40 +517,18 @@ Public Class AccountantIncomePanelBuilder
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop), .BackColor = Color.Transparent
-        }
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = New Font("Segoe UI", Theme.KpiValueSize, FontStyle.Bold),
-            .ForeColor = valueClr, .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop), .BackColor = Color.Transparent
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = New Font("Segoe UI", 10),
-            .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop), .BackColor = Color.Transparent
-        }
-        card.Controls.AddRange({lblCap, lblVal, lblSub})
-        TextFit.FitWidth(lblVal, card)
+        Dim v As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, v)
+        v.Text = value
         Return card
     End Function
-
     ' =========================================================================
     '  FIX 7: PAGER BAR
     ' =========================================================================
     Private Shared Function BuildPagerBar() As Panel
         Dim wrapper As New Panel With {
             .Height = 52,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         AddHandler wrapper.Paint,
@@ -576,7 +539,7 @@ Public Class AccountantIncomePanelBuilder
             End Sub
 
         Dim bar As New Panel With {
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Height = 44,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Bottom
         }
@@ -589,35 +552,15 @@ Public Class AccountantIncomePanelBuilder
                 bar.Height = wrapper.Height
             End Sub
 
-        _btnPrev = New Button With {
-            .Text = "‹",
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32),
-            .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnPrev.FlatAppearance.BorderSize = 0
+        _btnPrev = PageKit.PagerButton("‹")
 
-        _btnNext = New Button With {
-            .Text = "›",
-            .FlatStyle = FlatStyle.Flat,
-            .Cursor = Cursors.Hand,
-            .Size = New Size(32, 32),
-            .BackColor = Color.FromArgb(220, 235, 232),
-            .ForeColor = MintDark,
-            .Font = New Font("Segoe UI", 14, FontStyle.Bold),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        _btnNext.FlatAppearance.BorderSize = 0
+        _btnNext = PageKit.PagerButton("›")
 
         _lblPageInfo = New Label With {
-            .Font = New Font("Segoe UI", 9.5F),
+            .Font = Theme.Regular(9.5F),
             .ForeColor = SubText,
             .AutoSize = True,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         AddHandler bar.Resize,
@@ -682,19 +625,19 @@ Public Class AccountantIncomePanelBuilder
         If _loadError <> "" Then
             Dim errPanel As New Panel With {
                 .Height = 80, .Dock = DockStyle.Top,
-                .BackColor = Color.FromArgb(255, 240, 240)
+                .BackColor = Theme.DangerBg
             }
             Dim errIcon As New Label With {
                 .Text = "⚠",
-                .Font = New Font("Segoe UI", 14),
+                .Font = Theme.Regular(14),
                 .ForeColor = AccentRed, .AutoSize = True,
-                .Location = New Point(24, 22), .BackColor = Color.Transparent
+                .Location = New Point(24, 22), .BackColor = Theme.Clear
             }
             Dim errLbl As New Label With {
                 .Text = _loadError,
-                .Font = New Font("Segoe UI", 10),
+                .Font = Theme.Regular(10),
                 .ForeColor = AccentRed, .AutoSize = True,
-                .Location = New Point(50, 26), .BackColor = Color.Transparent
+                .Location = New Point(50, 26), .BackColor = Theme.Clear
             }
             errPanel.Controls.AddRange({errIcon, errLbl})
             _rowsHost.Controls.Add(errPanel)
@@ -748,14 +691,14 @@ Public Class AccountantIncomePanelBuilder
     ' =========================================================================
     Private Shared Function BuildIncomeRow(row As IncomeRow, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent, .Cursor = Cursors.Hand
+            .Height = height, .BackColor = Theme.Clear, .Cursor = Cursors.Hand
         }
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, p.Height - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
                         Using b As New SolidBrush(RowHover)
                             e.Graphics.FillPath(b, path)
                         End Using
@@ -767,27 +710,27 @@ Public Class AccountantIncomePanelBuilder
             End Sub
 
         Dim lblNo As New Label With {
-    .Text = row.SaleNo, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-    .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+    .Text = row.SaleNo, .Font = Theme.Bold(11),
+    .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
 }
         Dim lblDate As New Label With {
             .Text = row.SaleDate.ToString("MMM dd, yyyy"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblCashier As New Label With {
-            .Text = row.Cashier, .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = row.Cashier, .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblMethod As New Label With {
-            .Text = row.PayMethod, .Font = New Font("Segoe UI", 11),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = row.PayMethod, .Font = Theme.Regular(11),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblTotal As New Label With {
             .Text = Peso & row.Total.ToString("N2"),
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
+            .Font = Theme.Bold(12),
             .ForeColor = MintPrimary, .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
@@ -832,15 +775,15 @@ Public Class AccountantIncomePanelBuilder
     ' =========================================================================
     Private Shared Function BuildExpenseRow(row As ExpenseRow, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent, .Cursor = Cursors.Hand
+            .Height = height, .BackColor = Theme.Clear, .Cursor = Cursors.Hand
         }
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, p.Height - 6)
-                    Using path As GraphicsPath = RoundRect(rect, 10)
-                        Using b As New SolidBrush(Color.FromArgb(255, 242, 225))
+                    Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
+                        Using b As New SolidBrush(Theme.WarningBg)
                             e.Graphics.FillPath(b, path)
                         End Using
                     End Using
@@ -851,35 +794,35 @@ Public Class AccountantIncomePanelBuilder
             End Sub
 
         Dim lblPo As New Label With {
-            .Text = row.PoNo, .Font = New Font("Segoe UI", 11, FontStyle.Bold),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = row.PoNo, .Font = Theme.Bold(11),
+            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblDate As New Label With {
             .Text = row.OrderDate.ToString("MMM dd, yyyy"),
-            .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblSupplier As New Label With {
-            .Text = row.Supplier, .Font = New Font("Segoe UI", 11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Color.Transparent
+            .Text = row.Supplier, .Font = Theme.Regular(11),
+            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim badgeColors = GetPoBadge(row.Status)
         Dim badge As New Label With {
             .Text = row.Status,
-            .Font = New Font("Segoe UI", 9, FontStyle.Bold),
+            .Font = Theme.Bold(9),
             .ForeColor = badgeColors.fore,
             .BackColor = badgeColors.back,
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4)
         }
-        RoundLabel(badge, 10)
+        RoundLabel(badge, Theme.RadiusMd)
 
         Dim lblAmount As New Label With {
             .Text = Peso & row.TotalCost.ToString("N2"),
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
+            .Font = Theme.Bold(12),
             .ForeColor = AccentOrange, .AutoSize = True,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
@@ -924,26 +867,18 @@ Public Class AccountantIncomePanelBuilder
     ' =========================================================================
     Private Shared Function GetPoBadge(status As String) As (fore As Color, back As Color)
         Select Case status
-            Case "Draft" : Return (Color.FromArgb(120, 120, 120), Color.FromArgb(238, 238, 238))
-            Case "Ordered" : Return (AccentOrange, Color.FromArgb(255, 240, 220))
-            Case "Partially Received" : Return (Color.FromArgb(80, 160, 255), Color.FromArgb(220, 235, 255))
-            Case "Received" : Return (MintDeep, Color.FromArgb(220, 248, 240))
-            Case "Cancelled" : Return (AccentRed, Color.FromArgb(255, 230, 230))
-            Case Else : Return (SubText, Color.FromArgb(238, 238, 238))
+            Case "Draft" : Return (Theme.N500, Theme.N100)
+            Case "Ordered" : Return (AccentOrange, Theme.WarningBg)
+            Case "Partially Received" : Return (Theme.Info, Theme.InfoBg)
+            Case "Received" : Return (MintDeep, Theme.Brand100)
+            Case "Cancelled" : Return (AccentRed, Theme.DangerBg)
+            Case Else : Return (SubText, Theme.N100)
         End Select
     End Function
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {.Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent}
-        Dim lbl As New Label With {
-            .Text = message, .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(20, 28), .BackColor = Color.Transparent
-        }
-        p.Controls.Add(lbl)
-        Return p
+        Return PageKit.EmptyHost(message, Icons.Calculator)
     End Function
-
     Private Shared Sub ReflowRows(host As Panel)
         If host Is Nothing Then Return
         Dim w As Integer = host.ClientSize.Width - 4

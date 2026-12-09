@@ -37,7 +37,7 @@ Public Class AdminRolesPanelBuilder
     Private Shared ReadOnly MintDark As Color = Theme.Dark
     Private Shared ReadOnly MintPrimary As Color = Theme.Primary
     Private Shared ReadOnly MintBg As Color = Theme.PageBg
-    Private Shared ReadOnly CardBg As Color = Color.White
+    Private Shared ReadOnly CardBg As Color = Theme.White
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
@@ -45,15 +45,15 @@ Public Class AdminRolesPanelBuilder
 
     ' Per-role badge tints, keyed by role_id (1 Admin … 5 Procurement).
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
-        (Color.FromArgb(0, 120, 92), Color.FromArgb(222, 246, 238))
+        (Theme.Brand700, Theme.SuccessBg)
     Private Shared ReadOnly TintBlue As (fore As Color, back As Color) =
-        (Color.FromArgb(45, 80, 150), Color.FromArgb(232, 238, 250))
+        (Theme.InfoText, Theme.InfoBg)
     Private Shared ReadOnly TintAmber As (fore As Color, back As Color) =
-        (Color.FromArgb(165, 110, 20), Color.FromArgb(255, 244, 224))
+        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly TintPlum As (fore As Color, back As Color) =
-        (Color.FromArgb(110, 60, 140), Color.FromArgb(243, 236, 250))
+        (Theme.VioletText, Theme.VioletBg)
     Private Shared ReadOnly TintGrey As (fore As Color, back As Color) =
-        (Color.FromArgb(90, 114, 107), Color.FromArgb(238, 242, 240))
+        (Theme.N500, Theme.N100)
 
     ' ── DATA MODEL ────────────────────────────────────────────────────────────
     ' Set by ADMIN_STAFF so a role row can hand the admin straight to the
@@ -205,7 +205,7 @@ Public Class AdminRolesPanelBuilder
 
         _scrollHost = New Panel With {
             .Dock = DockStyle.Fill,
-            .BackColor = Color.Transparent,
+            .BackColor = Theme.Clear,
             .AutoScroll = True,
             .Padding = New Padding(0)
         }
@@ -217,7 +217,7 @@ Public Class AdminRolesPanelBuilder
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom,
             .Height = PAD_BOTTOM,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
 
         listArea.Controls.Add(bottomPad)
@@ -258,12 +258,12 @@ Public Class AdminRolesPanelBuilder
         }
 
         Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Color.Transparent
+            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
 
         Dim lblTitle As New Label With {
             .Text = "Roles",
-            .Font = New Font("Segoe UI", 28, FontStyle.Bold),
+            .Font = Theme.Bold(28),
             .ForeColor = MintDark,
             .AutoSize = True,
             .Location = New Point(SIDE_PAD, 16)
@@ -272,14 +272,14 @@ Public Class AdminRolesPanelBuilder
         ' Makes the read-only nature of this screen obvious.
         Dim pill As New Label With {
             .Text = "Read-only",
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = SubText,
-            .BackColor = Color.FromArgb(232, 238, 236),
+            .BackColor = Theme.N150,
             .AutoSize = True,
             .Padding = New Padding(10, 5, 10, 5),
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        RoundLabel(pill, 12)
+        RoundLabel(pill, Theme.RadiusLg)
 
         AddHandler titleBar.Resize,
             Sub()
@@ -298,7 +298,7 @@ Public Class AdminRolesPanelBuilder
     '  COLUMN HEADER  —  44px, proportional (must match BuildDataRow)
     ' =========================================================================
     Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Color.Transparent}
+        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
 
         Dim labels As Label() = {
             MakeColLabel("ROLE", New Point(28, 13)),
@@ -315,27 +315,13 @@ Public Class AdminRolesPanelBuilder
                 labels(2).Left = CInt(w * 0.72)
             End Sub
 
-        AddHandler hdr.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, hdr.Height - 1, hdr.Width - 20, hdr.Height - 1)
-                End Using
-            End Sub
 
         Return hdr
     End Function
 
     Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return New Label With {
-            .Text = text,
-            .Font = New Font("Segoe UI", 10, FontStyle.Bold),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = loc,
-            .BackColor = Color.Transparent
-        }
+        Return PageKit.ColLabel(text)
     End Function
-
     ' =========================================================================
     '  ROWS
     ' =========================================================================
@@ -383,7 +369,7 @@ Public Class AdminRolesPanelBuilder
 
     Private Shared Function BuildDataRow(r As RoleRecord, height As Integer) As Panel
         Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Color.Transparent
+            .Height = height, .BackColor = Theme.Clear
         }
 
         AddHandler p.Paint,
@@ -392,7 +378,7 @@ Public Class AdminRolesPanelBuilder
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, 10)
+                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
@@ -406,9 +392,9 @@ Public Class AdminRolesPanelBuilder
         ' identifier.
         Dim lblName As New Label With {
             .Text = If(r.RoleName = "", "—", r.RoleName),
-            .Font = New Font("Segoe UI", 12, FontStyle.Bold),
+            .Font = Theme.Bold(12),
             .ForeColor = MintDark,
-            .AutoSize = True, .BackColor = Color.Transparent
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         ' The modules this role actually reaches, derived from the routing rather
         ' than from roles.description - a free-text column that can drift out of
@@ -420,12 +406,12 @@ Public Class AdminRolesPanelBuilder
 
         Dim lblDesc As New Label With {
             .Text = reachText,
-            .Font = New Font("Segoe UI", 10.5F),
+            .Font = Theme.Regular(10.5F),
             .ForeColor = If(routable, SubText, FaintText),
             .AutoSize = False,
             .AutoEllipsis = True,
             .Height = 20,
-            .BackColor = Color.Transparent
+            .BackColor = Theme.Clear
         }
         _tips.SetToolTip(lblDesc, reachText)
 
@@ -443,14 +429,14 @@ Public Class AdminRolesPanelBuilder
 
         Dim activePill As New Label With {
             .Text = pillText,
-            .Font = New Font("Segoe UI Semibold", 9.0F),
+            .Font = Theme.Semibold(9.0F),
             .ForeColor = If(r.ActiveCount > 0, TintMint.fore, FaintText),
-            .BackColor = If(r.ActiveCount > 0, TintMint.back, Color.FromArgb(238, 242, 240)),
+            .BackColor = If(r.ActiveCount > 0, TintMint.back, Theme.N100),
             .AutoSize = True,
             .Padding = New Padding(10, 4, 10, 4),
             .Cursor = If(r.TotalCount > 0, Cursors.Hand, Cursors.Default)
         }
-        RoundLabel(activePill, 10)
+        RoundLabel(activePill, Theme.RadiusMd)
 
         If r.TotalCount > 0 Then
             _tips.SetToolTip(activePill, "Show these users in User Management")
@@ -466,9 +452,9 @@ Public Class AdminRolesPanelBuilder
         ' by a member of staff who cannot get in.
         Dim lblTotal As New Label With {
             .Text = If(routable, "", "⚠ cannot log in"),
-            .Font = New Font("Segoe UI Semibold", 9),
-            .ForeColor = Color.FromArgb(198, 40, 40),
-            .AutoSize = True, .BackColor = Color.Transparent
+            .Font = Theme.Semibold(9),
+            .ForeColor = Theme.Danger,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         If Not routable Then
             _tips.SetToolTip(lblTotal,
@@ -501,20 +487,8 @@ Public Class AdminRolesPanelBuilder
 
 
     Private Shared Function BuildEmptyRow(message As String) As Panel
-        Dim p As New Panel With {
-            .Height = 90, .Dock = DockStyle.Top, .BackColor = Color.Transparent
-        }
-        p.Controls.Add(New Label With {
-            .Text = message,
-            .Font = New Font("Segoe UI", 10.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(22, 28),
-            .BackColor = Color.Transparent
-        })
-        Return p
+        Return PageKit.EmptyHost(message, Icons.People)
     End Function
-
     ' =========================================================================
     '  SHARED HELPERS  (same implementations as the other panels)
     ' =========================================================================
