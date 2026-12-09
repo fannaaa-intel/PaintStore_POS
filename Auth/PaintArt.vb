@@ -85,6 +85,24 @@ Public NotInheritable Class PaintArt
         End If
     End Sub
 
+    ''' <summary>
+    ''' The three strokes, muted toward the dark background and scaled up, along
+    ''' the bottom-left of a full-screen cover (the idle lock). No brush, no drips.
+    ''' </summary>
+    Public Shared Sub DrawBackdrop(g As Graphics, area As Rectangle, background As Color, Optional fade As Double = 0.72)
+        Surface.HighQuality(g)
+        Dim k As Single = Math.Max(1.2F, area.Height / 768.0F * 2.0F)
+        Dim state = g.Save()
+        g.TranslateTransform(area.X - 20 * k, area.Bottom - 512 * k)
+        g.ScaleTransform(k, k)
+        For Each st In Strokes
+            Dim muted As Stroke = st
+            muted.Clr = Theme.Mix(st.Clr, background, fade)
+            DrawStroke(g, muted, 1.0)
+        Next
+        g.Restore(state)
+    End Sub
+
     ' ── Brush stroke ─────────────────────────────────────────────────────────
     Private Shared Sub DrawStroke(g As Graphics, s As Stroke, progress As Double)
         If progress <= 0 Then Return

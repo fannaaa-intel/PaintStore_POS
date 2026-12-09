@@ -698,50 +698,36 @@ Public Class AdminCategoriesPanelBuilder
         LoadCategories(_container)
     End Sub
 
-    ' Small themed picker: a titled card with a drop-down of the target
-    ' categories. Returns the chosen category_id, or 0 if cancelled.
+    ' Merge picker on DialogShell: brand chip + title, a short explanation and
+    ' a drop-down of the target categories in a field frame. Returns the
+    ' chosen category_id, or 0 if cancelled.
     Private Shared Function PickTarget(source As CategoryRecord,
                                        targets As List(Of CategoryRecord)) As Integer
-        Const CARD_W As Integer = 420
-        Const PAD As Integer = 24
         Dim chosen As Integer = 0
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False, .Width = CARD_W, .KeyPreview = True
-        }
+        Dim d As New DialogShell("Merge " & source.Name, 420, Tone.Brand, Icons.Folder,
+                                 targets.Count.ToString("N0") & If(targets.Count = 1, " category", " categories") & " to choose from")
+        Dim f As Form = d.Form
+        Dim w As Integer = d.BodyWidth
 
-        Dim lblTitle As New Label With {
-            .Text = "Merge " & source.Name,
-            .Font = Theme.Semibold(12.0F), .ForeColor = MintDark,
-            .AutoSize = False, .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22), .BackColor = Theme.Clear
-        }
         Dim lblBody As New Label With {
             .Text = "Its products will move into the category you pick, and """ &
                     source.Name & """ will be deleted.",
-            .Font = Theme.Regular(9.5F), .ForeColor = SubText,
-            .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 8),
-            .Size = New Size(CARD_W - PAD * 2, 40), .BackColor = Theme.Clear
+            .Font = Theme.FontBody, .ForeColor = Theme.N700, .UseMnemonic = False,
+            .AutoSize = False, .Location = New Point(0, 0),
+            .Size = New Size(w, 40), .BackColor = Theme.Clear
         }
-        Dim lblPick As New Label With {
-            .Text = "Merge into", .Font = Theme.Semibold(9.0F), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(PAD, lblBody.Bottom + 10), .BackColor = Theme.Clear
-        }
-        ' Owner-drawn so the dropdown list uses the app's mint highlight instead
-        ' of the harsh Windows-blue selection bar, and each row gets comfortable
-        ' padding. The 34px item height matches the field's own height.
+        Dim lblPick = DialogShell.FieldLabel("Merge into", 0, lblBody.Bottom + Theme.S2)
+        ' Owner-drawn so the drop-down list uses the app's selected-row tint
+        ' instead of the Windows-blue bar, with comfortable row padding.
         Dim cbo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList,
-            .Font = Theme.Regular(10.5F),
-            .Location = New Point(PAD, lblPick.Bottom + 4),
-            .Width = CARD_W - PAD * 2,
+            .Font = Theme.FontBody,
+            .Location = New Point(Theme.S2, 0),
+            .Width = w - Theme.S2 * 2,
             .FlatStyle = FlatStyle.Flat,
-            .BackColor = CardBg,
-            .ForeColor = MintDark,
             .DrawMode = DrawMode.OwnerDrawFixed,
-            .ItemHeight = 30
+            .ItemHeight = 26
         }
         For Each r In targets
             cbo.Items.Add(r.Name)
@@ -749,68 +735,31 @@ Public Class AdminCategoriesPanelBuilder
         cbo.SelectedIndex = 0
         AddHandler cbo.DrawItem,
             Sub(s As Object, e As DrawItemEventArgs)
-                e.DrawBackground()
                 If e.Index < 0 Then Return
                 Dim selected As Boolean =
                     (e.State And DrawItemState.Selected) = DrawItemState.Selected
-                Using bg As New SolidBrush(If(selected, RowHover, CardBg))
+                Dim inEdit As Boolean = (e.State And DrawItemState.ComboBoxEdit) = DrawItemState.ComboBoxEdit
+                Using bg As New SolidBrush(If(selected AndAlso Not inEdit, Theme.SelectedFill, Theme.N0))
                     e.Graphics.FillRectangle(bg, e.Bounds)
                 End Using
                 Dim txt As String = cbo.Items(e.Index).ToString()
                 TextRenderer.DrawText(e.Graphics, txt, cbo.Font,
-                    New Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
-                    MintDark, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
+                    New Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 6, e.Bounds.Height),
+                    Theme.N900, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
             End Sub
+        Dim cboHost = DialogShell.FieldHost(cbo, 0, lblPick.Bottom + Theme.S1, w)
+        d.Body.Controls.AddRange({lblBody, lblPick, cboHost})
 
-        Dim btnY As Integer = cbo.Bottom + 22
-        Dim btnOk As New Button With {
-            .Text = "Merge", .Size = New Size(110, 36),
-            .Location = New Point(CARD_W - PAD - 110, btnY),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintPrimary, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand
-        }
-        btnOk.FlatAppearance.BorderSize = 0
-        Dim btnCancel As New Button With {
-            .Text = "Cancel", .Size = New Size(96, 36),
-            .Location = New Point(CARD_W - PAD - 110 - 8 - 96, btnY),
-            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.N50,
-            .ForeColor = Theme.N700, .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-
-        AddHandler btnCancel.Click, Sub() f.Close()
+        d.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk = d.AddButton("Merge", ButtonVariant.Primary)
         AddHandler btnOk.Click,
             Sub()
                 Dim idx As Integer = cbo.SelectedIndex
                 If idx >= 0 AndAlso idx < targets.Count Then chosen = targets(idx).CategoryId
                 f.Close()
             End Sub
-
-        Dim cardH As Integer = btnY + 36 + PAD
-        f.Height = cardH
-        f.Controls.AddRange({lblTitle, lblBody, lblPick, cbo, btnOk, btnCancel})
-
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using pen As New Pen(Theme.N350, 1.2F)
-                    Using path As New Drawing2D.GraphicsPath()
-                        Dim d As Integer = 20
-                        path.AddArc(rc.X, rc.Y, d, d, 180, 90)
-                        path.AddArc(rc.Right - d, rc.Y, d, d, 270, 90)
-                        path.AddArc(rc.Right - d, rc.Bottom - d, d, d, 0, 90)
-                        path.AddArc(rc.X, rc.Bottom - d, d, d, 90, 90)
-                        path.CloseFigure()
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        AddHandler f.KeyDown, Sub(s As Object, e As KeyEventArgs)
-                                  If e.KeyCode = Keys.Escape Then f.Close()
-                              End Sub
-        f.AcceptButton = btnOk
+        d.Finish(cboHost.Bottom)
+        AddHandler f.Shown, Sub() cbo.Focus()
 
         Try
             Dim owner As Form = Form.ActiveForm

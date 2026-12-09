@@ -121,8 +121,13 @@ Public Module IdleLock
         Dim allowClose As Boolean = False
         Dim adminMode As Boolean = False
 
-        ' Same look as the log-in screen: the dark brand backdrop and a white
-        ' card with rounded corners.
+        ' Same look as the log-in screen: the dark brand backdrop with muted
+        ' paint strokes, the store name and a live clock, and a white card.
+        Dim storeName As String = "Rainbow Paint Center"
+        Try
+            storeName = StoreSettings.StoreName
+        Catch
+        End Try
         Dim cover As New Form With {
             .FormBorderStyle = FormBorderStyle.None,
             .StartPosition = FormStartPosition.Manual,
@@ -130,20 +135,46 @@ Public Module IdleLock
             .BackColor = Theme.Sidebar,
             .ShowInTaskbar = False, .TopMost = True, .KeyPreview = True
         }
-        AddHandler cover.Paint,
-            Sub(s As Object, pe As PaintEventArgs)
-                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(Theme.Alpha(Theme.N0, 10))
-                    pe.Graphics.FillEllipse(br, -80, -80, 340, 340)
-                    pe.Graphics.FillEllipse(br, cover.Width - 220, cover.Height - 220, 360, 360)
-                End Using
-            End Sub
-
         Const CARD_W As Integer = 440
         Const PAD As Integer = 32
         Const CHIP As Integer = 44
         Dim card As New Panel With {.BackColor = Theme.White, .Width = CARD_W}
         cover.Controls.Add(card)
+
+        Dim clockFont As Font = Theme.Semibold(30.0F)
+        Dim clockRect As New Rectangle(40, 36, 420, 110)
+        AddHandler cover.Paint,
+            Sub(s As Object, pe As PaintEventArgs)
+                Dim g = pe.Graphics
+                Surface.HighQuality(g)
+                Using br As New SolidBrush(Theme.Alpha(Theme.N0, 10))
+                    g.FillEllipse(br, cover.Width - 220, -140, 360, 360)
+                End Using
+                PaintArt.DrawBackdrop(g, cover.ClientRectangle, Theme.Sidebar, 0.5)
+                ' Store name, then the time and date, top left. The clock ticks
+                ' so the locked till still looks alive from across the counter.
+                Dim now As DateTime = DateTime.Now
+                TextRenderer.DrawText(g, storeName, Theme.Semibold(11.0F),
+                    New Rectangle(clockRect.X, clockRect.Y, clockRect.Width, 24), Theme.SidebarText,
+                    Surface.TextLeft Or TextFormatFlags.NoPrefix)
+                TextRenderer.DrawText(g, now.ToString("h:mm tt"), clockFont,
+                    New Rectangle(clockRect.X - 3, clockRect.Y + 26, clockRect.Width, 52), Theme.White, Surface.TextLeft)
+                TextRenderer.DrawText(g, now.ToString("dddd, MMMM d"), Theme.Regular(10.5F),
+                    New Rectangle(clockRect.X, clockRect.Y + 80, clockRect.Width, 24), Theme.SidebarText, Surface.TextLeft)
+                ' The card floats at Elev3, like a dialog.
+                Surface.Shadow(g, card.Bounds, Theme.RadiusXl, 3)
+            End Sub
+        Dim clockTimer As New Timer With {.Interval = 1000}
+        Dim lastMinute As Integer = -1
+        AddHandler clockTimer.Tick,
+            Sub()
+                If DateTime.Now.Minute <> lastMinute Then
+                    lastMinute = DateTime.Now.Minute
+                    cover.Invalidate(clockRect)
+                End If
+            End Sub
+        AddHandler cover.Shown, Sub() clockTimer.Start()
+        AddHandler cover.FormClosed, Sub() clockTimer.Dispose()
 
         ' Positions are worked out in relayout from each label's measured
         ' height. Placing them from .Bottom at creation time made the second
@@ -176,11 +207,15 @@ Public Module IdleLock
         Dim btnOk = AppButton.Create("Unlock", ButtonVariant.Primary, "", Nothing, AppButtonSize.Lg)
         btnOk.Width = 140
         btnOk.AlwaysShowFocus = True
+        btnOk.SurfaceColor = Theme.N25         ' sits on the footer band
         Dim lnkMode As New LinkLabel With {
+            .BackColor = Theme.Clear,
             .Text = "Not you? Admin sign-out", .Font = Theme.Semibold(9.0F),
             .AutoSize = True, .LinkBehavior = LinkBehavior.HoverUnderline,
             .LinkColor = Theme.Brand700, .ActiveLinkColor = Theme.Brand800}
         card.Controls.AddRange({btnOk, lnkMode})
+
+        Dim footerTop As Integer = 0
 
         ' Positions only - safe to run on every resize.
         Dim place As Action =
@@ -195,15 +230,20 @@ Public Module IdleLock
                 lblHint.Location = New Point(PAD, y) : y += lblHint.Height + 14
                 fldUser.Location = New Point(PAD - 3, y) : y += fldUser.Height + 4
                 fldPass.Location = New Point(PAD - 3, y) : y += fldPass.Height
-                lblErr.Location = New Point(PAD, y) : y += lblErr.Height + 4
+                lblErr.Location = New Point(PAD, y) : y += lblErr.Height
+                ' Footer band (painted by card.Paint), as on every dialog.
+                footerTop = y
+                y += Theme.S4
                 btnOk.Location = New Point(CARD_W - PAD - btnOk.Width, y)
                 lnkMode.Location = New Point(PAD, y + (btnOk.Height - lnkMode.PreferredHeight) \ 2)
-                card.Height = btnOk.Bottom + PAD
+                card.Height = btnOk.Bottom + Theme.S4
                 Using path = Surface.RoundRect(New Rectangle(0, 0, card.Width, card.Height), Theme.RadiusXl)
                     card.Region = New Region(path)
                 End Using
                 card.Location = New Point((cover.ClientSize.Width - card.Width) \ 2,
                                           (cover.ClientSize.Height - card.Height) \ 2)
+                card.Invalidate()
+                cover.Invalidate()
             End Sub
 
         ' Switches between "unlock" and "Admin sign-out" and clears the boxes.
@@ -294,10 +334,18 @@ Public Module IdleLock
         AddHandler cover.Resize, Sub() place()
         cover.AcceptButton = btnOk
 
-        ' Lock chip beside the title.
+        ' Lock chip beside the title; footer band behind the link and button.
         AddHandler card.Paint,
             Sub(s As Object, e As PaintEventArgs)
                 Surface.HighQuality(e.Graphics)
+                If footerTop > 0 Then
+                    Using br As New SolidBrush(Theme.N25)
+                        e.Graphics.FillRectangle(br, 0, footerTop, card.Width, card.Height - footerTop)
+                    End Using
+                    Using pen As New Pen(Theme.N150, 1.0F)
+                        e.Graphics.DrawLine(pen, 0, footerTop, card.Width, footerTop)
+                    End Using
+                End If
                 Dim chipRect As New Rectangle(PAD, PAD, CHIP, CHIP)
                 Surface.Fill(e.Graphics, chipRect, Theme.RadiusLg, Theme.Brand50)
                 Icons.Draw(e.Graphics, Icons.Lock, chipRect, Theme.Brand700, 18)

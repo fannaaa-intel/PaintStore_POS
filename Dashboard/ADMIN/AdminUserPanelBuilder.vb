@@ -38,10 +38,7 @@ Public Class AdminUserPanelBuilder
     Private Shared ReadOnly AccentOrange As Color = Theme.Warning
     Private Shared ReadOnly AccentBlue As Color = Theme.Info
     Private Shared ReadOnly FieldBg As Color = Theme.PageBg
-    Private Shared ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private Shared ReadOnly BorderClr As Color = Theme.N350
     Private Shared ReadOnly DividerClr As Color = Theme.N150
-    Private Shared ReadOnly TitleClr As Color = Theme.N900
 
     ' Status badge colours — same treatment as the sales-history status badges
     Private Shared ReadOnly BadgeActive As (fore As Color, back As Color) =
@@ -1554,11 +1551,9 @@ Public Class AdminUserPanelBuilder
         ' boxes with no grouping, so nothing on it said which fields belonged
         ' together or which mattered.
         Const CARD_W As Integer = 720
-        Const PAD As Integer = 32
-        Const FIELD_H As Integer = 44
+        Const PAD As Integer = 0              ' body coordinates (DialogShell.Body)
         Const GUTTER As Integer = 24
-        Dim colW As Integer = (CARD_W - PAD * 2 - GUTTER) \ 2
-        Dim colRX As Integer = PAD + colW + GUTTER
+        Dim FIELD_H As Integer = Theme.ControlH + 4
 
         Dim roles As List(Of RoleOption) = LoadRoles()
         If roles.Count = 0 Then
@@ -1579,70 +1574,22 @@ Public Class AdminUserPanelBuilder
                 .RoleName = existing.RoleName})
         End If
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg,
-            .ShowInTaskbar = False,
-            .Width = CARD_W,
-            .KeyPreview = True
-        }
+        ' DialogShell: icon chip, title and subtitle say who is being edited;
+        ' fields go in its body, Cancel / Create in its footer band.
+        Dim d As New DialogShell(caption, CARD_W, Tone.Brand, If(isCreate, Icons.Add, Icons.Contact),
+                                 If(isCreate,
+                                    "Create a staff account. Fields marked * are required.",
+                                    "Update this account's details. The username cannot be changed."))
+        Dim f As Form = d.Form
+        Dim body As Panel = d.Body
+        Dim bodyW As Integer = d.BodyWidth
+        Dim colW As Integer = (bodyW - GUTTER) \ 2
+        Dim colRX As Integer = colW + GUTTER
 
-        ' ── HEADER BAND ──────────────────────────────────────────────────────
-        ' A tinted band with an avatar, title and subtitle, so the dialog opens
-        ' by saying who is being edited rather than with a bare word.
-        Const HEADER_H As Integer = 84
-        ' Inset 1px each side so the card's own border, drawn by f.Paint,
-        ' stays visible down the full height instead of being painted over
-        ' wherever a band sits.
-        Dim header As New BufferedPanel With {
-            .Location = New Point(1, 1),
-            .Size = New Size(CARD_W - 2, HEADER_H - 1),
-            .BackColor = Theme.Clear
-        }
-        AddHandler header.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                ' The form is clipped to a rounded region, so a plain rectangle
-                ' here paints square corners right up to the clip and the band
-                ' reads as a slab sitting on top of the card. Rounding the top
-                ' two corners to the same radius makes it part of the card.
-                Using path As GraphicsPath = TopRoundedRect(
-                        New Rectangle(0, 0, header.Width, header.Height), 10)
-                    Using br As New SolidBrush(Theme.N75)
-                        g.FillPath(br, path)
-                    End Using
-                End Using
-                Using pen As New Pen(DividerClr, 1)
-                    g.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1)
-                End Using
-            End Sub
-
-        header.Controls.Add(New Label With {
-            .Text = caption,
-            .Font = Theme.Bold(16),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Location = New Point(PAD, 24)
-        })
-        header.Controls.Add(New Label With {
-            .Text = If(isCreate,
-                       "Create a staff account. Fields marked * are required.",
-                       "Update this account's details. The username cannot be changed."),
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Location = New Point(PAD, 52)
-        })
-        f.Controls.Add(header)
-
-        Dim y As Integer = HEADER_H + 24
+        Dim y As Integer = 0
 
         ' ── SECTION: IDENTITY ────────────────────────────────────────────────
-        y = AddFormSection(f, "Identity", "Who this person is.", y, PAD, CARD_W)
+        y = AddFormSection(body, "Identity", "Who this person is.", y, PAD, bodyW)
 
         Dim txtName As New TextBox With {
             .Font = Theme.Regular(11.0F),
@@ -1651,7 +1598,7 @@ Public Class AdminUserPanelBuilder
             .ForeColor = Theme.N800,
             .Text = If(existing IsNot Nothing, existing.FullName, "")
         }
-        AddField(f, "Full name *", txtName, PAD, y, colW, FIELD_H)
+        AddField(body, "Full name *", txtName, PAD, y, colW, FIELD_H)
 
         Dim txtUser As New TextBox With {
             .Font = Theme.Regular(11.0F),
@@ -1661,9 +1608,9 @@ Public Class AdminUserPanelBuilder
             .Text = If(existing IsNot Nothing, existing.Username, ""),
             .ReadOnly = Not isCreate
         }
-        AddField(f, If(isCreate, "Username *", "Username (cannot be changed)"),
+        AddField(body, If(isCreate, "Username *", "Username (cannot be changed)"),
                  txtUser, colRX, y, colW, FIELD_H)
-        y += 20 + FIELD_H + 22
+        y += 20 + FIELD_H + 30
 
         ' Email: where the "account created" notice and password-change codes
         ' go. Required for new accounts; optional on edit only so an older
@@ -1677,8 +1624,8 @@ Public Class AdminUserPanelBuilder
             .Text = If(existing IsNot Nothing, existing.Email, "")
         }
         If hasEmail Then
-            AddField(f, If(isCreate, "Email *", "Email"), txtEmail, PAD, y, CARD_W - PAD * 2, FIELD_H)
-            f.Controls.Add(New Label With {
+            AddField(body, If(isCreate, "Email *", "Email"), txtEmail, PAD, y, bodyW, FIELD_H)
+            body.Controls.Add(New Label With {
                 .Text = "Account notices and password-change codes are sent here.",
                 .Font = Theme.Regular(8.5F),
                 .ForeColor = FaintText,
@@ -1686,11 +1633,11 @@ Public Class AdminUserPanelBuilder
                 .BackColor = Theme.Clear,
                 .Location = New Point(PAD + 2, y + 20 + FIELD_H + 3)
             })
-            y += 20 + FIELD_H + 22
+            y += 20 + FIELD_H + 30
         End If
 
         ' ── SECTION: ACCESS ──────────────────────────────────────────────────
-        y = AddFormSection(f, "Access", "What this account may do.", y, PAD, CARD_W)
+        y = AddFormSection(body, "Access", "What this account may do.", y, PAD, bodyW)
 
         Dim cboRole As New ComboBox With {
             .Font = Theme.Regular(11.0F),
@@ -1703,7 +1650,7 @@ Public Class AdminUserPanelBuilder
             cboRole.Items.Add(ro)
         Next
         cboRole.Enabled = Not editingAdmin
-        AddField(f, If(editingAdmin, "Role (the Admin role cannot be changed)", "Role *"),
+        AddField(body, If(editingAdmin, "Role (the Admin role cannot be changed)", "Role *"),
                  cboRole, PAD, y, colW, FIELD_H)
 
         ' Quota shares the Access row rather than trailing the form: it is a
@@ -1716,7 +1663,7 @@ Public Class AdminUserPanelBuilder
             .ForeColor = Theme.N800,
             .Text = If(existing IsNot Nothing, existing.Quota.ToString("0.##"), "0")
         }
-        Dim quotaUI = AddField(f, "Sales quota", txtQuota, colRX, y, colW, FIELD_H)
+        Dim quotaUI = AddField(body, "Sales quota", txtQuota, colRX, y, colW, FIELD_H)
 
         ' A hint under the quota explains why it comes and goes.
         Dim lblQuotaHint As New Label With {
@@ -1727,14 +1674,14 @@ Public Class AdminUserPanelBuilder
             .BackColor = Theme.Clear,
             .Location = New Point(colRX + 2, y + 20 + FIELD_H + 3)
         }
-        f.Controls.Add(lblQuotaHint)
-        y += 20 + FIELD_H + 22
+        body.Controls.Add(lblQuotaHint)
+        y += 20 + FIELD_H + 30
 
         ' ── SECTION: PASSWORD (create only) ──────────────────────────────────
         Dim txtPass As TextBox = Nothing
         If isCreate Then
-            y = AddFormSection(f, "Password", "The staff member can change this later.",
-                               y, PAD, CARD_W)
+            y = AddFormSection(body, "Password", "The staff member can change this later.",
+                               y, PAD, bodyW)
             txtPass = New TextBox With {
                 .Font = Theme.Regular(11.0F),
                 .BorderStyle = BorderStyle.None,
@@ -1742,11 +1689,11 @@ Public Class AdminUserPanelBuilder
                 .ForeColor = Theme.N800,
                 .UseSystemPasswordChar = True
             }
-            AddField(f, "Initial password *", txtPass, PAD, y, colW, FIELD_H)
+            AddField(body, "Initial password *", txtPass, PAD, y, colW, FIELD_H)
             ' Under its own field, matching the quota hint. At the old y + 26 it
             ' sat level with the middle of the box and floated in the empty
             ' right-hand column, reading as an orphaned line of text.
-            f.Controls.Add(New Label With {
+            body.Controls.Add(New Label With {
                 .Text = "At least 8 characters, with a letter and a number.",
                 .Font = Theme.Regular(8.5F),
                 .ForeColor = FaintText,
@@ -1754,7 +1701,7 @@ Public Class AdminUserPanelBuilder
                 .BackColor = Theme.Clear,
                 .Location = New Point(PAD + 2, y + 20 + FIELD_H + 3)
             })
-            y += 20 + FIELD_H + 22
+            y += 20 + FIELD_H + 30
         End If
 
         ' ── ERROR LINE ───────────────────────────────────────────────────────
@@ -1765,114 +1712,17 @@ Public Class AdminUserPanelBuilder
             .Font = Theme.Semibold(9),
             .ForeColor = AccentRed,
             .AutoSize = False,
-            .Size = New Size(CARD_W - PAD * 2 - 240, 20),
+            .Size = New Size(bodyW - 240, 20),
             .Location = New Point(PAD, y),
             .BackColor = Theme.Clear,
             .TextAlign = ContentAlignment.MiddleLeft
         }
-        f.Controls.Add(lblFormErr)
+        body.Controls.Add(lblFormErr)
 
-        ' ── FOOTER BAND ──────────────────────────────────────────────────────
-        Dim footerTop As Integer = y + 26
-        Const FOOTER_H As Integer = 76
-        ' +1 for the band's 1px top inset, so the card's bottom border is not
-        ' left orphaned below the footer.
-        Dim baseCardH As Integer = footerTop + FOOTER_H
-
-        Dim footer As New BufferedPanel With {
-            .Location = New Point(1, footerTop),
-            .Size = New Size(CARD_W - 2, FOOTER_H - 1),
-            .BackColor = Theme.Clear
-        }
-        AddHandler footer.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = BottomRoundedRect(
-                        New Rectangle(0, 0, footer.Width, footer.Height), 10)
-                    Using br As New SolidBrush(Theme.N25)
-                        g.FillPath(br, path)
-                    End Using
-                End Using
-                Using pen As New Pen(DividerClr, 1)
-                    g.DrawLine(pen, 0, 0, footer.Width, 0)
-                End Using
-            End Sub
-        f.Controls.Add(footer)
-
-        Dim btnH As Integer = 42, btnW As Integer = 120, gap As Integer = 10
-        Dim btnTop As Integer = (FOOTER_H - btnH) \ 2
-
-        Dim btnCancel As New Button With {
-            .Text = "Cancel",
-            .Size = New Size(btnW, btnH),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.Cancel,
-            .BackColor = Theme.N50,
-            .ForeColor = Theme.N700,
-            .Location = New Point(CARD_W - PAD - btnW * 2 - gap, btnTop)
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-
-        Dim btnOk As New Button With {
-            .Text = If(isCreate, "Create user", "Save changes"),
-            .Size = New Size(btnW, btnH),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = MintPrimary,
-            .ForeColor = Theme.White,
-            .Location = New Point(CARD_W - PAD - btnW, btnTop)
-        }
-        btnOk.FlatAppearance.BorderSize = 0
-
-        Dim paintPill As Action(Of Object, PaintEventArgs, Boolean) =
-            Sub(s As Object, e As PaintEventArgs, outlined As Boolean)
-                Dim b = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(Theme.N25)
-                    g.FillBackground(bg, b.ClientRectangle)
-                End Using
-                Dim rect = b.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(b.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                If outlined Then
-                    Using p As New Pen(Theme.N300, 1.0F)
-                        g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
-                    End Using
-                End If
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-
-        AddHandler btnOk.Paint, Sub(s, e) paintPill(s, e, False)
-        AddHandler btnCancel.Paint, Sub(s, e) paintPill(s, e, True)
-        AddHandler btnOk.MouseEnter, Sub()
-                                         Motion.FadeBack(btnOk, MintDark)
-                                         btnOk.Invalidate()
-                                     End Sub
-        AddHandler btnOk.MouseLeave, Sub()
-                                         Motion.FadeBack(btnOk, MintPrimary)
-                                         btnOk.Invalidate()
-                                     End Sub
-        AddHandler btnCancel.MouseEnter, Sub()
-                                             Motion.FadeBack(btnCancel, Theme.N150)
-                                             btnCancel.Invalidate()
-                                         End Sub
-        AddHandler btnCancel.MouseLeave, Sub()
-                                             Motion.FadeBack(btnCancel, Theme.N50)
-                                             btnCancel.Invalidate()
-                                         End Sub
-
-        footer.Controls.Add(btnCancel)
-        footer.Controls.Add(btnOk)
-
-        f.Height = baseCardH
-        ApplyRoundedRegion(f, CARD_W, baseCardH)
+        ' ── FOOTER ───────────────────────────────────────────────────────────
+        Dim btnCancel = d.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk = d.AddButton(If(isCreate, "Create user", "Save changes"), ButtonVariant.Primary)
+        d.Finish(lblFormErr.Bottom)
 
         ' ── Quota show/hide ──────────────────────────────────────────────────
         ' Quota now sits in its own column, so hiding it leaves the rows below
@@ -1902,20 +1752,6 @@ Public Class AdminUserPanelBuilder
         End If
         cboRole.SelectedIndex = preselect
         applyQuotaVisibility(roles(preselect).RoleId = CASHIER_ROLE_ID)
-
-        ' ── Card chrome ──────────────────────────────────────────────────────
-        AddHandler f.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using br As New SolidBrush(CardBg)
-                    g.FillRectangle(br, card)
-                End Using
-                Using pen As New Pen(BorderClr, 1.2F)
-                    g.DrawRoundedRectangle(pen, card, Theme.RadiusMd)
-                End Using
-            End Sub
 
         ' ── Validation + accept ──────────────────────────────────────────────
         Dim result As UserFormResult = Nothing
@@ -2131,133 +1967,37 @@ Public Class AdminUserPanelBuilder
     Private Shared Function ShowPasswordPrompt(caption As String, message As String,
                                                Optional fieldLabel As String = "New password",
                                                Optional okText As String = "Reset") As String
-        Const CARD_W As Integer = 400
-        Const PAD As Integer = 24
-        Const FIELD_H As Integer = 44
+        Dim d As New DialogShell(caption, 400, Tone.Brand, Icons.Lock)
+        Dim f As Form = d.Form
+        Dim textW As Integer = d.BodyWidth
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg,
-            .ShowInTaskbar = False,
-            .Width = CARD_W,
-            .KeyPreview = True
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = caption,
-            .Font = Theme.Semibold(12.0F),
-            .ForeColor = TitleClr,
-            .AutoSize = False,
-            .Location = New Point(PAD, PAD),
-            .Size = New Size(CARD_W - PAD * 2, 22),
-            .BackColor = Theme.Clear
-        }
-
-        Dim bodyFont As Font = Theme.Regular(9.5F)
-        Dim textW As Integer = CARD_W - PAD * 2
+        Dim bodyFont As Font = Theme.FontBody
         Dim measured As Size = TextRenderer.MeasureText(
             message, bodyFont, New Size(textW, 0),
             TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
         Dim lblBody As New Label With {
             .Text = message,
             .Font = bodyFont,
-            .ForeColor = SubText,
+            .ForeColor = Theme.N700,
             .AutoSize = False,
-            .Location = New Point(PAD, lblTitle.Bottom + 8),
+            .Location = New Point(0, 0),
             .Size = New Size(textW, Math.Max(20, measured.Height + 4)),
             .BackColor = Theme.Clear
         }
-
-        f.Controls.Add(lblTitle)
-        f.Controls.Add(lblBody)
+        d.Body.Controls.Add(lblBody)
 
         Dim txtPw As New TextBox With {
-            .Font = Theme.Regular(11.0F),
+            .Font = Theme.FontBody,
             .BorderStyle = BorderStyle.None,
             .BackColor = FieldBg,
             .ForeColor = Theme.N800,
             .UseSystemPasswordChar = True
         }
-        Dim ui = AddField(f, fieldLabel, txtPw, PAD, lblBody.Bottom + 10, textW, FIELD_H)
+        Dim ui = AddField(d.Body, fieldLabel, txtPw, 0, lblBody.Bottom + Theme.S3, textW, Theme.ControlH + 4)
 
-        Dim dividerY As Integer = ui.Box.Bottom + 18
-        Dim btnH As Integer = 38, btnW As Integer = 104, gap As Integer = 8
-        Dim btnTop As Integer = dividerY + 16
-
-        Dim btnCancel As New Button With {
-            .Text = "Cancel",
-            .Size = New Size(btnW, btnH),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.Cancel,
-            .BackColor = Theme.N50,
-            .ForeColor = Theme.N700,
-            .Location = New Point(CARD_W - PAD - btnW * 2 - gap, btnTop)
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-
-        Dim btnOk As New Button With {
-            .Text = okText,
-            .Size = New Size(btnW, btnH),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .DialogResult = DialogResult.OK,
-            .BackColor = MintPrimary,
-            .ForeColor = Theme.White,
-            .Location = New Point(CARD_W - PAD - btnW, btnTop)
-        }
-        btnOk.FlatAppearance.BorderSize = 0
-
-        For Each b As Button In {btnOk, btnCancel}
-            Dim bb As Button = b
-            Dim isPrimary As Boolean = (b Is btnOk)
-            AddHandler bb.Paint,
-                Sub(s, e)
-                    Dim g = e.Graphics
-                    g.SmoothingMode = SmoothingMode.AntiAlias
-                    Using bg As New SolidBrush(CardBg)
-                        g.FillBackground(bg, bb.ClientRectangle)
-                    End Using
-                    Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                    Using br As New SolidBrush(bb.BackColor)
-                        g.FillRoundedRectangle(br, rect, Theme.RadiusSm)
-                    End Using
-                    If Not isPrimary Then
-                        Using p As New Pen(Theme.N300, 1.0F)
-                            g.DrawRoundedRectangle(p, rect, Theme.RadiusSm)
-                        End Using
-                    End If
-                    TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                        TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-                End Sub
-        Next
-
-        f.Controls.Add(btnCancel)
-        f.Controls.Add(btnOk)
-
-        Dim cardH As Integer = btnTop + btnH + PAD
-        f.Height = cardH
-
-        AddHandler f.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using br As New SolidBrush(CardBg)
-                    g.FillRectangle(br, card)
-                End Using
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerY, f.Width - PAD, dividerY)
-                End Using
-                Using pen As New Pen(BorderClr, 1.2F)
-                    g.DrawRoundedRectangle(pen, card, Theme.RadiusMd)
-                End Using
-            End Sub
-
-        ApplyRoundedRegion(f, CARD_W, cardH)
+        Dim btnCancel = d.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnOk = d.AddButton(okText, ButtonVariant.Primary, DialogResult.OK)
+        d.Finish(ui.Box.Bottom)
 
         f.AcceptButton = btnOk
         f.CancelButton = btnCancel
@@ -2286,41 +2026,34 @@ Public Class AdminUserPanelBuilder
         Public Box As Panel
     End Class
 
-    ' Builds "label + rounded field box + input" and adds it to the host.
+    ' Builds "label + field frame + input" and adds it to the host, in the
+    ' DialogShell field look: Small Semibold caption, N0 fill, N400 border,
+    ' Brand600 border while the input has focus.
     Private Shared Function AddField(host As Control, labelText As String, input As Control,
                                      x As Integer, top As Integer,
                                      w As Integer, h As Integer) As FieldUI
-        Dim lbl As New Label With {
-            .Text = labelText,
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(x, top),
-            .BackColor = Theme.Clear
-        }
+        Dim lbl = DialogShell.FieldLabel(labelText, x, top)
 
         Dim box As New Panel With {
             .Location = New Point(x, top + 20),
             .Size = New Size(w, h),
-            .BackColor = Theme.Clear
+            .BackColor = Theme.N0
         }
 
         Dim focused As Boolean = False
         AddHandler box.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = box.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(FieldBg)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                Using p As New Pen(If(focused, MintPrimary, FieldBorder), If(focused, 1.8F, 1.0F))
-                    g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
-                End Using
+                g.Clear(Motion.BackOf(If(box.Parent, CType(box, Control))))
+                Surface.HighQuality(g)
+                Dim rect As New Rectangle(0, 0, box.Width - 1, box.Height - 1)
+                Surface.Fill(g, rect, Theme.RadiusMd, If(input.Enabled, Theme.N0, Theme.DisabledFill))
+                Surface.Stroke(g, rect, Theme.RadiusMd, If(focused, Theme.Brand600, Theme.N400), If(focused, 1.5F, 1.0F))
             End Sub
 
-        input.Location = New Point(14, (h - input.PreferredSize.Height) \ 2)
-        input.Width = w - 28
+        If TypeOf input Is TextBox OrElse TypeOf input Is ComboBox Then input.BackColor = If(input.Enabled, Theme.N0, Theme.DisabledFill)
+        input.Location = New Point(12, (h - input.PreferredSize.Height) \ 2)
+        input.Width = w - 24
         AddHandler input.Enter, Sub()
                                     focused = True
                                     box.Invalidate()
@@ -2337,48 +2070,9 @@ Public Class AdminUserPanelBuilder
         Return New FieldUI With {.Lbl = lbl, .Box = box}
     End Function
 
-    Private Shared Sub ApplyRoundedRegion(f As Form, w As Integer, h As Integer)
-        Using gp As New GraphicsPath()
-            Dim d As Integer = 20
-            gp.AddArc(0, 0, d, d, 180, 90)
-            gp.AddArc(w - d, 0, d, d, 270, 90)
-            gp.AddArc(w - d, h - d, d, d, 0, 90)
-            gp.AddArc(0, h - d, d, d, 90, 90)
-            gp.CloseFigure()
-            f.Region = New Region(gp)
-        End Using
-    End Sub
-
     ' =========================================================================
     '  SHARED HELPERS  (same implementations as the Accountant panels)
     ' =========================================================================
-    ' A rectangle with only its TOP two corners rounded - for a header band
-    ' that has to sit flush inside a rounded card.
-    Private Shared Function TopRoundedRect(rect As Rectangle, radius As Integer) As GraphicsPath
-        ' radius is a RADIUS, so the arc box is twice it - the same convention
-        ' GraphicsExtensions.DrawRoundedRectangle uses. Treating it as the
-        ' diameter here gave the bands a corner half the size of the card's,
-        ' which showed as a notch at each top and bottom edge.
-        Dim d As Integer = radius * 2
-        Dim path As New GraphicsPath()
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddLine(rect.Right, rect.Bottom, rect.X, rect.Bottom)
-        path.CloseFigure()
-        Return path
-    End Function
-
-    ' The same for a footer band: BOTTOM two corners only.
-    Private Shared Function BottomRoundedRect(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim d As Integer = radius * 2
-        Dim path As New GraphicsPath()
-        path.AddLine(rect.X, rect.Y, rect.Right, rect.Y)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
-
     Private Shared Function RoundRect(rect As Rectangle, radius As Integer) As GraphicsPath
         Dim r As Integer = radius
         Dim path As New GraphicsPath()
