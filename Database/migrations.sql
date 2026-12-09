@@ -879,3 +879,167 @@ DELETE FROM payment_methods
 UPDATE payment_methods SET is_active = 0 WHERE LOWER(name) = 'card';
 
 SELECT method_id, name, type, is_active FROM payment_methods ORDER BY method_id;
+
+
+-- -----------------------------------------------------------------------------
+--  28. Procurement workflow revision  (Dec 2026)
+--
+--     a) Stock Requests (Inventory -> Procurement) and PRs (Procurement -> Admin)
+--
+--        purchase_requests.request_type
+--          'Stock Request'  sent by Inventory from Low Stock Alerts. Goes to
+--                           PROCUREMENT, never to the admin:
+--                             Pending   -> waiting for Procurement
+--                             Converted -> Procurement made a PR from it
+--                             Rejected  -> Procurement refused it (reason in
+--                                          review_note)
+--          'PR'             a purchase request made by Procurement. The admin
+--                           approves or rejects it exactly as before; only a
+--                           PR can be quoted or put on a purchase order.
+--
+--        pr_source_requests
+--          Which Stock Requests a PR was made from. One PR may combine several
+--          Stock Requests; a Stock Request may feed more than one PR.
+--
+--        Backfill: requests still 'Pending' that an Inventory user sent are
+--        now Stock Requests waiting for Procurement (the admin never decided
+--        them). Everything else - approved, quoted, ordered or rejected, and
+--        anything Procurement sent - stays a PR, so its history is unchanged.
+--
+--        Permissions: Inventory gets procurement.stock_request and no longer
+--        has procurement.request (only Procurement and Admin may ask the
+--        admin to approve a purchase). Applied only if a role_permissions
+--        table exists; without one the app's built-in defaults already match.
+--
+--     Safe to run more than once.
+-- -----------------------------------------------------------------------------
+ALTER TABLE purchase_requests
+    ADD COLUMN IF NOT EXISTS request_type ENUM('Stock Request','PR') NOT NULL DEFAULT 'PR' AFTER request_id;
+
+CREATE TABLE IF NOT EXISTS pr_source_requests (
+    pr_id             INT(11) NOT NULL,
+    stock_request_id  INT(11) NOT NULL,
+    PRIMARY KEY (pr_id, stock_request_id),
+    KEY idx_psr_stock (stock_request_id),
+    CONSTRAINT fk_psr_pr    FOREIGN KEY (pr_id)            REFERENCES purchase_requests (request_id) ON DELETE CASCADE,
+    CONSTRAINT fk_psr_stock FOREIGN KEY (stock_request_id) REFERENCES purchase_requests (request_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+UPDATE purchase_requests pr
+  JOIN users u ON u.user_id = pr.requested_by
+  JOIN roles r ON r.role_id = u.role_id
+   SET pr.request_type = 'Stock Request'
+ WHERE r.role_name = 'Inventory'
+   AND pr.status = 'Pending'
+   AND pr.request_type = 'PR'
+   AND NOT EXISTS (SELECT 1 FROM pr_source_requests l WHERE l.pr_id = pr.request_id);
+
+SET @has_rp := (SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'role_permissions');
+SET @sql := IF(@has_rp > 0,
+    'INSERT IGNORE INTO role_permissions (role_id, permission) SELECT role_id, ''procurement.stock_request'' FROM roles WHERE role_name IN (''Inventory'',''Admin'')',
+    'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF(@has_rp > 0,
+    'DELETE rp FROM role_permissions rp JOIN roles r ON r.role_id = rp.role_id WHERE r.role_name = ''Inventory'' AND rp.permission = ''procurement.request''',
+    'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SELECT request_type, status, COUNT(*) AS n FROM purchase_requests GROUP BY request_type, status;
+
+-- -----------------------------------------------------------------------------
+--  28b. The admin can approve part of a PR  (Dec 2026)
+--
+--     purchase_request_items.line_status / approved_qty / admin_note
+--        When the admin approves a PR, each line is either
+--          Approved  with approved_qty (1 .. qty_requested), or
+--          Removed   kept on record with the admin's optional note.
+--        Lines of a request still waiting (or rejected as a whole) stay
+--        'Pending'. A PR with any Removed line, or a line approved for less
+--        than was asked, shows "Partially approved".
+--
+--     po_items.pr_item_id
+--        The approved PR line each purchase order line comes from. Every new
+--        PO line must have one; a line cannot order more than its approved_qty
+--        less what other (non-cancelled) purchase orders already order.
+--
+--     Backfill: lines of requests already Approved, Quoted or Ordered were
+--     approved in full, so they become Approved with approved_qty =
+--     qty_requested; existing PO lines are matched to their request line by
+--     request and product.
+--
+--     Safe to run more than once.
+-- -----------------------------------------------------------------------------
+ALTER TABLE purchase_request_items
+    ADD COLUMN IF NOT EXISTS line_status  ENUM('Pending','Approved','Removed') NOT NULL DEFAULT 'Pending' AFTER note,
+    ADD COLUMN IF NOT EXISTS approved_qty INT(11)      DEFAULT NULL AFTER line_status,
+    ADD COLUMN IF NOT EXISTS admin_note   VARCHAR(255) DEFAULT NULL AFTER approved_qty;
+
+UPDATE purchase_request_items pri
+  JOIN purchase_requests pr ON pr.request_id = pri.request_id
+   SET pri.line_status = 'Approved', pri.approved_qty = pri.qty_requested
+ WHERE pr.status IN ('Approved','Quoted','Converted')
+   AND pri.line_status = 'Pending';
+
+ALTER TABLE po_items
+    ADD COLUMN IF NOT EXISTS pr_item_id INT(11) DEFAULT NULL AFTER request_id,
+    ADD KEY IF NOT EXISTS idx_poi_pr_item (pr_item_id);
+
+UPDATE po_items pi
+  JOIN purchase_request_items pri
+    ON pri.request_id = pi.request_id AND pri.product_id = pi.product_id
+   SET pi.pr_item_id = pri.pr_item_id
+ WHERE pi.pr_item_id IS NULL;
+
+SELECT line_status, COUNT(*) AS n FROM purchase_request_items GROUP BY line_status;
+SHOW COLUMNS FROM po_items LIKE 'pr_item_id';
+
+-- -----------------------------------------------------------------------------
+--  28c. Inventory receives deliveries; Procurement settles supplier issues
+--       (Dec 2026)
+--
+--     Receive Goods moves from the Procurement menu to the Inventory menu.
+--     Inventory checks each delivery in (Good / Defective / Missing, as
+--     before) and confirms it with their password; Put Away stays a separate
+--     step. Procurement keeps Delivery Tracking and the PO details read-only.
+--
+--     goods_receipt_issues.status / resolved_by / resolved_at / resolution_note
+--        What Procurement did about a problem Inventory recorded:
+--          Open                  new; Procurement has not acted yet
+--          Returned to Supplier  the units went back; replacements expected
+--          Replaced              replacement units arrived (received by
+--                                Inventory against the same PO line)
+--          Credited              the supplier credited/refunded them; no
+--                                replacement. Those units are no longer owed,
+--                                so the PO can close without them.
+--          Closed                nothing more to do
+--        'Accept as-is' problems are stocked anyway, so they start Closed.
+--
+--     Permissions: inventory.receive for Inventory and Admin (Receive Goods);
+--     procurement.receive (Put Away) now belongs to Inventory and Admin only.
+--     Applied only if a role_permissions table exists.
+--
+--     Safe to run more than once.
+-- -----------------------------------------------------------------------------
+ALTER TABLE goods_receipt_issues
+    ADD COLUMN IF NOT EXISTS status ENUM('Open','Returned to Supplier','Replaced','Credited','Closed') NOT NULL DEFAULT 'Open' AFTER action_taken,
+    ADD COLUMN IF NOT EXISTS resolved_by     INT(11)      DEFAULT NULL AFTER recorded_at,
+    ADD COLUMN IF NOT EXISTS resolved_at     DATETIME     DEFAULT NULL AFTER resolved_by,
+    ADD COLUMN IF NOT EXISTS resolution_note VARCHAR(255) DEFAULT NULL AFTER resolved_at;
+
+UPDATE goods_receipt_issues
+   SET status = 'Closed'
+ WHERE action_taken = 'Accept as-is' AND status = 'Open';
+
+SET @has_rp := (SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'role_permissions');
+SET @sql := IF(@has_rp > 0,
+    'INSERT IGNORE INTO role_permissions (role_id, permission) SELECT role_id, ''inventory.receive'' FROM roles WHERE role_name IN (''Inventory'',''Admin'')',
+    'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql := IF(@has_rp > 0,
+    'DELETE rp FROM role_permissions rp JOIN roles r ON r.role_id = rp.role_id WHERE r.role_name = ''Procurement'' AND rp.permission = ''procurement.receive''',
+    'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SELECT status, action_taken, COUNT(*) AS n FROM goods_receipt_issues GROUP BY status, action_taken;

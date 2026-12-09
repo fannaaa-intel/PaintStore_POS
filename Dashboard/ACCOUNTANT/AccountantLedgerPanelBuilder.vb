@@ -227,37 +227,29 @@ Public Class AccountantLedgerPanelBuilder
         End Try
     End Sub
 
+    ' One journal entry per DELIVERY Inventory received (PurchaseCost.Receipts):
+    '   Dr Inventory (net) + Dr Input VAT / Cr Accounts Payable (gross)
+    ' for the accepted units at the PO unit cost, dated when received. This
+    ' used to post the whole PO total once, on received_at - so a partial
+    ' delivery posted nothing, and units sent back or never delivered were
+    ' posted anyway.
     Private Shared Sub LoadPurchaseOrderTxns(conn As MySqlConnection)
         Try
-            Using cmd As New MySqlCommand(
-                "SELECT po.po_no, po.received_at, po.total_cost " &
-                "FROM purchase_orders po " &
-                "WHERE po.status IN ('Received','Partially Received') AND po.received_at IS NOT NULL " &
-                BuildDateWhereCol("po.received_at").Replace("WHERE ", "AND "), conn)
-                Using rdr = cmd.ExecuteReader()
-                    While rdr.Read()
-                        If IsDBNull(rdr("received_at")) Then Continue While
-
-                        Dim cost As Decimal = Convert.ToDecimal(rdr("total_cost"))
-                        ' Supplier invoice total is VAT-inclusive: split into net
-                        ' inventory cost + recoverable Input VAT. The rate comes
-                        ' from store settings -- hardcoding 12/112 mis-stated the
-                        ' ledger for any store on a different rate.
-                        Dim inputVat As Decimal = StoreSettings.ExtractInclusiveVat(cost)
-                        Dim netCost As Decimal = cost - inputVat
-                        Dim txn As New LedgerTxn With {
-                            .TxnDate = Convert.ToDateTime(rdr("received_at")),
-                            .Ref = rdr("po_no").ToString(),
-                            .SourceKey = "Procurement",
-                            .SourceLabel = "Purchase Order"
-                        }
-                        txn.Lines.Add(New LedgerLine With {.Account = "Inventory", .Debit = netCost})
-                        txn.Lines.Add(New LedgerLine With {.Account = "Input VAT", .Debit = inputVat})
-                        txn.Lines.Add(New LedgerLine With {.Account = "Accounts Payable", .Credit = cost})
-                        _allTxns.Add(txn)
-                    End While
-                End Using
-            End Using
+            For Each rc In PurchaseCost.Receipts(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                ' Supplier prices are VAT-inclusive: split into net inventory
+                ' cost + recoverable Input VAT at the store's rate.
+                Dim parts = PurchaseCost.Split(rc.Value)
+                Dim txn As New LedgerTxn With {
+                    .TxnDate = rc.ReceivedAt,
+                    .Ref = rc.PoNo,
+                    .SourceKey = "Procurement",
+                    .SourceLabel = "Goods Received"
+                }
+                txn.Lines.Add(New LedgerLine With {.Account = "Inventory", .Debit = parts.Net})
+                txn.Lines.Add(New LedgerLine With {.Account = "Input VAT", .Debit = parts.Vat})
+                txn.Lines.Add(New LedgerLine With {.Account = "Accounts Payable", .Credit = rc.Value})
+                _allTxns.Add(txn)
+            Next
         Catch ex As Exception
             ErrorLog.Write("Ledger LoadPurchaseOrderTxns error", ex)
         End Try
@@ -379,23 +371,14 @@ Public Class AccountantLedgerPanelBuilder
                     postCr("Cash", refund)
                 End Using
 
-                ' ── PURCHASE ORDERS: Dr Inventory (net) + Dr Input VAT / Cr AP ──
-                Using cmd As New MySqlCommand(
-                    "SELECT total_cost FROM purchase_orders " &
-                    "WHERE status IN ('Received','Partially Received') AND received_at IS NOT NULL " &
-                    "AND received_at BETWEEN @from AND @to", conn)
-                    cmd.Parameters.AddWithValue("@from", fromVal)
-                    cmd.Parameters.AddWithValue("@to", toVal)
-                    Using rdr = cmd.ExecuteReader()
-                        While rdr.Read()
-                            Dim cost As Decimal = Convert.ToDecimal(rdr("total_cost"))
-                            Dim inputVat As Decimal = StoreSettings.ExtractInclusiveVat(cost)
-                            postDr("Inventory", cost - inputVat)
-                            postDr("Input VAT", inputVat)
-                            postCr("Accounts Payable", cost)
-                        End While
-                    End Using
-                End Using
+                ' ── GOODS RECEIVED: Dr Inventory (net) + Dr Input VAT / Cr AP ──
+                ' Per delivery, the same entries as the journal (PurchaseCost).
+                For Each rc In PurchaseCost.Receipts(conn, fromDate, toDate)
+                    Dim parts = PurchaseCost.Split(rc.Value)
+                    postDr("Inventory", parts.Net)
+                    postDr("Input VAT", parts.Vat)
+                    postCr("Accounts Payable", rc.Value)
+                Next
 
                 ' ── CASH MOVEMENTS ──
                 Using cmd As New MySqlCommand(

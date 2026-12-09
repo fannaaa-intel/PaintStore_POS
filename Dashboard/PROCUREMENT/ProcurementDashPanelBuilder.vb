@@ -129,7 +129,8 @@ Public Class ProcurementDashPanelBuilder
                 ' Requests reach Procurement only once the admin approves them;
                 ' 'Pending' ones are still waiting for that decision.
                 Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) FROM purchase_requests WHERE status = 'Approved'", conn)
+                    "SELECT COUNT(*) FROM purchase_requests pr WHERE pr.status = 'Approved'" &
+                    StockRequests.PrOnly(conn, "pr"), conn)
                     kpiPending = Convert.ToInt32(cmd.ExecuteScalar())
                 End Using
 
@@ -172,7 +173,7 @@ Public Class ProcurementDashPanelBuilder
                     "FROM purchase_requests pr " &
                     "JOIN products p ON pr.product_id = p.product_id " &
                     "LEFT JOIN users u ON pr.requested_by = u.user_id " &
-                    "WHERE pr.status = 'Approved' " &
+                    "WHERE pr.status = 'Approved'" & StockRequests.PrOnly(conn, "pr") &
                     "ORDER BY pr.created_at DESC " &
                     "LIMIT 8", conn)
                     Using rdr = cmd.ExecuteReader()

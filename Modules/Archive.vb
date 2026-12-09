@@ -312,6 +312,13 @@ Public Module Archive
     Private Sub AfterRestore(conn As MySqlConnection, tx As MySqlTransaction,
                              table As String, row As Dictionary(Of String, Object))
         Select Case table
+            Case "purchase_requests"
+                ' A PR made from Stock Requests: removing it handed them back
+                ' to Procurement; with the PR and its links back they are
+                ' converted again.
+                If row.ContainsKey("request_id") AndAlso row("request_id") IsNot Nothing Then
+                    StockRequests.AfterPrRestored(conn, tx, Convert.ToInt32(row("request_id")))
+                End If
             Case "quotations"
                 ' Deleting a request's last quote handed the request back to
                 ' 'Approved'. With a quote on it again it is 'Quoted'.

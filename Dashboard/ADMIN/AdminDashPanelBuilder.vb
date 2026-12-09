@@ -235,7 +235,8 @@ Public Class AdminDashPanelBuilder
                 ' Purchase requests only reach Procurement once the admin
                 ' approves them, so the waiting ones are the admin's to-do.
                 Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) FROM purchase_requests WHERE status = 'Pending'", conn)
+                    "SELECT COUNT(*) FROM purchase_requests pr WHERE pr.status = 'Pending'" &
+                    StockRequests.PrOnly(conn, "pr"), conn)
                     _pendingRequests = SafeInt(cmd.ExecuteScalar())
                 End Using
             End Using

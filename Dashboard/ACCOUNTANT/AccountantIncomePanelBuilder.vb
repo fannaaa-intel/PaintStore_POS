@@ -47,9 +47,12 @@ Public Class AccountantIncomePanelBuilder
         Public Total As Decimal
     End Class
 
+    ' One delivery received by Inventory (PurchaseCost.Receipts): a purchase
+    ' is an expense when the goods arrive, at the accepted units' cost.
     Private Class ExpenseRow
         Public PoNo As String
-        Public OrderDate As DateTime
+        Public OrderDate As DateTime          ' the date RECEIVED
+        Public Units As Integer
         Public Supplier As String
         Public Status As String
         Public TotalCost As Decimal
@@ -100,7 +103,6 @@ Public Class AccountantIncomePanelBuilder
         _loadError = ""   ' FIX 2: reset each load
 
         Dim dateWhere As String = BuildDateWhere()
-        Dim poDateWhere As String = BuildPoDateWhere()
 
         Try
             Using conn = Db.GetConnection()
@@ -131,26 +133,22 @@ Public Class AccountantIncomePanelBuilder
                     End Using
                 End Using
 
-                ' ── Expense rows — FIX 6: exclude Cancelled ──
-                Using cmd As New MySqlCommand(
-                    "SELECT po.po_no, po.order_date, s.name AS sname, " &
-                    "po.status, po.total_cost " &
-                    "FROM purchase_orders po " &
-                    "JOIN suppliers s ON po.supplier_id = s.supplier_id " &
-                    "WHERE po.status <> 'Cancelled'" & poDateWhere &
-                    " ORDER BY po.order_date DESC", conn)
-                    Using rdr = cmd.ExecuteReader()
-                        While rdr.Read()
-                            _expenseRows.Add(New ExpenseRow With {
-                                .PoNo = rdr("po_no").ToString(),
-                                .OrderDate = Convert.ToDateTime(rdr("order_date")),
-                                .Supplier = rdr("sname").ToString(),
-                                .Status = rdr("status").ToString(),
-                                .TotalCost = Convert.ToDecimal(rdr("total_cost"))
-                            })
-                        End While
-                    End Using
-                End Using
+                ' ── Expense rows: deliveries received in the period ──
+                ' A purchase is an expense only once Inventory receives it
+                ' (accepted units x PO unit cost, dated when received); a
+                ' Draft or Ordered PO costs nothing yet. PurchaseCost.vb.
+                Dim receipts = PurchaseCost.Receipts(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                For i As Integer = receipts.Count - 1 To 0 Step -1
+                    Dim rc = receipts(i)
+                    _expenseRows.Add(New ExpenseRow With {
+                        .PoNo = rc.PoNo,
+                        .OrderDate = rc.ReceivedAt,
+                        .Supplier = rc.SupplierName,
+                        .Status = rc.PoStatus,
+                        .Units = rc.Units,
+                        .TotalCost = rc.Value
+                    })
+                Next
 
                 ' ── Totals ──
                 Using cmd As New MySqlCommand(
@@ -159,12 +157,8 @@ Public Class AccountantIncomePanelBuilder
                     _totalIncome = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
 
-                ' FIX 6: exclude Cancelled from expense total
-                Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_cost),0) FROM purchase_orders " &
-                    "WHERE status <> 'Cancelled'" & poDateWhere, conn)
-                    _totalExpenses = Convert.ToDecimal(cmd.ExecuteScalar())
-                End Using
+                ' Received purchase cost - the one rule (PurchaseCost.vb).
+                _totalExpenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
 
                 ' Refunds for the same period. Sales are stored gross, so money
                 ' handed back has to come off the top or Net Profit reports a
@@ -426,9 +420,9 @@ Public Class AccountantIncomePanelBuilder
         Else
             labels = {
                 MakeColLabel("PO NO.", New Point(24, 13)),
-                MakeColLabel("ORDERED", New Point(0, 13)),
+                MakeColLabel("RECEIVED", New Point(0, 13)),
                 MakeColLabel("SUPPLIER", New Point(0, 13)),
-                MakeColLabel("DELIVERY", New Point(0, 13)),
+                MakeColLabel("PO STATUS", New Point(0, 13)),
                 MakeColLabel("TOTAL COST", New Point(0, 13), AnchorStyles.Top Or AnchorStyles.Right)
             }
             hdr.Controls.AddRange(labels)
@@ -500,7 +494,7 @@ Public Class AccountantIncomePanelBuilder
             "Gross sales, less " & Peso & _totalRefunds.ToString("N2") & " refunded",
             "From completed sales")
         Dim c1 = MakeKpiCard("Total Income", Peso & (_totalIncome - _totalRefunds).ToString("N2"), MintPrimary, incomeSub)
-        Dim c2 = MakeKpiCard("Total Expenses", Peso & _totalExpenses.ToString("N2"), AccentOrange, "From purchase orders (excl. cancelled)")
+        Dim c2 = MakeKpiCard("Total Expenses", Peso & _totalExpenses.ToString("N2"), AccentOrange, "Goods received from suppliers")
         Dim c3 = MakeKpiCard("Net Profit", netSign & Peso & Math.Abs(net).ToString("N2"), netColor, netSub)
 
         c1.Margin = New Padding(0, 0, 6, 0)
@@ -843,12 +837,13 @@ Public Class AccountantIncomePanelBuilder
             Sub()
                 Dim sb As New System.Text.StringBuilder()
                 sb.AppendLine($"PO No.     : {row.PoNo}")
-                sb.AppendLine($"Ordered    : {row.OrderDate:MMM dd, yyyy}")
+                sb.AppendLine($"Received   : {row.OrderDate:MMM dd, yyyy  h:mm tt}")
                 sb.AppendLine($"Supplier   : {row.Supplier}")
-                sb.AppendLine($"Delivery   : {row.Status}")
-                sb.AppendLine($"Total Cost : {Peso}{row.TotalCost:N2}")
+                sb.AppendLine($"Units      : {row.Units:N0} accepted")
+                sb.AppendLine($"PO status  : {row.Status}")
+                sb.AppendLine($"Cost       : {Peso}{row.TotalCost:N2}")
                 AppModal.Show(sb.ToString(),
-                              caption:=$"PO Details — {row.PoNo}",
+                              caption:=$"Delivery — {row.PoNo}",
                               buttons:=MessageBoxButtons.OK,
                               icon:=MessageBoxIcon.Information)
             End Sub

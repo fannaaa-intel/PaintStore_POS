@@ -65,6 +65,7 @@ Public Class ProcurementReportsPanelBuilder
 
     ' Transaction kinds — also the Type filter entries.
     Private Const K_REQUEST As String = "Purchase Request"
+    Private Const K_STOCKREQ As String = "Stock Request"
     Private Const K_QUOTE As String = "Price Quotation"
     Private Const K_PO As String = "Purchase Order"
     Private Const K_DELIVERY As String = "Delivery"
@@ -172,12 +173,37 @@ Public Class ProcurementReportsPanelBuilder
             T("'" & K_REQUEST & "'") & " AS kind, " &
             T("COALESCE(u.full_name, '-')") & " AS party, " &
             T("CONCAT((SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.request_id = pr.request_id), " &
-              "' product(s), ', (SELECT COALESCE(SUM(pri.qty_requested),0) FROM purchase_request_items pri " &
-              "WHERE pri.request_id = pr.request_id), ' unit(s)')") & " AS details, " &
+              "' product(s), ', (SELECT COALESCE(SUM(" & PrLines.EffectiveQtySql(conn) & "),0) FROM purchase_request_items pri " &
+              "WHERE pri.request_id = pr.request_id), ' unit(s)', " &
+              "IF(pr.status IN ('Approved','Quoted','Converted') AND " & PrLines.PartialSql(conn, "pr") & ", " &
+              "CONCAT(' - partially approved', COALESCE((SELECT CONCAT('; removed: ', GROUP_CONCAT(rp.name SEPARATOR ', ')) " &
+              "FROM purchase_request_items ri JOIN products rp ON rp.product_id = ri.product_id " &
+              "WHERE ri.request_id = pr.request_id" & PrLines.RemovedOnly(conn, "ri") & "), '')), ''))") & " AS details, " &
             T("pr.status") & " AS status, NULL AS amount, " &
             T("COALESCE((SELECT GROUP_CONCAT(p.name SEPARATOR ' ') FROM purchase_request_items pri " &
               "JOIN products p ON p.product_id = pri.product_id WHERE pri.request_id = pr.request_id), '')") & " AS extra " &
-            "FROM purchase_requests pr LEFT JOIN users u ON u.user_id = pr.requested_by")
+            "FROM purchase_requests pr LEFT JOIN users u ON u.user_id = pr.requested_by " &
+            "WHERE 1 = 1" & StockRequests.PrOnly(conn, "pr"))
+
+        ' Inventory's Stock Requests (migration 28): their own kind, with the
+        ' PR each one became, so the trail reads Stock Request -> PR -> PO.
+        If StockRequests.HasRequestType(conn) Then
+            _kinds.Add(K_STOCKREQ)
+            parts.Add(
+                "SELECT pr.created_at, 0, pr.request_id, " &
+                T("CONCAT('REQ-', LPAD(pr.request_id, 4, '0'))") & ", " &
+                T("'" & K_STOCKREQ & "'") & ", " &
+                T("COALESCE(u.full_name, '-')") & ", " &
+                T("CONCAT((SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.request_id = pr.request_id), " &
+                  "' product(s), ', (SELECT COALESCE(SUM(pri.qty_requested),0) FROM purchase_request_items pri " &
+                  "WHERE pri.request_id = pr.request_id), ' unit(s)', " &
+                  "COALESCE(CONCAT(' -> ', " & StockRequests.LinkedPrsSql(conn, "pr") & "), ''))") & ", " &
+                T("IF(pr.status = 'Converted', 'Converted to PR', pr.status)") & ", NULL, " &
+                T("COALESCE((SELECT GROUP_CONCAT(p.name SEPARATOR ' ') FROM purchase_request_items pri " &
+                  "JOIN products p ON p.product_id = pri.product_id WHERE pri.request_id = pr.request_id), '')") & " " &
+                "FROM purchase_requests pr LEFT JOIN users u ON u.user_id = pr.requested_by " &
+                "WHERE pr.request_type = 'Stock Request'")
+        End If
 
         If TableExists(conn, "quotations") Then
             _kinds.Add(K_QUOTE)
@@ -221,7 +247,11 @@ Public Class ProcurementReportsPanelBuilder
                 "SELECT gi.recorded_at, gi.po_id, gi.issue_id, " & T("po.po_no") & ", " &
                 T("'" & K_ISSUE & "'") & ", " & T("s.name") & ", " &
                 T("CONCAT(p.name, ': ', gi.issue_type, ' ', gi.qty, IF(gi.details IS NULL, '', CONCAT(' - ', gi.details)))") & ", " &
-                T("gi.action_taken") & ", NULL, " & T("p.sku") & " " &
+                T(If(SupplierPayments.ColumnExists(conn, "goods_receipt_issues", "status"),
+                     "CONCAT(gi.action_taken, ' / ', gi.status)", "gi.action_taken")) & ", NULL, " &
+                T("CONCAT(p.sku, ' ', COALESCE(" &
+                  If(SupplierPayments.ColumnExists(conn, "goods_receipt_issues", "resolution_note"), "gi.resolution_note", "NULL") &
+                  ", ''))") & " " &
                 "FROM goods_receipt_issues gi JOIN purchase_orders po ON po.po_id = gi.po_id " &
                 "JOIN suppliers s ON s.supplier_id = po.supplier_id " &
                 "JOIN products p ON p.product_id = gi.product_id")
@@ -652,7 +682,7 @@ Public Class ProcurementReportsPanelBuilder
     End Sub
 
     Private Shared Function BuildDataRow(r As TxnRow) As Panel
-        Dim canOpen As Boolean = r.PoId > 0 OrElse r.Kind = K_REQUEST
+        Dim canOpen As Boolean = r.PoId > 0 OrElse r.Kind = K_REQUEST OrElse r.Kind = K_STOCKREQ
         Dim p As New BufferedPanel With {
             .Height = ROW_H, .BackColor = Theme.Clear,
             .Cursor = If(canOpen, Cursors.Hand, Cursors.Default)
@@ -769,6 +799,14 @@ Public Class ProcurementReportsPanelBuilder
     End Function
 
     Private Shared Function StatusColor(r As TxnRow) As Color
+        ' Delivery problems read "<action> / <settlement status>" (migration 28c).
+        If r.Kind = K_ISSUE AndAlso r.Status.Contains(" / ") Then
+            Select Case r.Status.Substring(r.Status.IndexOf(" / ") + 3)
+                Case DeliveryIssues.STATUS_OPEN : Return AccentRed
+                Case DeliveryIssues.STATUS_RETURNED : Return AccentAmber
+                Case Else : Return MintDeep
+            End Select
+        End If
         Select Case r.Status
             Case "Rejected", "Cancelled", "Return to Supplier", "With defect / short", "Expired"
                 Return AccentRed

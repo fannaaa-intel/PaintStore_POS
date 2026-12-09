@@ -34,9 +34,11 @@ Public Class AccountantReportsPanelBuilder
 
     Private Shared _revenue As Decimal
     Private Shared _returns As Decimal
-    Private Shared _poCost As Decimal
     Private Shared _cogs As Decimal
+    ' Accounts Payable: goods RECEIVED and not yet paid for (PurchaseCost).
     Private Shared _unpaidPos As Decimal
+    ' Advances to suppliers: paid before the goods arrived (an asset).
+    Private Shared _advances As Decimal
     Private Shared _stockValue As Decimal
     Private Shared _trialRows As New List(Of (Account As String, Debit As Decimal, Credit As Decimal))
 
@@ -69,8 +71,8 @@ Public Class AccountantReportsPanelBuilder
     '  DATA
     ' =========================================================================
     Private Shared Sub LoadData()
-        _revenue = 0 : _returns = 0 : _poCost = 0
-        _cogs = 0 : _unpaidPos = 0 : _stockValue = 0
+        _revenue = 0 : _returns = 0
+        _cogs = 0 : _unpaidPos = 0 : _advances = 0 : _stockValue = 0
 
         Dim fromVal As DateTime = _dateFrom.Date
         Dim toVal As DateTime = _dateTo.Date.AddDays(1).AddSeconds(-1)
@@ -102,30 +104,17 @@ Public Class AccountantReportsPanelBuilder
                     _returns = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
 
-                Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_cost),0) FROM purchase_orders " &
-                    "WHERE status = 'Received' AND order_date BETWEEN @from AND @to", conn)
-                    cmd.Parameters.AddWithValue("@from", fromVal)
-                    cmd.Parameters.AddWithValue("@to", toVal)
-                    _poCost = Convert.ToDecimal(cmd.ExecuteScalar())
-                End Using
-
                 ' Cost of Goods Sold, the same rule as the Dashboard and Trial
                 ' Balance. (This query used to cost voided and held sales too,
                 ' because it had no status filter.)
                 _cogs = AccountantPeriod.CostOfGoodsSold(conn, _dateFrom, _dateTo)
 
-                ' Same rule as the Payables screen's "Unpaid": an order placed
-                ' with a supplier and not yet settled, as of the report date.
-                Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_cost),0) FROM purchase_orders " &
-                    "WHERE status IN ('Ordered','Partially Received','Received') " &
-                    "AND order_date <= @to" &
-                    If(AccountantPayablesPanelBuilder.HasPaidAtColumn(conn),
-                       " AND (paid_at IS NULL OR paid_at > @to)", " AND status <> 'Received'"), conn)
-                    cmd.Parameters.AddWithValue("@to", toVal)
-                    _unpaidPos = Convert.ToDecimal(cmd.ExecuteScalar())
-                End Using
+                ' Accounts Payable is owed only for goods RECEIVED (the same
+                ' rule as the Payables screen and the Ledger); money paid before
+                ' delivery is an advance to the supplier. As of the report date.
+                Dim ap = PurchaseCost.PayablesAsOf(conn, _dateTo)
+                _unpaidPos = ap.Payable
+                _advances = ap.Advance
 
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(stock_qty * unit_price),0) " &
@@ -714,7 +703,7 @@ Public Class AccountantReportsPanelBuilder
 
         Dim netRevenue As Decimal = _revenue - _returns
         Dim cashFromSales As Decimal = netRevenue
-        Dim totalAssets As Decimal = cashFromSales + _stockValue
+        Dim totalAssets As Decimal = cashFromSales + _stockValue + _advances
         Dim totalLiab As Decimal = _unpaidPos
         Dim netEquity As Decimal = totalAssets - totalLiab
 
@@ -741,6 +730,7 @@ Public Class AccountantReportsPanelBuilder
         Dim assetData() As (String, Decimal, Boolean) = {
             ("Cash from Sales (Net Revenue)", cashFromSales, False),
             ("Stock Value (Active Products)", _stockValue, False),
+            ("Advances to Suppliers (paid before delivery)", _advances, False),
             ("Total Assets", totalAssets, True)
         }
         For Each r In assetData
@@ -770,7 +760,7 @@ Public Class AccountantReportsPanelBuilder
         y += SECTION_H
 
         Dim liabData() As (String, Decimal, Boolean) = {
-            ("Unpaid Purchase Orders", _unpaidPos, False),
+            ("Accounts Payable (goods received, unpaid)", _unpaidPos, False),
             ("Total Liabilities", totalLiab, True)
         }
         For Each r In liabData
@@ -966,17 +956,18 @@ Public Class AccountantReportsPanelBuilder
                 doc.PeriodLabel = "As of"
                 doc.PeriodValue = _dateTo.ToString("MMMM d, yyyy")
                 Dim net As Decimal = _revenue - _returns
-                Dim totA As Decimal = net + _stockValue
+                Dim totA As Decimal = net + _stockValue + _advances
                 Dim totL As Decimal = _unpaidPos
                 Dim equity As Decimal = totA - totL
 
                 doc.Rows.Add(ReportPrinter.Section("Assets"))
                 doc.Rows.Add(ReportPrinter.Data("Cash from Sales (Net Revenue)", Peso & net.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Data("Stock Value (Active Products)", Peso & _stockValue.ToString("N2")))
+                doc.Rows.Add(ReportPrinter.Data("Advances to Suppliers (paid before delivery)", Peso & _advances.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Total("Total Assets", Peso & totA.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Spacer())
                 doc.Rows.Add(ReportPrinter.Section("Liabilities"))
-                doc.Rows.Add(ReportPrinter.Data("Unpaid Purchase Orders", Peso & _unpaidPos.ToString("N2")))
+                doc.Rows.Add(ReportPrinter.Data("Accounts Payable (goods received, unpaid)", Peso & _unpaidPos.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Total("Total Liabilities", Peso & totL.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Spacer())
                 doc.Rows.Add(ReportPrinter.Section("Equity"))

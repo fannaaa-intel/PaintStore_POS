@@ -8,6 +8,7 @@ Public Class INVENTORY_STAFF
     Private _btnSettings As Button          ' pinned above Logout
     Private _btnHistory As Button           ' Transaction History
     Private _btnReports As Button           ' Reports
+    Private _btnReceive As Button           ' Receive Goods (moved from Procurement, Dec 2026)
     Private _lowStockCount As Integer = -1  ' red badge on Low Stock Alerts + the bell
 
     ' ── Shift reference (kept for HomePanelBuilder parity) ───────────────────────
@@ -40,6 +41,8 @@ Public Class INVENTORY_STAFF
         ' Built in code rather than in the designer file.
         _btnHistory = New Button With {.Name = "history", .Text = "Transaction History"}
         _btnReports = New Button With {.Name = "reports", .Text = "Reports"}
+        _btnReceive = New Button With {.Name = "receive", .Text = "Receive Goods"}
+        AddHandler _btnReceive.Click, AddressOf receive_Click
         AddHandler _btnHistory.Click, AddressOf history_Click
         AddHandler _btnReports.Click, AddressOf reports_Click
 
@@ -64,6 +67,7 @@ Public Class INVENTORY_STAFF
              New NavEntry(itemList, "Item List", Icons.List, "Stock"),
              New NavEntry(stockLevels, "Stock Levels", Icons.Chart, "Stock"),
              New NavEntry(stockAdjustment, "Stock Adjustment", Icons.Sync, "Stock"),
+             New NavEntry(_btnReceive, "Receive Goods", Icons.Box, "Stock"),
              New NavEntry(putAway, "Incoming Stock", Icons.Truck, "Stock"),
              New NavEntry(lowStock, "Low Stock Alerts", Icons.Warning, "Stock"),
              New NavEntry(_btnHistory, "Transaction History", Icons.History, "Records"),
@@ -159,6 +163,29 @@ Public Class INVENTORY_STAFF
         MainContainer.SuspendLayout()
         ScreenHost.Clear(MainContainer)
         InventoryStockAdjustmentPanelBuilder.LoadStockAdjustment(MainContainer, productId)
+        MainContainer.ResumeLayout()
+        MainContainer.Refresh()
+    End Sub
+
+    ' Receive Goods: Inventory checks deliveries in against their PO (the
+    ' same screen Procurement used to have). Put Away stays a separate step.
+    Private Sub receive_Click(sender As Object, e As EventArgs)
+        SetActive(_btnReceive)
+        InventoryHomePanelBuilder.StopTimer()
+        MainContainer.SuspendLayout()
+        ScreenHost.Clear(MainContainer)
+        ProcurementReceivePanelBuilder.LoadReceive(MainContainer)
+        MainContainer.ResumeLayout()
+        MainContainer.Refresh()
+    End Sub
+
+    ' Opens Receive Goods with one PO pre-loaded.
+    Public Sub OpenReceiveForPO(poId As Integer)
+        SetActive(_btnReceive)
+        InventoryHomePanelBuilder.StopTimer()
+        MainContainer.SuspendLayout()
+        ScreenHost.Clear(MainContainer)
+        ProcurementReceivePanelBuilder.LoadReceiveForPO(MainContainer, poId)
         MainContainer.ResumeLayout()
         MainContainer.Refresh()
     End Sub

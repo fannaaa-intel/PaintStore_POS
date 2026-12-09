@@ -10,9 +10,11 @@ Public Class PROCUREMENT_STAFF
     Private _btnReports As Button
     Private _btnRequests As Button
     Private _btnPayments As Button
+    Private _btnIssues As Button            ' Delivery Issues (supplier problems to settle)
     Private _lowStockCount As Integer = -1  ' red badge on Stock Level + the bell
 
-    ' NOTE: Nav, dashboard, purchaseOrders, suppliers, quotations, receiveGoods,
+    ' NOTE: Nav, dashboard, purchaseOrders, suppliers, quotations, receiveGoods
+    '       (no longer on the menu; Inventory receives),
     '       deliveryTracking, logout and InitializeComponent live in
     '       PROCUREMENT_STAFF.Designer.vb. The buttons stay (their Click
     '       handlers below do the work) but are hidden: ShellChrome draws the
@@ -47,6 +49,8 @@ Public Class PROCUREMENT_STAFF
         AddHandler _btnRequests.Click, AddressOf requests_Click
         AddHandler _btnPayments.Click, AddressOf payments_Click
         AddHandler _btnReports.Click, AddressOf reports_Click
+        _btnIssues = New Button With {.Name = "issues", .Text = "Delivery Issues"}
+        AddHandler _btnIssues.Click, AddressOf issues_Click
 
         ' ── SETTINGS ────────────────────────────────────────────────────────────
         ' Settings holds My Account (with Change Password) and My Activity for
@@ -71,8 +75,8 @@ Public Class PROCUREMENT_STAFF
              New NavEntry(purchaseOrders, "Purchase Orders", Icons.Document, "Purchasing"),
              New NavEntry(suppliers, "Suppliers", Icons.Contact, "Purchasing"),
              New NavEntry(quotations, "Price Quotations", Icons.Calculator, "Purchasing"),
-             New NavEntry(receiveGoods, "Receive Goods", Icons.Box, "Receiving"),
-             New NavEntry(deliveryTracking, "Delivery Tracking", Icons.Truck, "Receiving"),
+             New NavEntry(deliveryTracking, "Delivery Tracking", Icons.Truck, "Deliveries"),
+             New NavEntry(_btnIssues, "Delivery Issues", Icons.Warning, "Deliveries"),
              New NavEntry(_btnPayments, "Payment Records", Icons.Card, "Records"),
              New NavEntry(_btnReports, "Reports", Icons.Page, "Records")},
             New NavEntry(_btnSettings, "Settings", Icons.Settings),
@@ -94,6 +98,8 @@ Public Class PROCUREMENT_STAFF
         _chrome.SetActive(btn)
         _lowStockCount = LowStockAlert.CountLowStock()
         _chrome.SetBadge(_btnStockLevel, _lowStockCount)
+        ' Problems Inventory recorded that still need the supplier.
+        _chrome.SetBadge(_btnIssues, DeliveryIssues.OpenCount())
     End Sub
 
     ' ===========================================================================
@@ -201,25 +207,23 @@ Public Class PROCUREMENT_STAFF
         MainContainer.Refresh()
     End Sub
 
-    Private Sub receiveGoods_Click(sender As Object, e As EventArgs) Handles receiveGoods.Click
+    ' Receive Goods moved to the Inventory menu (Dec 2026): Inventory checks
+    ' deliveries in; Procurement follows them in Delivery Tracking and settles
+    ' supplier problems in Delivery Issues.
+
+    Private Sub issues_Click(sender As Object, e As EventArgs)
         If Not ProcurementPOPanelBuilder.ConfirmLeaveNewPO() Then Return
-        SetActive(receiveGoods)
+        SetActive(_btnIssues)
         MainContainer.SuspendLayout()
         ScreenHost.Clear(MainContainer)
-        ProcurementReceivePanelBuilder.LoadReceive(MainContainer)
+        ProcurementIssuesPanelBuilder.LoadIssues(MainContainer)
         MainContainer.ResumeLayout()
         MainContainer.Refresh()
     End Sub
 
-    ' Opens Receive Goods with a specific PO pre-loaded — called from the
-    ' Delivery Tracking screen's "Go to Receive" link.
-    Public Sub OpenReceiveForPO(poId As Integer)
-        SetActive(receiveGoods)
-        MainContainer.SuspendLayout()
-        ScreenHost.Clear(MainContainer)
-        ProcurementReceivePanelBuilder.LoadReceiveForPO(MainContainer, poId)
-        MainContainer.ResumeLayout()
-        MainContainer.Refresh()
+    ' Recounts the Delivery Issues badge after one is settled.
+    Public Sub RefreshIssueBadge()
+        _chrome.SetBadge(_btnIssues, DeliveryIssues.OpenCount())
     End Sub
 
     Private Sub deliveryTracking_Click(sender As Object, e As EventArgs) Handles deliveryTracking.Click

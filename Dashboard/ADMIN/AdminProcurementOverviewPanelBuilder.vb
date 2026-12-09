@@ -322,9 +322,13 @@ Public Class AdminProcurementOverviewPanelBuilder
                "LEFT JOIN users u ON u.user_id = pr.requested_by "
     End Function
 
+    ' Only PRs reach the admin. Inventory's Stock Requests are Procurement's
+    ' to convert or reject (StockRequests.vb) and never appear here.
+    Private Shared _prOnly As String = " "
+
     Private Shared Function PrWhere() As String
-        If _statusFilter <> ALL_STATUS Then Return "WHERE pr.status = @st "
-        Return "WHERE 1 = 1 "
+        If _statusFilter <> ALL_STATUS Then Return "WHERE pr.status = @st" & _prOnly
+        Return "WHERE 1 = 1" & _prOnly
     End Function
 
     Private Shared Sub AddPrParams(cmd As MySqlCommand)
@@ -342,6 +346,7 @@ Public Class AdminProcurementOverviewPanelBuilder
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                _prOnly = StockRequests.PrOnly(conn, "pr")
 
                 Using cmd As New MySqlCommand(
                     "SELECT COUNT(*) AS n, " &

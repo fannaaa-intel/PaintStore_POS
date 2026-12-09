@@ -7,15 +7,25 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 '  ProcurementRequestsPanelBuilder  —  Procurement ▸ Purchase Requests
 '
-'  Every purchase request, from Inventory and from Procurement, newest first.
-'  Same rules as before: a request waits for the ADMIN to approve or reject it,
-'  and only approved requests can be ordered.
+'  Two tabs (StockRequests.vb has the flow):
 '
-'    + New Request    the request form (PurchaseRequestModal): purpose, products,
+'  STOCK REQUESTS FROM INVENTORY
+'    What Inventory asked for. Never seen by the admin.
+'    Tick box         pick one or more waiting Stock Requests.
+'    Create PR from selected / Create PR   the request form, pre-loaded with
+'                     their lines (same product merged); on send they are
+'                     linked to the PR and become Converted.
+'    Reject           with a reason, shown to Inventory.
+'
+'  MY PURCHASE REQUESTS (PR)
+'    Procurement's PRs. A PR waits for the ADMIN to approve or reject it, and
+'    only approved PRs can be quoted or ordered.
+'    + New PR         the request form (PurchaseRequestModal): purpose, products,
 '                     quantities and estimated unit costs. Sent for approval.
-'    Row click        the request in full (RequestReviewModal, read-only here).
-'    Create PO        on an Approved request: opens the New PO form with it.
-'    Edit / Remove    on the user's own request while it is still Pending.
+'    Create PO        on an Approved PR: opens the New PO form with it.
+'    Edit / Remove    on the user's own PR while it is still Pending.
+'
+'  Row click shows the request in full (RequestReviewModal, read-only here).
 '
 '  Search (request no., person, purpose, product), From / To (date sent) and a
 '  Status filter narrow the list. Same frame as Procurement ▸ Reports.
@@ -55,9 +65,19 @@ Public Class ProcurementRequestsPanelBuilder
 
     Private Const ALL_STATUSES As String = "All statuses"
     ' Filter label -> stored status. "Ordered" reads better than "Converted".
-    Private Shared ReadOnly StatusFilters As String(,) = {
+    Private Shared ReadOnly PrStatusFilters As String(,) = {
         {"Pending", "Pending"}, {"Approved", "Approved"}, {"Rejected", "Rejected"},
         {"Quoted", "Quoted"}, {"Ordered", "Converted"}}
+    Private Shared ReadOnly StockStatusFilters As String(,) = {
+        {"Waiting", "Pending"}, {"Converted to PR", "Converted"}, {"Rejected", "Rejected"}}
+
+    Private Const TAB_STOCK As Integer = 0
+    Private Const TAB_PR As Integer = 1
+    Private Shared ReadOnly TabNames As String() = {"Stock Requests from Inventory", "My Purchase Requests (PR)"}
+
+    Private Shared Function StatusFilters() As String(,)
+        Return If(_tab = TAB_STOCK, StockStatusFilters, PrStatusFilters)
+    End Function
 
     Private Class ReqRow
         Public RequestId As Integer
@@ -67,8 +87,13 @@ Public Class ProcurementRequestsPanelBuilder
         Public RequestedBy As String = ""
         Public Purpose As String = ""
         Public ItemCount As Integer
+        Public Removed As Integer             ' lines the admin removed
+        Public IsPartial As Boolean           ' approved only in part
         Public Units As Integer
         Public EstTotal As Decimal
+        Public RequestType As String = StockRequests.TypePr
+        Public LinkedPrId As Integer          ' Stock Request: the (first) PR it became
+        Public LinkedPrs As String = ""       ' e.g. "REQ-0009 Approved"
     End Class
 
     ' ── STATE ─────────────────────────────────────────────────────────────────
@@ -82,7 +107,13 @@ Public Class ProcurementRequestsPanelBuilder
     Private Shared _pageSize As Integer = MAX_PAGE_SIZE
     Private Shared _currentPage As Integer = 0
     Private Shared _totalRows As Integer = 0
-    Private Shared _nPending, _nApproved, _nRejected As Integer
+    Private Shared _nPending, _nApproved, _nRejected, _nConverted As Integer
+    Private Shared _tab As Integer = TAB_STOCK
+    ' Stock Requests ticked for "Create PR from selected".
+    Private Shared ReadOnly _selected As New HashSet(Of Integer)
+    Private Shared _typeSql As String = " "
+    Private Shared _hasLinks As Boolean
+    Private Shared _lblIntro As Label
     Private Shared _estOpen As Decimal
     Private Shared _reflowAttached As Boolean = False
     Private Shared _loadFailed As Boolean = False
@@ -104,6 +135,7 @@ Public Class ProcurementRequestsPanelBuilder
         _search = ""
         _status = ""
         _currentPage = 0
+        _selected.Clear()
 
         ComputePageSize()
         LoadData()
@@ -130,7 +162,7 @@ Public Class ProcurementRequestsPanelBuilder
     '  DATA
     ' =========================================================================
     Private Shared Function WhereClause(includeStatus As Boolean) As String
-        Dim sb As New System.Text.StringBuilder("WHERE pr.created_at >= @fromD AND pr.created_at < @toD ")
+        Dim sb As New System.Text.StringBuilder("WHERE pr.created_at >= @fromD AND pr.created_at < @toD" & _typeSql)
         If includeStatus AndAlso _status <> "" Then sb.Append("AND pr.status = @st ")
         If _search <> "" Then
             sb.Append("AND (CONCAT('REQ-', LPAD(pr.request_id, 4, '0')) LIKE @q " &
@@ -160,10 +192,12 @@ Public Class ProcurementRequestsPanelBuilder
                 conn.Open()
                 _hasPurpose = SupplierPayments.ColumnExists(conn, "purchase_requests", "purpose")
                 _hasLinePrice = SupplierPayments.ColumnExists(conn, "purchase_request_items", "unit_price")
+                _typeSql = If(_tab = TAB_STOCK, StockRequests.StockOnly(conn, "pr"), StockRequests.PrOnly(conn, "pr"))
+                _hasLinks = StockRequests.HasLinkTable(conn)
                 Const FROM_SQL As String =
                     "FROM purchase_requests pr LEFT JOIN users u ON u.user_id = pr.requested_by "
                 Dim estSql As String =
-                    "(SELECT COALESCE(SUM(pri.qty_requested * " & RequestReviewModal.EstPriceSql(_hasLinePrice) & "), 0) " &
+                    "(SELECT COALESCE(SUM(" & PrLines.EffectiveQtySql(conn) & " * " & RequestReviewModal.EstPriceSql(_hasLinePrice) & "), 0) " &
                     " FROM purchase_request_items pri JOIN products p ON p.product_id = pri.product_id " &
                     " WHERE pri.request_id = pr.request_id)"
 
@@ -171,8 +205,9 @@ Public Class ProcurementRequestsPanelBuilder
                 ' so they keep describing the whole period.
                 Using cmd As New MySqlCommand(
                     "SELECT SUM(pr.status = 'Pending') AS n_pend, SUM(pr.status = 'Approved') AS n_appr, " &
-                    "SUM(pr.status = 'Rejected') AS n_rej, " &
-                    "COALESCE(SUM(CASE WHEN pr.status IN ('Pending','Approved','Quoted') THEN " & estSql & " END), 0) AS est_open " &
+                    "SUM(pr.status = 'Rejected') AS n_rej, SUM(pr.status = 'Converted') AS n_conv, " &
+                    "COALESCE(SUM(CASE WHEN pr.status IN (" & If(_tab = TAB_STOCK, "'Pending'", "'Pending','Approved','Quoted'") &
+                    ") THEN " & estSql & " END), 0) AS est_open " &
                     FROM_SQL & WhereClause(False), conn)
                     AddParams(cmd)
                     Using rdr = cmd.ExecuteReader()
@@ -180,6 +215,7 @@ Public Class ProcurementRequestsPanelBuilder
                             _nPending = SafeInt(rdr("n_pend"))
                             _nApproved = SafeInt(rdr("n_appr"))
                             _nRejected = SafeInt(rdr("n_rej"))
+                            _nConverted = SafeInt(rdr("n_conv"))
                             _estOpen = SafeDec(rdr("est_open"))
                         End If
                     End Using
@@ -199,9 +235,16 @@ Public Class ProcurementRequestsPanelBuilder
                     "COALESCE(u.full_name, 'Unknown') AS reqby, COALESCE(pr.note, '') AS note, " &
                     If(_hasPurpose, "COALESCE(pr.purpose, '')", "''") & " AS purpose, " &
                     "(SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.request_id = pr.request_id) AS n_items, " &
-                    "(SELECT COALESCE(SUM(pri.qty_requested), 0) FROM purchase_request_items pri " &
+                    "(SELECT COALESCE(SUM(" & PrLines.EffectiveQtySql(conn) & "), 0) FROM purchase_request_items pri " &
                     " WHERE pri.request_id = pr.request_id) AS n_units, " &
-                    estSql & " AS est_total " &
+                    "(SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.request_id = pr.request_id" &
+                    If(PrLines.Has(conn), " AND pri.line_status = 'Removed'", " AND 1 = 0") & ") AS n_removed, " &
+                    "(pr.status IN ('Approved','Quoted','Converted') AND " & PrLines.PartialSql(conn, "pr") & ") AS is_partial, " &
+                    estSql & " AS est_total, " &
+                    StockRequests.TypeSql(conn, "pr") & " AS request_type, " &
+                    If(_hasLinks, "(SELECT MIN(l.pr_id) FROM pr_source_requests l WHERE l.stock_request_id = pr.request_id)", "NULL") &
+                    " AS linked_pr_id, " &
+                    "COALESCE(" & StockRequests.LinkedPrsSql(conn, "pr") & ", '') AS linked_prs " &
                     FROM_SQL & WhereClause(True) &
                     "ORDER BY pr.created_at DESC, pr.request_id DESC LIMIT @lim OFFSET @off", conn)
                     AddParams(cmd)
@@ -219,8 +262,13 @@ Public Class ProcurementRequestsPanelBuilder
                                 .RequestedBy = rdr("reqby").ToString(),
                                 .Purpose = purpose,
                                 .ItemCount = SafeInt(rdr("n_items")),
+                                .Removed = SafeInt(rdr("n_removed")),
+                                .IsPartial = SafeInt(rdr("is_partial")) <> 0,
                                 .Units = SafeInt(rdr("n_units")),
-                                .EstTotal = SafeDec(rdr("est_total"))
+                                .EstTotal = SafeDec(rdr("est_total")),
+                                .RequestType = rdr("request_type").ToString(),
+                                .LinkedPrId = SafeInt(rdr("linked_pr_id")),
+                                .LinkedPrs = rdr("linked_prs").ToString()
                             })
                         End While
                     End Using
@@ -229,7 +277,7 @@ Public Class ProcurementRequestsPanelBuilder
             _loadFailed = False
         Catch ex As Exception
             _totalRows = 0
-            _nPending = 0 : _nApproved = 0 : _nRejected = 0 : _estOpen = 0D
+            _nPending = 0 : _nApproved = 0 : _nRejected = 0 : _nConverted = 0 : _estOpen = 0D
             If Not _loadFailed Then
                 AppModal.Show("Could not load purchase requests:" & Environment.NewLine & ErrorLog.ForUser(ex),
                               "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -240,7 +288,7 @@ Public Class ProcurementRequestsPanelBuilder
 
     Private Shared Sub UpdateSummaryLabels()
         If _lblPending IsNot Nothing Then _lblPending.Text = _nPending.ToString("N0")
-        If _lblApproved IsNot Nothing Then _lblApproved.Text = _nApproved.ToString("N0")
+        If _lblApproved IsNot Nothing Then _lblApproved.Text = If(_tab = TAB_STOCK, _nConverted, _nApproved).ToString("N0")
         If _lblRejected IsNot Nothing Then _lblRejected.Text = _nRejected.ToString("N0")
         If _lblValue IsNot Nothing Then _lblValue.Text = Money(_estOpen)
     End Sub
@@ -305,19 +353,39 @@ Public Class ProcurementRequestsPanelBuilder
         Dim region As New Panel With {.BackColor = MintBg, .Height = PageKit.ActionRowH + 56}
 
         Dim titleBar As New Panel With {.Height = PageKit.ActionRowH, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lblIntro As Label = PageKit.IntroLabel("Requests from Inventory and Procurement. The admin approves them before they can be ordered.")
-        lblIntro.Location = New Point(SIDE_PAD, (PageKit.ActionRowH - lblIntro.PreferredHeight) \ 2)
-        titleBar.Controls.Add(lblIntro)
 
-        Dim btnNew As Button = MakeActionButton("+  New Request", 160, MintPrimary, MintDeep)
-        AddHandler btnNew.Click,
-            Sub()
-                If PurchaseRequestModal.Show() Then ReQuery()
-            End Sub
+        ' Stock Requests from Inventory | My Purchase Requests (PR)
+        Dim tabs As New FilterTabs(TabNames, _tab)
+        tabs.Size = New Size(tabs.NeededWidth, Theme.ButtonSmH)
+        tabs.Location = New Point(SIDE_PAD, (PageKit.ActionRowH - tabs.Height) \ 2)
+        AddHandler tabs.SelectedChanged, Sub(s, i) SwitchTab(i)
+        titleBar.Controls.Add(tabs)
+
+        _lblIntro = PageKit.IntroLabel(IntroText())
+        _lblIntro.Location = New Point(tabs.Right + Theme.S4, (PageKit.ActionRowH - _lblIntro.PreferredHeight) \ 2)
+        titleBar.Controls.Add(_lblIntro)
+
+        Dim btnNew As Button
+        If _tab = TAB_STOCK Then
+            btnNew = MakeActionButton("Create PR from selected", 200, MintPrimary, MintDeep)
+            AddHandler btnNew.Click, Sub() CreatePrFrom(_selected.ToList())
+        Else
+            btnNew = MakeActionButton("+  New PR", 160, MintPrimary, MintDeep)
+            AddHandler btnNew.Click,
+                Sub()
+                    If PurchaseRequestModal.Show() Then ReQuery()
+                End Sub
+        End If
         AddHandler titleBar.Resize,
             Sub()
                 btnNew.Location = New Point(titleBar.Width - btnNew.Width - SIDE_PAD,
                                             (titleBar.Height - btnNew.Height) \ 2)
+                ' The intro gives way to the button on a narrow window.
+                _lblIntro.AutoSize = False
+                _lblIntro.AutoEllipsis = True
+                _lblIntro.Height = _lblIntro.PreferredHeight
+                _introMaxW = Math.Max(0, btnNew.Left - _lblIntro.Left - Theme.S3)
+                _lblIntro.Width = Math.Min(_lblIntro.PreferredWidth, _introMaxW)
             End Sub
         titleBar.Controls.Add(btnNew)
 
@@ -372,13 +440,14 @@ Public Class ProcurementRequestsPanelBuilder
         x += boxTo.Width + 24
 
         addLabel("Status")
+        Dim filters As String(,) = StatusFilters()
         Dim names As New List(Of String) From {ALL_STATUSES}
-        For i As Integer = 0 To StatusFilters.GetLength(0) - 1
-            names.Add(StatusFilters(i, 0))
+        For i As Integer = 0 To filters.GetLength(0) - 1
+            names.Add(filters(i, 0))
         Next
         Dim boxStatus As Panel = FilterFields.MakeSelectField(names, 160, 0,
             Sub(i As Integer)
-                _status = If(i >= 1 AndAlso i <= StatusFilters.GetLength(0), StatusFilters(i - 1, 1), "")
+                _status = If(i >= 1 AndAlso i <= filters.GetLength(0), filters(i - 1, 1), "")
                 ReQuery()
             End Sub)
         boxStatus.Location = New Point(x, TOP_Y)
@@ -431,10 +500,15 @@ Public Class ProcurementRequestsPanelBuilder
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim c1 = MakeSummaryCard("Waiting for Approval", AccentAmber, "sent to the admin", _lblPending)
-        Dim c2 = MakeSummaryCard("Approved", MintDeep, "ready to order", _lblApproved)
-        Dim c3 = MakeSummaryCard("Rejected", AccentRed, "reason shown on the request", _lblRejected)
-        Dim c4 = MakeSummaryCard("Estimated Value", MintPrimary, "waiting, approved or quoted", _lblValue)
+        Dim stock As Boolean = (_tab = TAB_STOCK)
+        Dim c1 = MakeSummaryCard(If(stock, "Waiting for You", "Waiting for Approval"), AccentAmber,
+                                 If(stock, "sent by Inventory", "sent to the admin"), _lblPending)
+        Dim c2 = MakeSummaryCard(If(stock, "Converted to PR", "Approved"), MintDeep,
+                                 If(stock, "made into a purchase request", "ready to order"), _lblApproved)
+        Dim c3 = MakeSummaryCard("Rejected", AccentRed,
+                                 If(stock, "reason shown to Inventory", "reason shown on the request"), _lblRejected)
+        Dim c4 = MakeSummaryCard("Estimated Value", MintPrimary,
+                                 If(stock, "still waiting", "waiting, approved or quoted"), _lblValue)
         c1.Margin = New Padding(0)
         c2.Margin = New Padding(0)
         c3.Margin = New Padding(0)
@@ -465,7 +539,7 @@ Public Class ProcurementRequestsPanelBuilder
         AddHandler hdr.Resize,
             Sub()
                 Dim w = hdr.Width
-                labels(0).Left = 24
+                labels(0).Left = If(_tab = TAB_STOCK, 48, 24)
                 labels(1).Left = CInt(w * X_REF)
                 labels(2).Left = CInt(w * X_BY)
                 labels(3).Left = CInt(w * X_PURPOSE)
@@ -498,7 +572,8 @@ Public Class ProcurementRequestsPanelBuilder
         If _rows.Count = 0 Then
             _scrollHost.Controls.Add(BuildEmptyRow(
                 If(_loadFailed, "The requests could not be loaded.",
-                   "No purchase requests match these filters. Use + New Request to send one.")))
+                   If(_tab = TAB_STOCK, "No stock requests from Inventory match these filters.",
+                      "No purchase requests match these filters. Use + New PR to send one."))))
         Else
             Dim y As Integer = 4
             For Each r In _rows
@@ -525,8 +600,13 @@ Public Class ProcurementRequestsPanelBuilder
         Next
     End Sub
 
-    Private Shared Function StatusLabel(status As String) As String
-        Return If(status = "Converted", "Ordered", status)
+    Private Shared Function StatusLabel(r As ReqRow) As String
+        ' Short words in the list: the tab already says whose request it is.
+        If r.RequestType = StockRequests.TypeStock Then
+            If r.Status = "Pending" Then Return "Waiting"
+            If r.Status = "Converted" Then Return "Converted"
+        End If
+        Return RequestReviewModal.StatusText(r.RequestType, r.Status)
     End Function
 
     Private Shared Function BuildDataRow(r As ReqRow) As Panel
@@ -562,21 +642,51 @@ Public Class ProcurementRequestsPanelBuilder
                                      Theme.Semibold(10),
                                      If(r.Purpose = "", FaintText, MintDark))
         lblPurpose.AutoSize = False : lblPurpose.AutoEllipsis = True : lblPurpose.Height = 20
-        Dim lblItems As Label = mk(r.ItemCount & If(r.ItemCount = 1, " product", " products") & ",  " &
-                                   r.Units.ToString("N0") & If(r.Units = 1, " unit", " units"),
-                                   Theme.Regular(9), FaintText)
+        Dim lblItems As Label = mk(r.ItemCount & If(r.ItemCount = 1, " product", " products") &
+                                   If(r.Removed > 0, " (" & r.Removed & " removed)", "") & ",  " &
+                                   r.Units.ToString("N0") & If(r.Units = 1, " unit", " units") &
+                                   If(r.IsPartial, "   " & ChrW(8226) & "   Partially approved", ""),
+                                   Theme.Regular(9), If(r.IsPartial, Theme.WarningText, FaintText))
 
         Dim lblTotal As Label = mk(Money(r.EstTotal), Theme.Bold(11), MintDark)
 
         Dim bc = RequestReviewModal.BadgeColors(r.Status)
-        Dim badge As New StatusBadge With {.Text = StatusLabel(r.Status), .BadgeTone = PageKit.ToneOf(bc.fore)}
+        Dim badge As New StatusBadge With {.Text = StatusLabel(r), .BadgeTone = PageKit.ToneOf(bc.fore)}
 
         p.Controls.AddRange({lblDate, lblTime, lblRef, lblBy, lblPurpose, lblItems, lblTotal, badge})
+
+        ' Stock tab: a tick box on each waiting request, for Create PR from selected.
+        Dim chk As AppCheckBox = Nothing
+        If _tab = TAB_STOCK AndAlso r.Status = "Pending" Then
+            chk = New AppCheckBox With {.Size = New Size(22, 24), .Checked = _selected.Contains(r.RequestId), .TabStop = False}
+            Dim capChk As AppCheckBox = chk
+            AddHandler chk.CheckedChanged,
+                Sub()
+                    If capChk.Checked Then _selected.Add(r.RequestId) Else _selected.Remove(r.RequestId)
+                    UpdateIntro()
+                End Sub
+            p.Controls.Add(chk)
+        End If
+        Dim leftX As Integer = If(_tab = TAB_STOCK, 48, 24)
 
         ' ── Actions ─────────────────────────────────────────────────────────
         Dim actions As New List(Of Label)
         Dim isMine As Boolean = (r.RequestedById = Session.CurrentUserId)
-        If r.Status = "Approved" Then
+        If r.RequestType = StockRequests.TypeStock Then
+            If r.Status = "Pending" Then
+                Dim lnkPr As Label = MakeLink("Create PR", MintPrimary)
+                AddHandler lnkPr.Click, Sub() CreatePrFrom(New List(Of Integer) From {r.RequestId})
+                Dim lnkReject As Label = MakeLink("Reject", AccentRed)
+                AddHandler lnkReject.Click, Sub() RejectStockRequest(r.RequestId)
+                actions.Add(lnkPr)
+                actions.Add(lnkReject)
+            ElseIf r.LinkedPrId > 0 Then
+                ' Converted: the PR it became, one click away.
+                Dim lnkView As Label = MakeLink(RequestReviewModal.RequestNo(r.LinkedPrId), MintPrimary)
+                AddHandler lnkView.Click, Sub() RequestReviewModal.Show(r.LinkedPrId)
+                actions.Add(lnkView)
+            End If
+        ElseIf r.Status = "Approved" Then
             Dim lnkPo As Label = MakeLink("Create PO", MintPrimary)
             AddHandler lnkPo.Click,
                 Sub()
@@ -605,6 +715,7 @@ Public Class ProcurementRequestsPanelBuilder
         Dim tip As New ToolTip()
         tip.SetToolTip(lblPurpose, r.Purpose)
         tip.SetToolTip(lblRef, "Show " & RequestReviewModal.RequestNo(r.RequestId))
+        If r.LinkedPrs <> "" Then tip.SetToolTip(badge, "Converted into " & r.LinkedPrs)
         AddHandler p.Disposed, Sub() tip.Dispose()
 
         AddHandler p.Resize,
@@ -613,8 +724,9 @@ Public Class ProcurementRequestsPanelBuilder
                 Dim top1 As Integer = (ROW_H \ 2) - 19
                 Dim top2 As Integer = (ROW_H \ 2) + 1
                 Dim mid As Integer = (ROW_H - 20) \ 2
-                lblDate.Location = New Point(24, top1)
-                lblTime.Location = New Point(24, top2)
+                If chk IsNot Nothing Then chk.Location = New Point(20, (ROW_H - chk.Height) \ 2)
+                lblDate.Location = New Point(leftX, top1)
+                lblTime.Location = New Point(leftX, top2)
                 lblRef.Location = New Point(CInt(w * X_REF), (ROW_H - lblRef.Height) \ 2)
 
                 Dim xBy As Integer = CInt(w * X_BY)
@@ -639,7 +751,7 @@ Public Class ProcurementRequestsPanelBuilder
         Dim open As Action = Sub() RequestReviewModal.Show(r.RequestId)
         AddHandler p.Click, Sub() open()
         For Each ctrl As Control In p.Controls
-            If actions.Contains(TryCast(ctrl, Label)) Then Continue For
+            If actions.Contains(TryCast(ctrl, Label)) OrElse ctrl Is chk Then Continue For
             AddHandler ctrl.Click, Sub() open()
             ctrl.Cursor = Cursors.Hand
         Next
@@ -734,6 +846,76 @@ Public Class ProcurementRequestsPanelBuilder
     ' =========================================================================
     '  HELPERS
     ' =========================================================================
+    ' =========================================================================
+    '  TABS AND STOCK REQUEST ACTIONS
+    ' =========================================================================
+    Private Shared Sub SwitchTab(index As Integer)
+        If index = _tab Then Return
+        _tab = index
+        _status = ""
+        _search = ""
+        _currentPage = 0
+        _selected.Clear()
+        ' Rebuilt after the click returns: the tab strip raising this event is
+        ' itself replaced by Render.
+        If _container Is Nothing OrElse _container.IsDisposed Then Return
+        _container.BeginInvoke(New MethodInvoker(
+            Sub()
+                If _container.IsDisposed Then Return
+                LoadData()
+                Render()
+            End Sub))
+    End Sub
+
+    Private Shared Function IntroText() As String
+        If _tab = TAB_STOCK Then
+            Return If(_selected.Count > 0,
+                      _selected.Count & If(_selected.Count = 1, " stock request", " stock requests") &
+                      " selected - Create PR combines them into one purchase request.",
+                      "Tick waiting requests and Create PR, or Reject with a reason.")
+        End If
+        Return "Your PRs wait for the admin's approval before they can be quoted or ordered."
+    End Function
+
+    ' New text, fitted into the room the title bar left beside the button.
+    Private Shared _introMaxW As Integer = 600
+
+    Private Shared Sub UpdateIntro()
+        If _lblIntro Is Nothing OrElse _lblIntro.IsDisposed Then Return
+        _lblIntro.Text = IntroText()
+        If Not _lblIntro.AutoSize Then _lblIntro.Width = Math.Min(_lblIntro.PreferredWidth, _introMaxW)
+    End Sub
+
+    ' One or more waiting Stock Requests into a new PR (PurchaseRequestModal).
+    Private Shared Sub CreatePrFrom(ids As List(Of Integer))
+        If ids.Count = 0 Then
+            AppModal.Show("Tick the stock requests to combine first (the boxes on the left of each waiting request).",
+                          "Nothing Selected", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        If PurchaseRequestModal.ShowFromStockRequests(ids) Then
+            _selected.Clear()
+            UpdateIntro()
+            ReQuery(resetPage:=False)
+        End If
+    End Sub
+
+    Private Shared Sub RejectStockRequest(requestId As Integer)
+        If Not Permissions.Require(Permissions.RequestPurchase, "reject stock requests") Then Return
+        Dim reason As String = AppModal.Prompt(
+            "Why is " & RequestReviewModal.RequestNo(requestId) & " rejected? Inventory will see this reason.",
+            "Reject Stock Request", "", "e.g. Enough stock is already on order", "Reject",
+            "Write a reason so Inventory knows why.")
+        If reason Is Nothing Then Return
+        Dim err As String = StockRequests.Reject(requestId, reason)
+        If err <> "" Then
+            AppModal.Show(err, "Not Rejected", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End If
+        _selected.Remove(requestId)
+        UpdateIntro()
+        ReQuery(resetPage:=False)
+    End Sub
+
     Private Shared Function Money(v As Decimal) As String
         Return Peso & v.ToString("N2", CultureInfo.InvariantCulture)
     End Function

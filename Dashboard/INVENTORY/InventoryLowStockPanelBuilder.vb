@@ -295,9 +295,9 @@ Public Class InventoryLowStockPanelBuilder
         ' Requesting used to be possible only one product at a time, from the
         ' pill on each alert row. This opens the real request form, where the
         ' whole basket goes to the approver as a single request.
-        Dim btnNewRequest = AppButton.Create("New Request", ButtonVariant.Primary, Icons.Add,
+        Dim btnNewRequest = AppButton.Create("New Stock Request", ButtonVariant.Primary, Icons.Add,
             Sub()
-                If PurchaseRequestModal.Show() AndAlso containerRef IsNot Nothing Then
+                If PurchaseRequestModal.ShowStockRequest() AndAlso containerRef IsNot Nothing Then
                     LoadLowStock(containerRef)
                 End If
             End Sub)
@@ -727,8 +727,13 @@ Public Class InventoryLowStockPanelBuilder
         End Try
     End Function
 
-    ' Returns True if an open request (waiting for approval, approved, or
-    ' being quoted) already covers this product.
+    ' Returns True if an open request already covers this product:
+    '   * a Stock Request still waiting for Procurement (Pending),
+    '   * a PR waiting for the admin, approved, or being quoted, or
+    '   * a Stock Request Procurement converted into a PR that is still open
+    '     and still carries this product.
+    ' A line the admin REMOVED from a PR does not count: the product can be
+    ' requested again.
     '
     ' Checked through purchase_request_items, not purchase_requests.product_id.
     ' A request is a basket (migrations.sql section 14), and the legacy column
@@ -739,10 +744,20 @@ Public Class InventoryLowStockPanelBuilder
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                Dim converted As String = ""
+                If StockRequests.HasRequestType(conn) AndAlso StockRequests.HasLinkTable(conn) Then
+                    converted =
+                        " OR (pr.request_type = 'Stock Request' AND pr.status = 'Converted' AND EXISTS (" &
+                        "     SELECT 1 FROM pr_source_requests l JOIN purchase_requests o ON o.request_id = l.pr_id " &
+                        "     WHERE l.stock_request_id = pr.request_id AND o.status IN ('Pending','Approved','Quoted') " &
+                        "       AND EXISTS (SELECT 1 FROM purchase_request_items oi WHERE oi.request_id = o.request_id " &
+                        "                   AND oi.product_id = pri.product_id" & PrLines.NotRemoved(conn, "oi") & ")))"
+                End If
                 Using cmd As New MySqlCommand(
                     "SELECT COUNT(*) FROM purchase_request_items pri " &
                     "JOIN purchase_requests pr ON pr.request_id = pri.request_id " &
-                    "WHERE pri.product_id = @pid AND pr.status IN ('Pending','Approved','Quoted')", conn)
+                    "WHERE pri.product_id = @pid AND ((pr.status IN ('Pending','Approved','Quoted')" &
+                    PrLines.NotRemoved(conn) & ")" & converted & ")", conn)
                     cmd.Parameters.AddWithValue("@pid", productId)
                     Return Convert.ToInt32(cmd.ExecuteScalar()) > 0
                 End Using
@@ -762,7 +777,7 @@ Public Class InventoryLowStockPanelBuilder
     ' filled in, and more products can be searched for and added before the
     ' basket is sent as a single request.
     Private Shared Sub RaiseRequest(it As AlertItem, btnRequest As Label)
-        If Not PurchaseRequestModal.Show(it.Id, it.SuggestedQty) Then Return
+        If Not PurchaseRequestModal.ShowStockRequest(it.Id, it.SuggestedQty) Then Return
 
         ' Update the pill in place — tag it so click handlers bail early.
         btnRequest.Text = "Requested " & ChrW(10003)

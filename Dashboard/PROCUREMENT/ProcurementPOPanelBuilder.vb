@@ -16,7 +16,7 @@ Imports MySql.Data.MySqlClient
 '                 purchase_orders + po_items in ONE transaction and flips any
 '                 sourced requests to 'Converted'.
 '    3. Detail  — read of one PO's lines, with "Mark as Ordered" (Draft) or
-'                 "Receive Goods" (Ordered → navigates to the Receive screen).
+'                 "Awaiting delivery" (Ordered: Inventory receives it).
 '
 '  Shared-only, no instance state. Helpers (RoundRect / RoundControl /
 '  RoundLabel / MakeLink / SafeInt / HexToColor) copied verbatim from
@@ -77,6 +77,10 @@ Public Class ProcurementPOPanelBuilder
         Public Qty As Integer
         Public UnitCost As Decimal
         Public RequestId As Integer
+        ' The approved PR line this PO line orders (migration 28b), and the
+        ' most it may order: approved_qty less other purchase orders' qty.
+        Public PrItemId As Integer
+        Public MaxQty As Integer
         Public ColorHex As String
         Public ImagePath As String
         Public ReadOnly Property LineTotal As Decimal
@@ -108,6 +112,8 @@ Public Class ProcurementPOPanelBuilder
 
     Private Class PendingReqLite
         Public RequestId As Integer
+        Public PrItemId As Integer
+        ' QtyRequested below = units still to order on this approved line.
         Public ProductId As Integer
         Public ProductName As String
         Public Sku As String
@@ -137,6 +143,7 @@ Public Class ProcurementPOPanelBuilder
 
     Private Class ApprovedReqLite
         Public RequestId As Integer
+        Public PrItemId As Integer
         Public ProductId As Integer
         Public ProductName As String
         Public Sku As String
@@ -158,7 +165,6 @@ Public Class ProcurementPOPanelBuilder
     Private Shared cmbSupplierRef As ComboBox
     Private Shared dtOrderRef As DateTimePicker
     Private Shared dtExpectedRef As DateTimePicker
-    Private Shared cmbProductRef As ComboBox
     Private Shared btnSaveRef As Button
     Private Shared isOnNewPOForm As Boolean = False
 
@@ -190,9 +196,11 @@ Public Class ProcurementPOPanelBuilder
         LoadNewPOForm(0)
 
         Dim supplierId As Integer = 0
+        Dim skipped As New List(Of String)
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                Dim withLines As Boolean = PrLines.Has(conn)
 
                 Using cmd As New MySqlCommand(
                     "SELECT supplier_id FROM quotations WHERE quotation_id = @id", conn)
@@ -202,19 +210,34 @@ Public Class ProcurementPOPanelBuilder
 
                 Using cmd As New MySqlCommand(
                     "SELECT qi.product_id, p.name AS pname, p.sku, qi.qty_requested, " &
-                    "qi.unit_price, p.image_path, p.color_hex, q.request_id " &
+                    "qi.unit_price, p.image_path, p.color_hex, q.request_id, " &
+                    If(withLines, "pri.pr_item_id, " & PrLines.RemainingQtySql(conn) & " AS remaining ",
+                                  "NULL AS pr_item_id, NULL AS remaining ") &
                     "FROM quotation_items qi " &
                     "JOIN quotations q ON q.quotation_id = qi.quotation_id " &
                     "JOIN products p ON p.product_id = qi.product_id " &
+                    If(withLines, "LEFT JOIN purchase_request_items pri ON pri.request_id = q.request_id " &
+                                  "AND pri.product_id = qi.product_id" & PrLines.ApprovedOnly(conn), "") &
                     "WHERE qi.quotation_id = @id ORDER BY qi.item_id", conn)
                     cmd.Parameters.AddWithValue("@id", quotationId)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
+                            ' Only what the admin approved, and only what is
+                            ' still to order on it: a removed or fully ordered
+                            ' line is left off and named below.
+                            Dim lineId As Integer = SafeInt(rdr("pr_item_id"))
+                            Dim remaining As Integer = SafeInt(rdr("remaining"))
+                            If withLines AndAlso (lineId = 0 OrElse remaining <= 0) Then
+                                skipped.Add(rdr("pname").ToString())
+                                Continue While
+                            End If
                             newLines.Add(New POLine With {
                                 .ProductId = SafeInt(rdr("product_id")),
                                 .ProductName = rdr("pname").ToString(),
                                 .Sku = rdr("sku").ToString(),
-                                .Qty = SafeInt(rdr("qty_requested")),
+                                .Qty = If(withLines, Math.Min(SafeInt(rdr("qty_requested")), remaining), SafeInt(rdr("qty_requested"))),
+                                .PrItemId = lineId,
+                                .MaxQty = If(withLines, remaining, 0),
                                 .UnitCost = If(IsDBNull(rdr("unit_price")), 0D,
                                                Convert.ToDecimal(rdr("unit_price"))),
                                 .RequestId = SafeInt(rdr("request_id")),
@@ -246,6 +269,12 @@ Public Class ProcurementPOPanelBuilder
 
         RebuildLines()
         RecomputeGrand()
+
+        If skipped.Count > 0 Then
+            AppModal.Show("Left off this purchase order (removed by the admin, or already fully ordered):" &
+                          Environment.NewLine & String.Join(", ", skipped),
+                          "Some Quoted Items Not Added", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        End If
     End Sub
 
     ' =========================================================================
@@ -702,7 +731,7 @@ Public Class ProcurementPOPanelBuilder
         If pendings.Count = 0 Then
             Dim lbl As New Label With {
                 .Text = "No approved requests right now." & Environment.NewLine &
-                        "Use Search Product, under Line Items, to add items manually.",
+                        "Purchase orders are made only from approved requests (PR).",
                 .Font = Theme.Regular(11), .ForeColor = SubText, .AutoSize = False,
                 .TextAlign = ContentAlignment.TopCenter, .Dock = DockStyle.Top, .Height = 60,
                 .BackColor = Theme.Clear
@@ -816,7 +845,7 @@ Public Class ProcurementPOPanelBuilder
 
         ' Qty chip
         Dim pillQty As New Label With {
-            .Text = "Qty " & req.QtyRequested, .Font = Theme.Semibold(8.5F),
+            .Text = "To order " & req.QtyRequested, .Font = Theme.Semibold(8.5F),
             .ForeColor = MintDeep, .BackColor = Theme.Brand100,
             .AutoSize = True, .Padding = New Padding(8, 3, 8, 3),
             .Location = New Point(textX, 43)
@@ -937,111 +966,25 @@ Public Class ProcurementPOPanelBuilder
         AddHandler grandBar.Resize, Sub() layoutGrand()
 
         ' --- header with title + inline add control (top, inside the card) ---
-        Dim headerPanel As New Panel With {.Height = 112, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
+        Dim headerPanel As New Panel With {.Height = 92, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim lblItems As New Label With {
         .Text = "Line Items", .Font = Theme.Bold(15),
         .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 14), .BackColor = Theme.Clear
     }
-        ' The product search. It is a type-to-filter combo, but it carried no
-        ' caption while every other field on this screen had one, so it read as
-        ' an empty dropdown — and both empty states told the user to search a
-        ' product, naming a control that appeared nowhere. The caption gives it
-        ' the name those messages refer to.
-        Dim capProduct As New Label With {
-            .Text = "SEARCH PRODUCT", .Font = Theme.Semibold(8.5F),
-            .ForeColor = FaintText, .AutoSize = False,
-            .Location = New Point(22, 46), .Size = New Size(360, 16),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
+        ' No free product search: every PO line comes from an APPROVED PR line
+        ' (Approved Requests on the left, a price quote, or an accepted
+        ' quotation), so nothing is ordered that the admin did not approve.
+        Dim lblLinesHint As New Label With {
+            .Text = "Lines come from approved purchase requests (PR) only. Pick them under Approved Requests. " &
+                    "You may lower a quantity or change the unit cost, but not order more than was approved.",
+            .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = False,
+            .Location = New Point(22, 44), .Size = New Size(560, 40),
+            .Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right,
+            .BackColor = Theme.Clear
         }
-
-        cmbProductRef = New ComboBox With {
-        .DropDownStyle = ComboBoxStyle.DropDown, .FlatStyle = FlatStyle.Flat,
-        .Font = Theme.Regular(11), .BackColor = CardBg,
-        .AutoCompleteMode = AutoCompleteMode.SuggestAppend,
-        .AutoCompleteSource = AutoCompleteSource.ListItems
-    }
-        For Each p In LoadProducts() : cmbProductRef.Items.Add(p) : Next
-        Dim prodField As Panel = MakeField(cmbProductRef, 360)
-        prodField.Location = New Point(20, 66)
-
-        ' Placeholder shown while the box is empty.
-        '
-        ' A ComboBox gives a placeholder nowhere good to live: its own Paint
-        ' event never reaches the edit region, EM_SETCUEBANNER does not take on
-        ' a themed WinForms combo, and a child label inside it is clipped by the
-        ' ~24px text area. Both were tried and neither rendered.
-        '
-        ' So the label sits on the FIELD HOST, in the gap left by shortening the
-        ' combo, exactly where the typed value appears. Nothing overlaps the
-        ' input, so clicks, typing and the dropdown arrow all behave normally.
-        ' The combo is re-sized here AFTER MakeField laid it out, and kept that
-        ' way through resizes by the handler below.
-        Const HINT_INSET As Integer = 2
-
-        Dim lblProdHint As New Label With {
-            .Text = "Type a product name or SKU",
-            .Font = cmbProductRef.Font,
-            .ForeColor = FaintText, .AutoSize = False,
-            .TextAlign = ContentAlignment.MiddleLeft,
-            .BackColor = CardBg
-        }
-        prodField.Controls.Add(lblProdHint)
-        lblProdHint.BringToFront()
-
-        ' The hint sits over the combo's text area, so a click on it must behave
-        ' exactly like a click on the combo: focus the input and open the list.
-        ' Without this the placeholder would be a dead strip over a live control
-        ' — the field would simply ignore the first click.
-        AddHandler lblProdHint.Click,
-            Sub()
-                cmbProductRef.Focus()
-                cmbProductRef.DroppedDown = True
-            End Sub
-
-        Dim placeProdHint As Action =
-            Sub()
-                lblProdHint.SetBounds(
-                    cmbProductRef.Left + HINT_INSET,
-                    cmbProductRef.Top,
-                    Math.Max(20, cmbProductRef.Width - HINT_INSET - 20),
-                    cmbProductRef.Height)
-            End Sub
-
-        ' Hidden as soon as the field is focused, not only once text exists: the
-        ' caret belongs to the user the moment they click in, and a hint left
-        ' sitting over the text area would swallow the next click.
-        Dim syncProdHint As Action =
-            Sub()
-                lblProdHint.Visible =
-                    (cmbProductRef.Text.Length = 0 AndAlso Not cmbProductRef.Focused)
-            End Sub
-
-        AddHandler prodField.Resize,
-            Sub()
-                placeProdHint()
-                lblProdHint.BringToFront()
-            End Sub
-        AddHandler cmbProductRef.TextChanged, Sub() syncProdHint()
-        AddHandler cmbProductRef.SelectedIndexChanged, Sub() syncProdHint()
-        AddHandler cmbProductRef.GotFocus, Sub() syncProdHint()
-        AddHandler cmbProductRef.LostFocus, Sub() syncProdHint()
-        placeProdHint()
-        syncProdHint()
-
-        Dim btnAdd As New Button With {
-        .Text = "+  Add Product", .Size = New Size(150, 46),
-        .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-        .Font = Theme.Semibold(11), .Cursor = Cursors.Hand,
-        .TextAlign = ContentAlignment.MiddleCenter, .Location = New Point(388, 66),
-        .Anchor = AnchorStyles.Top Or AnchorStyles.Left
-    }
-        btnAdd.FlatAppearance.BorderSize = 0
-        RoundControl(btnAdd, Theme.RadiusMd)
-        AddHover(btnAdd, MintDeep, DeepHover)
-        AddHandler btnAdd.Click, Sub() AddLineFromCombo()
 
         Dim headDiv As New Panel With {.Height = 1, .BackColor = RowDivider, .Dock = DockStyle.Bottom}
-        headerPanel.Controls.AddRange({lblItems, capProduct, prodField, btnAdd, headDiv})
+        headerPanel.Controls.AddRange({lblItems, lblLinesHint, headDiv})
 
         ' --- rows region (fill, inside the card) ---
         ' NoScrollBarPanel still scrolls -- by wheel, and by following focus --
@@ -1481,10 +1424,20 @@ Public Class ProcurementPOPanelBuilder
                                 cmd.ExecuteNonQuery()
                             End Using
 
+                            ' Only an approved PR can be quoted (never a Stock
+                            ' Request); a request changed meanwhile saves nothing.
                             Using cmd As New MySqlCommand(
-                                "UPDATE purchase_requests SET status = 'Quoted' WHERE request_id = @rid", conn, tx)
+                                "UPDATE purchase_requests SET status = 'Quoted' WHERE request_id = @rid " &
+                                "AND status IN ('Approved','Quoted')" & StockRequests.PrOnly(conn, "purchase_requests", tx), conn, tx)
                                 cmd.Parameters.AddWithValue("@rid", req.RequestId)
-                                cmd.ExecuteNonQuery()
+                                If cmd.ExecuteNonQuery() = 0 Then
+                                    tx.Rollback()
+                                    AppModal.Show(RequestReviewModal.RequestNo(req.RequestId) & " is no longer an approved PR, " &
+                                                  "so it cannot be quoted.", "Not Saved",
+                                                  MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                                    ReloadRequestPicker()
+                                    Return
+                                End If
                             End Using
 
                             tx.Commit()
@@ -1507,7 +1460,8 @@ Public Class ProcurementPOPanelBuilder
                         newLines.Add(New POLine With {
                             .ProductId = req.ProductId, .ProductName = req.ProductName,
                             .Sku = req.Sku, .Qty = req.QtyRequested,
-                            .UnitCost = price, .RequestId = req.RequestId
+                            .UnitCost = price, .RequestId = req.RequestId,
+                            .PrItemId = req.PrItemId, .MaxQty = req.QtyRequested
                         })
                     End If
                     RebuildLines()
@@ -1603,17 +1557,17 @@ Public Class ProcurementPOPanelBuilder
                 ' products from the quote picker.
                 Using cmd As New MySqlCommand(
                     "SELECT pr.request_id, pri.product_id, p.name AS pname, p.sku, " &
-                    "pri.qty_requested, " & RequestReviewModal.EstPriceSql(
+                    "pri.pr_item_id, " & PrLines.RemainingQtySql(conn) & " AS qty_requested, " & RequestReviewModal.EstPriceSql(
                         SupplierPayments.ColumnExists(conn, "purchase_request_items", "unit_price")) & " AS unit_price " &
                     "FROM purchase_requests pr " &
                     "JOIN purchase_request_items pri ON pri.request_id = pr.request_id " &
                     "JOIN products p ON pri.product_id = p.product_id " &
-                    "WHERE pr.status = 'Approved' " &
+                    "WHERE pr.status = 'Approved'" & StockRequests.PrOnly(conn, "pr") & PrLines.ApprovedOnly(conn) & " AND " & PrLines.RemainingQtySql(conn) & " > 0 " &
                     "ORDER BY pr.created_at DESC, pri.pr_item_id", conn)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
                             result.Add(New ApprovedReqLite With {
-                                .RequestId = SafeInt(rdr("request_id")),
+                                .RequestId = SafeInt(rdr("request_id")), .PrItemId = SafeInt(rdr("pr_item_id")),
                                 .ProductId = SafeInt(rdr("product_id")),
                                 .ProductName = rdr("pname").ToString(),
                                 .Sku = rdr("sku").ToString(),
@@ -1707,7 +1661,7 @@ Public Class ProcurementPOPanelBuilder
             ph.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
             Dim lbl As New Label With {
                 .Text = "No line items yet" & Environment.NewLine &
-                        "Add from an approved request, or type in Search Product above.",
+                        "Add lines from Approved Requests on the left.",
                 .Font = Theme.Regular(12), .ForeColor = SubText, .AutoSize = False,
                 .TextAlign = ContentAlignment.MiddleCenter, .Dock = DockStyle.Fill,
                 .BackColor = Theme.Clear
@@ -1794,7 +1748,8 @@ Public Class ProcurementPOPanelBuilder
 
         Dim refreshCalc As Action =
             Sub()
-                Dim src As String = If(capLine.RequestId > 0, "    " & ChrW(8226) & " from request", "")
+                Dim src As String = If(capLine.RequestId > 0, "    " & ChrW(8226) & " " & RequestReviewModal.RequestNo(capLine.RequestId), "") &
+                                    If(capLine.MaxQty > 0, "  (max " & capLine.MaxQty & ")", "")
                 lblCalc.Text = Peso & capLine.UnitCost.ToString("N2") & "   " & ChrW(215) & "   " &
                                capLine.Qty & "   =   " & Peso & capLine.LineTotal.ToString("N2") & src
             End Sub
@@ -1837,6 +1792,8 @@ Public Class ProcurementPOPanelBuilder
         Dim commitQty As Action(Of Integer) =
             Sub(q As Integer)
                 If q < 1 Then q = 1
+                ' Never more than the admin approved (less other POs' share).
+                If capLine.MaxQty > 0 AndAlso q > capLine.MaxQty Then q = capLine.MaxQty
                 capLine.Qty = q
                 guard = True
                 txtQty.Text = q.ToString()
@@ -1856,6 +1813,10 @@ Public Class ProcurementPOPanelBuilder
             Sub()
                 If guard Then Return
                 capLine.Qty = SafeIntStr(txtQty.Text)   ' may be 0 mid-typing; normalised on Leave
+                If capLine.MaxQty > 0 AndAlso capLine.Qty > capLine.MaxQty Then
+                    commitQty(capLine.MaxQty)
+                    Return
+                End If
                 refreshCalc()
                 RecomputeGrand()
             End Sub
@@ -1896,7 +1857,50 @@ Public Class ProcurementPOPanelBuilder
                 RecomputeGrand()
             End Sub
 
-        row.Controls.AddRange({stepPanel, btnRemove})
+        ' --- unit cost (editable: the supplier's price may differ from the estimate) ---
+        Dim costPanel As New BufferedPanel With {.Size = New Size(104, 32), .BackColor = CardBg}
+        AddHandler costPanel.Paint,
+            Sub(s, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Dim r As New Rectangle(0, 0, costPanel.Width - 1, costPanel.Height - 1)
+                Using path As GraphicsPath = RoundRect(r, Theme.RadiusMd)
+                    Using b As New SolidBrush(CardBg) : e.Graphics.FillPath(b, path) : End Using
+                    Using pen As New Pen(InputBorder, 1.2F) : e.Graphics.DrawPath(pen, path) : End Using
+                End Using
+            End Sub
+        Dim lblPeso As New Label With {
+            .Text = Peso, .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
+            .Location = New Point(8, 7), .BackColor = Theme.Clear
+        }
+        Dim txtCost As New TextBox With {
+            .Text = ln.UnitCost.ToString("0.00", Globalization.CultureInfo.InvariantCulture),
+            .Width = 72, .Location = New Point(24, 7),
+            .TextAlign = HorizontalAlignment.Right, .BorderStyle = BorderStyle.None,
+            .Font = Theme.Semibold(10.5F), .ForeColor = MintDark, .BackColor = CardBg
+        }
+        costPanel.Controls.AddRange({lblPeso, txtCost})
+        Dim tipCost As New ToolTip()
+        tipCost.SetToolTip(txtCost, "Unit cost")
+        AddHandler row.Disposed, Sub() tipCost.Dispose()
+        AddHandler txtCost.KeyPress,
+            Sub(s, e)
+                If Not Char.IsControl(e.KeyChar) AndAlso Not Char.IsDigit(e.KeyChar) AndAlso e.KeyChar <> "."c Then e.Handled = True
+            End Sub
+        AddHandler txtCost.Enter, Sub() txtCost.SelectAll()
+        AddHandler txtCost.TextChanged,
+            Sub()
+                Dim c As Decimal
+                If Decimal.TryParse(txtCost.Text, Globalization.NumberStyles.Number,
+                                    Globalization.CultureInfo.InvariantCulture, c) AndAlso c >= 0D Then
+                    capLine.UnitCost = Math.Round(c, 2)
+                    refreshCalc()
+                    RecomputeGrand()
+                End If
+            End Sub
+        AddHandler txtCost.Leave,
+            Sub() txtCost.Text = capLine.UnitCost.ToString("0.00", Globalization.CultureInfo.InvariantCulture)
+
+        row.Controls.AddRange({costPanel, stepPanel, btnRemove})
 
         ' --- layout (right-aligned stepper + delete; text fills the rest) ---
         Dim layoutRow As Action =
@@ -1909,7 +1913,10 @@ Public Class ProcurementPOPanelBuilder
                 stepPanel.Left = btnRemove.Left - 14 - stepPanel.Width
                 stepPanel.Top = (height - stepPanel.Height) \ 2
 
-                Dim textRight As Integer = stepPanel.Left - 12
+                costPanel.Left = stepPanel.Left - 10 - costPanel.Width
+                costPanel.Top = (height - costPanel.Height) \ 2
+
+                Dim textRight As Integer = costPanel.Left - 12
                 lblName.Width = Math.Max(60, textRight - lblName.Left)
                 lblCalc.Width = Math.Max(60, textRight - lblCalc.Left)
             End Sub
@@ -1959,32 +1966,12 @@ Public Class ProcurementPOPanelBuilder
                 Return
             End If
         Next
+        ' QtyRequested is what is still to order on the approved line: it
+        ' starts there and is also the most this PO may order.
         newLines.Add(New POLine With {
             .ProductId = req.ProductId, .ProductName = req.ProductName, .Sku = req.Sku,
-            .Qty = Math.Max(1, req.QtyRequested), .UnitCost = req.UnitPrice, .RequestId = req.RequestId
-        })
-        RebuildLines()
-        RecomputeGrand()
-    End Sub
-
-    Private Shared Sub AddLineFromCombo()
-        If cmbProductRef Is Nothing OrElse cmbProductRef.SelectedItem Is Nothing Then
-            AppModal.Show("Pick a product from the list first.", "Select a Product",
-                          MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        Dim p As ProdItem = TryCast(cmbProductRef.SelectedItem, ProdItem)
-        If p Is Nothing Then Return
-        For Each ln In newLines
-            If ln.ProductId = p.Id Then
-                AppModal.Show("That product is already on this purchase order.",
-                              "Already Added", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                Return
-            End If
-        Next
-        newLines.Add(New POLine With {
-            .ProductId = p.Id, .ProductName = p.Name, .Sku = p.Sku,
-            .Qty = 1, .UnitCost = p.Price, .RequestId = 0
+            .Qty = Math.Max(1, req.QtyRequested), .UnitCost = req.UnitPrice, .RequestId = req.RequestId,
+            .PrItemId = req.PrItemId, .MaxQty = req.QtyRequested
         })
         RebuildLines()
         RecomputeGrand()
@@ -2003,19 +1990,20 @@ Public Class ProcurementPOPanelBuilder
             Using conn = Db.GetConnection()
                 conn.Open()
                 Using cmd As New MySqlCommand(
-                    "SELECT pr.request_id, pri.product_id, p.name AS pname, p.sku, p.unit_price, " &
-                    "p.color_hex, p.image_path, pri.qty_requested, u.full_name AS reqby " &
+                    "SELECT pr.request_id, pri.product_id, p.name AS pname, p.sku, " &
+                    RequestReviewModal.EstPriceSql(SupplierPayments.ColumnExists(conn, "purchase_request_items", "unit_price")) & " AS unit_price, " &
+                    "p.color_hex, p.image_path, pri.pr_item_id, " & PrLines.RemainingQtySql(conn) & " AS qty_requested, u.full_name AS reqby " &
                     "FROM purchase_requests pr " &
                     "JOIN purchase_request_items pri ON pri.request_id = pr.request_id " &
                     "JOIN products p ON pri.product_id = p.product_id " &
                     "LEFT JOIN users u ON pr.requested_by = u.user_id " &
-                    "WHERE pr.request_id = @rid " &
+                    "WHERE pr.request_id = @rid" & StockRequests.PrOnly(conn, "pr") & PrLines.ApprovedOnly(conn) & " AND " & PrLines.RemainingQtySql(conn) & " > 0 " &
                     "ORDER BY pri.pr_item_id", conn)
                     cmd.Parameters.AddWithValue("@rid", requestId)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
                             AddLineFromRequest(New PendingReqLite With {
-                                .RequestId = SafeInt(rdr("request_id")),
+                                .RequestId = SafeInt(rdr("request_id")), .PrItemId = SafeInt(rdr("pr_item_id")),
                                 .ProductId = SafeInt(rdr("product_id")),
                                 .ProductName = rdr("pname").ToString(),
                                 .Sku = rdr("sku").ToString(),
@@ -2101,10 +2089,42 @@ Public Class ProcurementPOPanelBuilder
                             poId = CInt(cmd.LastInsertedId)
                         End Using
 
+                        ' Every line must order an APPROVED PR line, and no more
+                        ' than is left of it. Checked here, under row locks,
+                        ' whatever the screen allowed.
+                        Dim withLines As Boolean = PrLines.Has(conn, txn)
+                        If withLines Then
+                            Dim seen As New HashSet(Of Integer)
+                            For Each ln In newLines
+                                If ln.PrItemId <= 0 OrElse Not seen.Add(ln.PrItemId) Then
+                                    Throw New InvalidOperationException(
+                                        ln.ProductName & " is not linked to an approved purchase request line. " &
+                                        "Remove it and add it from Approved Requests.")
+                                End If
+                                Dim chk As PrLines.LineCheck = PrLines.CheckLine(conn, txn, ln.PrItemId)
+                                If Not chk.Found OrElse chk.LineStatus <> "Approved" OrElse chk.ProductId <> ln.ProductId OrElse
+                                   chk.RequestType <> StockRequests.TypePr OrElse
+                                   (chk.RequestStatus <> "Approved" AndAlso chk.RequestStatus <> "Quoted") Then
+                                    Throw New InvalidOperationException(
+                                        ln.ProductName & " is no longer approved for ordering on " &
+                                        RequestReviewModal.RequestNo(If(chk.Found, chk.RequestId, ln.RequestId)) & ".")
+                                End If
+                                If ln.Qty > chk.Remaining Then
+                                    Throw New InvalidOperationException(
+                                        ln.ProductName & ": only " & Math.Max(0, chk.Remaining) & " of the " & chk.Approved &
+                                        " approved units are left to order (" & chk.OrderedElsewhere &
+                                        " already on other purchase orders). Lower the quantity.")
+                                End If
+                                ln.RequestId = chk.RequestId
+                            Next
+                        End If
+
                         For Each ln In newLines
                             Using cmd As New MySqlCommand(
-                                "INSERT INTO po_items (po_id, product_id, qty, unit_cost, line_cost, request_id) " &
-                                "VALUES (@po, @pid, @qty, @uc, @lc, @rid)", conn, txn)
+                                "INSERT INTO po_items (po_id, product_id, qty, unit_cost, line_cost, request_id" &
+                                If(withLines, ", pr_item_id", "") & ") " &
+                                "VALUES (@po, @pid, @qty, @uc, @lc, @rid" & If(withLines, ", @pri", "") & ")", conn, txn)
+                                If withLines Then cmd.Parameters.AddWithValue("@pri", ln.PrItemId)
                                 cmd.Parameters.AddWithValue("@po", poId)
                                 cmd.Parameters.AddWithValue("@pid", ln.ProductId)
                                 cmd.Parameters.AddWithValue("@qty", ln.Qty)
@@ -2115,8 +2135,9 @@ Public Class ProcurementPOPanelBuilder
                                 cmd.ExecuteNonQuery()
                             End Using
 
-                            ' Mark sourced request as Converted
-                            If ln.RequestId > 0 Then
+                            ' Mark sourced request as Converted (old database only;
+                            ' with PR lines it is decided below, per request).
+                            If ln.RequestId > 0 AndAlso Not withLines Then
                                 ' A request reaches a PO by two routes: straight from
                                 ' the approved queue, or via a quotation, which parks
                                 ' it at Quoted. Only admin-approved requests qualify.
@@ -2125,12 +2146,20 @@ Public Class ProcurementPOPanelBuilder
                                 Using cmd As New MySqlCommand(
                                     "UPDATE purchase_requests SET status = 'Converted' " &
                                     "WHERE request_id = @rid " &
-                                    "AND status IN ('Approved','Quoted')", conn, txn)
+                                    "AND status IN ('Approved','Quoted')" & StockRequests.PrOnly(conn, "purchase_requests", txn), conn, txn)
                                     cmd.Parameters.AddWithValue("@rid", ln.RequestId)
                                     cmd.ExecuteNonQuery()
                                 End Using
                             End If
                         Next
+
+                        ' A PR becomes Ordered once every approved line is fully
+                        ' on purchase orders; until then the rest stays orderable.
+                        If withLines Then
+                            For Each rid In newLines.Where(Function(x) x.RequestId > 0).Select(Function(x) x.RequestId).Distinct()
+                                PrLines.MarkConvertedIfFullyOrdered(conn, txn, rid)
+                            Next
+                        End If
 
                         txn.Commit()
 
@@ -2314,24 +2343,18 @@ Public Class ProcurementPOPanelBuilder
             btnOrder.Top = 17 : btnOrder.Left = 700
 
         ElseIf po.Status = "Ordered" OrElse po.Status = "Partially Received" Then
-            Dim btnReceive As New Button With {
-            .Text = "Receive Goods", .Size = New Size(160, 46),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(11), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-            btnReceive.FlatAppearance.BorderSize = 0
-            RoundControl(btnReceive, Theme.RadiusLg)
-            AddHover(btnReceive, MintDeep, DeepHover)
-            Dim capId As Integer = po.PoId
-            AddHandler btnReceive.Click, Sub() GoToReceive(capId)
-            header.Controls.Add(btnReceive)
+            ' Deliveries are received by Inventory (Inventory > Receive Goods).
+            Dim lblRecv As New Label With {
+                .Text = "Awaiting delivery " & ChrW(8212) & " received by Inventory",
+                .Font = Theme.Semibold(10.5F), .ForeColor = SubText, .AutoSize = True,
+                .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            }
+            header.Controls.Add(lblRecv)
             AddHandler header.Resize, Sub()
-                                          btnReceive.Top = 17
-                                          btnReceive.Left = header.Width - 24 - btnReceive.Width
+                                          lblRecv.Top = 30
+                                          lblRecv.Left = header.Width - 24 - lblRecv.Width
                                       End Sub
-            btnReceive.Top = 17 : btnReceive.Left = 700
+            lblRecv.Top = 30 : lblRecv.Left = 700
         End If
 
         ' ── Cancel (Draft / Ordered only) ────────────────────────────────────────
@@ -2994,19 +3017,6 @@ Public Class ProcurementPOPanelBuilder
         End Try
     End Sub
 
-    Private Shared Sub GoToReceive(poId As Integer)
-        Try
-            Dim host As Control = If(containerRef, CType(Nothing, Control))
-            If host Is Nothing Then Return
-            Dim frm = TryCast(host.FindForm(), PROCUREMENT_STAFF)
-            If frm Is Nothing Then Return
-            frm.OpenReceiveForPO(poId)
-        Catch ex As Exception
-            AppModal.Show("Could not open Receive Goods:" & Environment.NewLine & ErrorLog.ForUser(ex),
-                          "Navigation Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
-    End Sub
-
     ' =========================================================================
     '  DATA LOADERS
     ' =========================================================================
@@ -3122,17 +3132,17 @@ Public Class ProcurementPOPanelBuilder
                     "SELECT pr.request_id, pri.product_id, p.name AS pname, p.sku, " &
                     RequestReviewModal.EstPriceSql(
                         SupplierPayments.ColumnExists(conn, "purchase_request_items", "unit_price")) & " AS unit_price, " &
-                    "p.image_path, p.color_hex, pri.qty_requested, u.full_name AS reqby " &
+                    "p.image_path, p.color_hex, pri.pr_item_id, " & PrLines.RemainingQtySql(conn) & " AS qty_requested, u.full_name AS reqby " &
                     "FROM purchase_requests pr " &
                     "JOIN purchase_request_items pri ON pri.request_id = pr.request_id " &
                     "JOIN products p ON pri.product_id = p.product_id " &
                     "LEFT JOIN users u ON pr.requested_by = u.user_id " &
-                    "WHERE pr.status = 'Approved' " &
+                    "WHERE pr.status = 'Approved'" & StockRequests.PrOnly(conn, "pr") & PrLines.ApprovedOnly(conn) & " AND " & PrLines.RemainingQtySql(conn) & " > 0 " &
                     "ORDER BY pr.created_at DESC, pri.pr_item_id", conn)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
                             result.Add(New PendingReqLite With {
-                                .RequestId = SafeInt(rdr("request_id")),
+                                .RequestId = SafeInt(rdr("request_id")), .PrItemId = SafeInt(rdr("pr_item_id")),
                                 .ProductId = SafeInt(rdr("product_id")),
                                 .ProductName = rdr("pname").ToString(),
                                 .Sku = rdr("sku").ToString(),

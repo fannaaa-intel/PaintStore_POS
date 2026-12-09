@@ -68,7 +68,8 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared _gross, _vat, _discounts, _refunds As Decimal
     Private Shared _txCount As Integer
-    Private Shared _poCount As Integer
+    Private Shared _poCount As Integer          ' deliveries received in the period
+    Private Shared _openCommitted As Decimal    ' Open POs: committed, not yet received
     Private Shared _poCost As Decimal
     Private Shared _methods As New List(Of MethodRow)
     Private Shared _days As New List(Of DayRow)
@@ -111,7 +112,7 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Sub LoadAll()
         _gross = 0D : _vat = 0D : _discounts = 0D : _refunds = 0D
-        _txCount = 0 : _poCount = 0 : _poCost = 0D
+        _txCount = 0 : _poCount = 0 : _poCost = 0D : _openCommitted = 0D
         _methods.Clear()
         _days.Clear()
 
@@ -192,20 +193,13 @@ Public Class AdminFinancialReportsPanelBuilder
                     End Using
                 End Using
 
-                ' ── Purchasing outflow (ordered cost, not cash paid) ──────────
-                Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) AS n, COALESCE(SUM(total_cost),0) AS t " &
-                    "FROM purchase_orders " &
-                    "WHERE status <> 'Cancelled' " &
-                    "AND order_date >= @fromD AND order_date < @toD", conn)
-                    AddRangeParams(cmd)
-                    Using rdr = cmd.ExecuteReader()
-                        If rdr.Read() Then
-                            _poCount = SafeInt(rdr("n"))
-                            _poCost = SafeDec(rdr("t"))
-                        End If
-                    End Using
-                End Using
+                ' ── Purchases received (the expense rule, PurchaseCost.vb) ─────
+                ' A purchase costs the store when Inventory receives the goods:
+                ' accepted units x PO unit cost, dated when received.
+                Dim receipts = PurchaseCost.Receipts(conn, _fromDate, _toDate)
+                _poCount = receipts.Count
+                _poCost = receipts.Sum(Function(r) r.Value)
+                _openCommitted = PurchaseCost.OpenCommitted(conn)
             End Using
         Catch ex As Exception
             AppModal.Show("Could not build the financial report: " & ErrorLog.ForUser(ex),
@@ -555,8 +549,8 @@ Public Class AdminFinancialReportsPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As Panel = CardHeader("Purchasing Outflow",
-                                         "value of purchase orders placed in this period")
+        Dim header As Panel = CardHeader("Purchases Received",
+                                         "goods received from suppliers in this period, at cost")
         header.Dock = DockStyle.Top
         card.Controls.Add(header)
 
@@ -570,8 +564,8 @@ Public Class AdminFinancialReportsPanelBuilder
         }
         Dim lblCount As New Label With {
             .Text = "across " & _poCount.ToString("N0") &
-                    If(_poCount = 1, " purchase order", " purchase orders") &
-                    "  (excludes Cancelled)",
+                    If(_poCount = 1, " delivery", " deliveries") &
+                    "  (accepted units only)",
             .Font = Theme.Regular(10),
             .ForeColor = SubText,
             .AutoSize = True,
@@ -579,10 +573,11 @@ Public Class AdminFinancialReportsPanelBuilder
             .BackColor = Theme.Clear
         }
 
-        ' This is a commitment figure, not cash movement — say so on screen so
-        ' it is never read as an expense paid.
+        ' Orders not yet delivered are a commitment, not an expense: shown
+        ' here on their own so they are never added in.
         Dim lblCaveat As New Label With {
-            .Text = "Ordered cost, not cash paid — payment timing is not tracked here.",
+            .Text = "Open purchase orders (committed, not yet received): " & Money(_openCommitted) &
+                    " " & ChrW(8212) & " not included above.",
             .Font = Theme.GetFont("Segoe UI", 9, FontStyle.Italic),
             .ForeColor = FaintText,
             .AutoSize = True,
@@ -769,10 +764,10 @@ Public Class AdminFinancialReportsPanelBuilder
             doc.Rows.Add(ReportPrinter.Spacer())
 
             ' ── Purchasing outflow ───────────────────────────────────────────
-            doc.Rows.Add(ReportPrinter.Section("Purchasing Outflow"))
-            doc.Rows.Add(ReportPrinter.Data("Purchase Orders Placed (excl. Cancelled)",
-                                            _poCount.ToString("N0")))
-            doc.Rows.Add(ReportPrinter.Data("Ordered Cost (not cash paid)", Money(_poCost)))
+            doc.Rows.Add(ReportPrinter.Section("Purchases Received"))
+            doc.Rows.Add(ReportPrinter.Data("Deliveries Received", _poCount.ToString("N0")))
+            doc.Rows.Add(ReportPrinter.Data("Received Cost (accepted units)", Money(_poCost)))
+            doc.Rows.Add(ReportPrinter.Data("Open Purchase Orders (committed, not yet received)", Money(_openCommitted)))
 
             ' Letterhead follows the configured store name rather than a
             ' hardcoded string.

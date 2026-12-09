@@ -294,6 +294,9 @@
     <Compile Include="Modules\SupplierLogo.vb" />
     <Compile Include="Modules\SupplierPaymentModal.vb" />
     <Compile Include="Modules\PurchaseRequestModal.vb" />
+    <Compile Include="Modules\StockRequests.vb" />
+    <Compile Include="Modules\PrLines.vb" />
+    <Compile Include="Modules\PurchaseCost.vb" />
     <Compile Include="Modules\DeliveryIssues.vb" />
     <Compile Include="Modules\LowStockAlert.vb" />
     <Compile Include="Modules\PoDetailsModal.vb" />
@@ -344,6 +347,7 @@
     <Compile Include="Modules\ScreenHost.vb" />
     <Compile Include="Modules\SupplierPayments.vb" />
     <Compile Include="Dashboard\PROCUREMENT\ProcurementRequestsPanelBuilder.vb" />
+    <Compile Include="Dashboard\PROCUREMENT\ProcurementIssuesPanelBuilder.vb" />
     <Compile Include="Dashboard\PROCUREMENT\ProcurementPaymentsPanelBuilder.vb" />
     <Compile Include="Dashboard\POS\POS_STAFF.Designer.vb">
       <DependentUpon>POS_STAFF.vb</DependentUpon>

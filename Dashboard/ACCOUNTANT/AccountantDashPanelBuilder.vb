@@ -41,10 +41,15 @@ Public Class AccountantDashPanelBuilder
     Private Shared _container As Panel
 
     Private Shared _revenue As Decimal
+    ' Purchases RECEIVED in the period (PurchaseCost): goods Inventory took
+    ' in, at the accepted units' PO cost. Not orders placed.
     Private Shared _expenses As Decimal
+    ' Open Purchase Orders (committed, not yet received). Shown on its own,
+    ' never in Expenses or Net Profit.
+    Private Shared _openCommitted As Decimal
     ' Cost of goods actually SOLD in the period, from the cost snapshot on
     ' each sale line. This is what gross profit must be measured against --
-    ' _expenses (purchase orders raised) is cash spent on stock, most of
+    ' _expenses (purchases received) is money spent on stock, most of
     ' which is still sitting on the shelf.
     Private Shared _cogs As Decimal
 
@@ -68,7 +73,7 @@ Public Class AccountantDashPanelBuilder
     '  DATA
     ' =========================================================================
     Private Shared Sub LoadData()
-        _revenue = 0 : _expenses = 0 : _cogs = 0
+        _revenue = 0 : _expenses = 0 : _cogs = 0 : _openCommitted = 0
         _recentSales.Clear() : _recentPos.Clear()
         _topMethod = "N/A" : _txnCount = 0 : _vatCollected = 0 : _inventoryValue = 0
 
@@ -96,13 +101,11 @@ Public Class AccountantDashPanelBuilder
                     If(refundClause <> "", " WHERE " & refundClause, ""), conn)
                     _revenue -= Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
-                ' Expenses
-                Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_cost),0) FROM purchase_orders po " &
-                    "WHERE po.status <> 'Cancelled'" &
-                    If(poClause <> "", " AND " & poClause, ""), conn)
-                    _expenses = Convert.ToDecimal(cmd.ExecuteScalar())
-                End Using
+                ' Expenses: purchases count only once Inventory receives them
+                ' (the one rule, PurchaseCost.vb). A Draft or Ordered PO is not
+                ' an expense; what it will cost is the separate figure below.
+                _expenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                _openCommitted = PurchaseCost.OpenCommitted(conn)
 
                 ' Cost of goods sold, less the cost of units returned -- the one
                 ' rule shared with the Income Statement and Trial Balance.
@@ -758,11 +761,20 @@ Public Class AccountantDashPanelBuilder
         Dim lblInvVal = MakeLbl(Peso & _inventoryValue.ToString("N2"), rowBold, AccentBlue)
         Dim lblVatLbl = MakeLbl("VAT Collected", rowFont, SubText)
         Dim lblVatVal = MakeLbl(Peso & _vatCollected.ToString("N2"), rowBold, MintPrimary)
+        ' Committed to suppliers but not delivered yet: kept apart so it is
+        ' never read as spent.
+        Dim lblCapOpen = MakeLbl("OPEN PURCHASE ORDERS", capFont, FaintText)
+        Dim lblOpenLbl = MakeLbl("Committed, not yet received", rowFont, SubText)
+        Dim lblOpenVal = MakeLbl(Peso & _openCommitted.ToString("N2"), rowBold, AccentBlue)
+        Dim lblOpenNote = MakeLbl("Not in Expenses or Net Profit", Theme.Regular(9), FaintText)
+        Dim tipOpen As New ToolTip()
+        tipOpen.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
+        AddHandler card.Disposed, Sub() tipOpen.Dispose()
 
         content.Controls.AddRange({lblH, lblCapMethod, lblMethod, lblCapTxn, lblTxnBig,
                                    lblCapBars, lblRevLbl, lblRevVal, lblExpLbl, lblExpVal,
                                    lblCapSummary, lblNetLbl, lblNetVal, lblInvLbl, lblInvVal,
-                                   lblVatLbl, lblVatVal})
+                                   lblVatLbl, lblVatVal, lblCapOpen, lblOpenLbl, lblOpenVal, lblOpenNote})
 
         Const BAR_H As Integer = 8
         Dim dividers As New List(Of Integer)    ' y of each section divider, unscrolled
@@ -828,6 +840,11 @@ Public Class AccountantDashPanelBuilder
                 y = PutRow(lblNetLbl, lblNetVal, y) + gap \ 2 + 2
                 y = PutRow(lblInvLbl, lblInvVal, y) + gap \ 2 + 2
                 y = PutRow(lblVatLbl, lblVatVal, y) + gap
+                dividers.Add(y) : y += gap
+
+                PutLeft(lblCapOpen, y) : y += lblCapOpen.Height + gap \ 2
+                y = PutRow(lblOpenLbl, lblOpenVal, y) + 2
+                PutLeft(lblOpenNote, y) : y += lblOpenNote.Height + gap
                 Return y
             End Function
 

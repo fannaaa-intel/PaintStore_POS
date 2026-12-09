@@ -6,14 +6,18 @@ Imports MySql.Data.MySqlClient
 '  MyRequestsModal — the requester's own purchase requests.
 '
 '  Opened from Inventory > Low Stock Alerts > My Requests. Lists every request
-'  the signed-in user sent, newest first, with its status:
+'  the signed-in user sent, newest first, with its status. Inventory's are
+'  Stock Requests (they go to Procurement, StockRequests.vb):
 '
-'    Pending    waiting for the admin. Edit (PurchaseRequestModal.Edit) and
-'               Remove are offered, and ONLY here: once the admin approves or
-'               rejects a request it is locked.
-'    Approved   cleared for Procurement to quote and order.
-'    Rejected   the admin's reason is shown under the row.
-'    Quoted / Converted   Procurement is working on it / it is on a PO.
+'    Pending    waiting for Procurement. Edit (PurchaseRequestModal.Edit) and
+'               Remove are offered, and ONLY then: once Procurement converts
+'               or rejects it, it is locked.
+'    Converted  Procurement made a PR from it; that PR's own status (waiting
+'               for the admin, approved, ordered ...) is shown under the row.
+'    Rejected   Procurement's reason is shown under the row.
+'
+'  Older requests sent before Stock Requests existed are PRs and keep their
+'  PR statuses (Approved, Quoted, Ordered, Rejected by the admin).
 '
 '  Remove goes through the Recycle Bin (Archive.Capture) like every delete.
 '  Returns True when anything was changed, so the caller can reload.
@@ -29,6 +33,8 @@ Public Module MyRequestsModal
         Public RequestId As Integer
         Public CreatedAt As DateTime
         Public Status As String = ""
+        Public RequestType As String = StockRequests.TypePr
+        Public LinkedPrs As String = ""
         Public ReviewNote As String = ""
         Public ItemCount As Integer
         Public Units As Integer
@@ -38,7 +44,7 @@ Public Module MyRequestsModal
     Public Function Show() As Boolean
         Dim changed As Boolean = False
         Dim dlg As New DialogShell("My Purchase Requests", CARD_W, Tone.Brand, Icons.Checklist,
-                                   "Requests you sent. While a request is waiting for approval you can edit it or remove it.")
+                                   "Requests you sent. While a request is still waiting you can edit it or remove it.")
         Dim f As Form = dlg.Form
         Dim innerW As Integer = dlg.BodyWidth
 
@@ -82,7 +88,7 @@ Public Module MyRequestsModal
 
                 Dim y As Integer = 0
                 For Each r In rows
-                    Dim rowH As Integer = If(r.Status = "Rejected" AndAlso r.ReviewNote <> "", ROW_H + 18, ROW_H)
+                    Dim rowH As Integer = If(ExtraLine(r) <> "", ROW_H + 18, ROW_H)
                     Dim row As Panel = BuildRow(r, innerW - 20, rowH,
                         Sub()
                             If PurchaseRequestModal.Edit(r.RequestId) Then
@@ -151,20 +157,24 @@ Public Module MyRequestsModal
             .AutoSize = False, .AutoEllipsis = True, .Size = New Size(badgeX - midX - 16, 18),
             .Location = New Point(midX, 38), .BackColor = Theme.Clear, .UseMnemonic = False
         })
-        If r.Status = "Rejected" AndAlso r.ReviewNote <> "" Then
+        Dim extra As String = ExtraLine(r)
+        If extra <> "" Then
             row.Controls.Add(New Label With {
-                .Text = "Reason: " & r.ReviewNote, .Font = Theme.GetFont("Segoe UI", 9.0F, FontStyle.Italic),
-                .ForeColor = Theme.Danger, .AutoSize = False, .AutoEllipsis = True,
+                .Text = extra, .Font = Theme.GetFont("Segoe UI", 9.0F, FontStyle.Italic),
+                .ForeColor = If(r.Status = "Rejected", Theme.Danger, Theme.N600), .AutoSize = False, .AutoEllipsis = True,
                 .Size = New Size(w - midX - 16, 18), .Location = New Point(midX, 58),
                 .BackColor = Theme.Clear, .UseMnemonic = False
             })
         End If
 
-        Dim badge As New StatusBadge With {.Text = If(r.Status = "Pending", "Waiting for approval", r.Status)}
+        Dim badge As New StatusBadge With {
+            .Text = If(r.Status = "Pending" AndAlso r.RequestType <> StockRequests.TypeStock, "Waiting for approval",
+                       RequestReviewModal.StatusText(r.RequestType, r.Status))}
         badge.BadgeTone = StatusBadge.ToneFor(r.Status)
         badge.Pulse = StatusBadge.IsLive(r.Status)
         row.Controls.Add(badge)
-        badge.Location = New Point(If(r.Status = "Pending", badgeX - 50, badgeX), 24)
+        badge.Location = New Point(Math.Max(midX + 200, Math.Min(If(r.Status = "Pending", badgeX - 50, badgeX),
+                                                             w - actionsW - badge.Width - 8)), 24)
 
         If r.Status = "Pending" Then
             Dim btnEdit As AppButton = AppButton.Create("Edit", ButtonVariant.Ghost, Icons.Edit, Nothing, AppButtonSize.Sm)
@@ -179,6 +189,27 @@ Public Module MyRequestsModal
     End Function
 
     ' ── Data ─────────────────────────────────────────────────────────────────
+    ' The line under a row: the reason for a rejection, or what became of a
+    ' converted Stock Request (its PR and that PR's status).
+    Private Function ExtraLine(r As MyRow) As String
+        If r.Status = "Rejected" AndAlso r.ReviewNote <> "" Then Return "Reason: " & r.ReviewNote
+        If r.RequestType = StockRequests.TypeStock AndAlso r.LinkedPrs <> "" Then
+            Return "Procurement's purchase request: " & r.LinkedPrs.Replace(" Pending", " waiting for the admin")
+        End If
+        Return ""
+    End Function
+
+    ' "Paint A x5", "Paint B x3 of 5" (approved less), "Paint C x2 (removed: note)".
+    Private Function LineSummarySql(conn As MySqlConnection) As String
+        If Not PrLines.Has(conn) Then Return "CONCAT(p.name, ' x', pri.qty_requested)"
+        Return "CASE pri.line_status " &
+               "WHEN 'Removed' THEN CONCAT(p.name, ' x', pri.qty_requested, ' (removed', " &
+               "     IF(COALESCE(pri.admin_note,'') = '', '', CONCAT(': ', pri.admin_note)), ')') " &
+               "WHEN 'Approved' THEN IF(COALESCE(pri.approved_qty, pri.qty_requested) < pri.qty_requested, " &
+               "     CONCAT(p.name, ' x', pri.approved_qty, ' of ', pri.qty_requested), CONCAT(p.name, ' x', pri.qty_requested)) " &
+               "ELSE CONCAT(p.name, ' x', pri.qty_requested) END"
+    End Function
+
     Private Function LoadMine() As List(Of MyRow)
         Dim result As New List(Of MyRow)
         Using conn = Db.GetConnection()
@@ -186,11 +217,13 @@ Public Module MyRequestsModal
             Dim withNote As Boolean = RequestReviewModal.HasReviewNote(conn)
             Using cmd As New MySqlCommand(
                 "SELECT pr.request_id, pr.created_at, pr.status, " &
+                StockRequests.TypeSql(conn, "pr") & " AS request_type, " &
+                "COALESCE(" & StockRequests.LinkedPrsSql(conn, "pr") & ", '') AS linked_prs, " &
                 If(withNote, "COALESCE(pr.review_note,'')", "''") & " AS review_note, " &
                 "(SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.request_id = pr.request_id) AS n_items, " &
-                "(SELECT COALESCE(SUM(pri.qty_requested),0) FROM purchase_request_items pri " &
+                "(SELECT COALESCE(SUM(" & PrLines.EffectiveQtySql(conn) & "),0) FROM purchase_request_items pri " &
                 " WHERE pri.request_id = pr.request_id) AS n_units, " &
-                "(SELECT GROUP_CONCAT(CONCAT(p.name, ' x', pri.qty_requested) " &
+                "(SELECT GROUP_CONCAT(" & LineSummarySql(conn) & " " &
                 "        ORDER BY pri.pr_item_id SEPARATOR ',  ') " &
                 " FROM purchase_request_items pri JOIN products p ON p.product_id = pri.product_id " &
                 " WHERE pri.request_id = pr.request_id) AS summary " &
@@ -203,6 +236,8 @@ Public Module MyRequestsModal
                             .RequestId = Convert.ToInt32(rdr("request_id")),
                             .CreatedAt = Convert.ToDateTime(rdr("created_at")),
                             .Status = rdr("status").ToString(),
+                            .RequestType = rdr("request_type").ToString(),
+                            .LinkedPrs = rdr("linked_prs").ToString(),
                             .ReviewNote = rdr("review_note").ToString(),
                             .ItemCount = Convert.ToInt32(rdr("n_items")),
                             .Units = Convert.ToInt32(rdr("n_units")),
@@ -249,15 +284,23 @@ Public Module MyRequestsModal
                     If status <> "Pending" OrElse owner <> Session.CurrentUserId Then
                         tx.Rollback()
                         AppModal.Show(If(status = "", "This request was already removed.",
-                                         "This request was " & status.ToLower() & " by the admin and can no longer be removed."),
+                                         "This request is no longer waiting (it is " & status.ToLower() &
+                                         ") and can no longer be removed."),
                                       "Not Removed", MessageBoxButtons.OK, MessageBoxIcon.Information)
                         Return True    ' the list is stale either way; reload it
                     End If
 
+                    ' A PR made from Stock Requests hands them back to
+                    ' Procurement's queue; its links go to the Recycle Bin with
+                    ' it, so a restore converts them again.
+                    Dim hasLinks As Boolean = StockRequests.HasLinkTable(conn, tx)
+                    If hasLinks Then StockRequests.ReleaseSources(conn, tx, requestId)
                     Archive.Capture(conn, tx, "purchase_requests", "request_id", requestId,
                                     RequestReviewModal.RequestNo(requestId) & " (" & itemCount &
                                     If(itemCount = 1, " product)", " products)"),
-                                    children:={("purchase_request_items", "request_id")})
+                                    children:=If(hasLinks,
+                                                 {("purchase_request_items", "request_id"), ("pr_source_requests", "pr_id")},
+                                                 {("purchase_request_items", "request_id")}))
                     Using cmd As New MySqlCommand(
                         "DELETE FROM purchase_requests WHERE request_id = @id AND status = 'Pending'", conn, tx)
                         cmd.Parameters.AddWithValue("@id", requestId)

@@ -9,9 +9,10 @@ Imports MySql.Data.MySqlClient
 '
 '  A timeline of every non-cancelled PO, bucketed by expected date into
 '  Overdue / Due Today / Due This Week / Upcoming. Clicking a card expands its
-'  po_items inline (product, ordered qty, per-line received status). The only
-'  action is "Go to Receive", which hands off to the Receive screen via
-'  PROCUREMENT_STAFF.OpenReceiveForPO(poId). No edits happen here.
+'  po_items inline (product, ordered qty, per-line received status and any
+'  delivery problems with their settlement status). Read-only: Inventory
+'  receives (Inventory > Receive Goods) and supplier problems are settled in
+'  Procurement > Delivery Issues.
 '
 '  Shared-only, no instance state. Verbatim helpers from
 '  InventoryLowStockPanelBuilder.
@@ -304,14 +305,15 @@ Public Class ProcurementDeliveryPanelBuilder
         }
         card.Controls.Add(caret)
 
-        ' Go to Receive link (only when receivable)
+        ' Receiving is Inventory's job (Inventory > Receive Goods) since Dec
+        ' 2026; Procurement follows deliveries here read-only.
         Dim lnkReceive As Label = Nothing
         If po.Status = "Ordered" OrElse po.Status = "Partially Received" Then
-            lnkReceive = MakeLink("Go to Receive " & ChrW(8594), MintPrimary)
-            lnkReceive.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            lnkReceive = New Label With {
+                .Text = "Inventory receives", .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+                .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            }
             card.Controls.Add(lnkReceive)
-            Dim capId As Integer = po.PoId
-            AddHandler lnkReceive.Click, Sub() GoToReceive(capId)
         End If
 
         Dim capPoId As Integer = po.PoId
@@ -641,19 +643,6 @@ Public Class ProcurementDeliveryPanelBuilder
         RenderBody()
     End Sub
 
-    Private Shared Sub GoToReceive(poId As Integer)
-        Try
-            Dim host As Control = If(containerRef, CType(Nothing, Control))
-            If host Is Nothing Then Return
-            Dim frm = TryCast(host.FindForm(), PROCUREMENT_STAFF)
-            If frm Is Nothing Then Return
-            frm.OpenReceiveForPO(poId)
-        Catch ex As Exception
-            AppModal.Show("Could not open Receive Goods:" & Environment.NewLine & ErrorLog.ForUser(ex),
-                          "Navigation Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
-    End Sub
-
     ' =========================================================================
     '  GROUPING
     ' =========================================================================
@@ -675,7 +664,16 @@ Public Class ProcurementDeliveryPanelBuilder
     Private Shared Function LineStatus(it As DeliveryItem) As (text As String, fore As Color, back As Color)
         ' Still short because units went back or never came: say so, rather
         ' than a plain "Partial" that hides why.
+        ' Units the supplier credited (Delivery Issues) are no longer owed.
+        Dim credited As Integer = it.Issues.Where(Function(i) i.Status = DeliveryIssues.STATUS_CREDITED).Sum(Function(i) i.Qty)
+        If credited > 0 AndAlso it.Received + credited >= it.OrderedQty Then
+            Return ("Received " & it.Received & ", " & credited & " credited", PositiveClr, Theme.SuccessBg)
+        End If
         If it.Received < it.OrderedQty Then
+            If it.Issues.Any(Function(i) i.Status = DeliveryIssues.STATUS_REPLACED) AndAlso
+               Not it.Issues.Any(Function(i) DeliveryIssues.IsUnresolved(i.Status)) Then
+                Return ("Replacement due " & (it.OrderedQty - it.Received - credited), WarningClr, Theme.WarningBg)
+            End If
             If it.Issues.Any(Function(i) i.Action = DeliveryIssues.ACTION_RETURN) Then
                 Return ("Return to Supplier", NegativeClr, Theme.DangerBg)
             End If

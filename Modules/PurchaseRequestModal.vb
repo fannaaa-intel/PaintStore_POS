@@ -16,8 +16,10 @@ Imports MySql.Data.MySqlClient
 '    five separate rows with nothing tying them together -- there was no way
 '    to see, or approve, a basket.
 '
-'    Inventory raises requests from Low Stock Alerts; Procurement raises them
-'    from Procurement > Purchase Requests. Both wait for the admin's approval.
+'    Inventory raises STOCK REQUESTS from Low Stock Alerts; they go to
+'    Procurement (StockRequests.vb). Procurement raises PRs from Procurement >
+'    Purchase Requests, on its own or from those Stock Requests; only a PR
+'    waits for the admin's approval.
 '    Every request carries a purpose and an estimated unit cost per product
 '    (migration 23), so the approver sees why and roughly how much.
 '
@@ -120,26 +122,47 @@ Public Module PurchaseRequestModal
     '  "Request" pill can open the form already carrying the flagged product
     '  instead of making the requester search for what they just clicked.
     ' =========================================================================
+    '  Show              a PR, from Procurement: goes to the ADMIN for approval.
+    '  ShowStockRequest  a Stock Request, from Inventory: goes to PROCUREMENT.
     Public Function Show(Optional seedProductId As Integer = 0,
                          Optional seedQty As Integer = 0) As Boolean
-        Return ShowForm(0, seedProductId, seedQty)
+        Return ShowForm(0, seedProductId, seedQty, StockRequests.TypePr, Nothing)
+    End Function
+
+    Public Function ShowStockRequest(Optional seedProductId As Integer = 0,
+                                     Optional seedQty As Integer = 0) As Boolean
+        Return ShowForm(0, seedProductId, seedQty, StockRequests.TypeStock, Nothing)
+    End Function
+
+    ' =========================================================================
+    '  A PR made from one or more of Inventory's Stock Requests. Their lines
+    '  come pre-loaded (the same product on two requests becomes one line with
+    '  the quantities added); Procurement may change quantities, remove lines
+    '  or add products before sending. On save the Stock Requests are linked
+    '  to the PR and marked Converted, in the same transaction.
+    ' =========================================================================
+    Public Function ShowFromStockRequests(sourceIds As IList(Of Integer)) As Boolean
+        If sourceIds Is Nothing OrElse sourceIds.Count = 0 Then Return False
+        Return ShowForm(0, 0, 0, StockRequests.TypePr, sourceIds)
     End Function
 
     ' =========================================================================
     '  EDIT — the requester changes a request that is still Pending (not yet
-    '  approved or rejected by the admin). Same form, loaded with the saved
-    '  products and note. Returns True when the changes were saved.
+    '  approved or rejected). Same form, loaded with the saved products and
+    '  note. Returns True when the changes were saved.
     ' =========================================================================
     Public Function Edit(requestId As Integer) As Boolean
-        Return ShowForm(requestId, 0, 0)
+        Return ShowForm(requestId, 0, 0, Nothing, Nothing)
     End Function
 
     Private Function ShowForm(editRequestId As Integer, seedProductId As Integer,
-                              seedQty As Integer) As Boolean
+                              seedQty As Integer, requestType As String,
+                              sourceIds As IList(Of Integer)) As Boolean
 
         _lines = New List(Of ReqLine)
         Dim isEdit As Boolean = (editRequestId > 0)
         Dim editing As RequestReviewModal.RequestInfo = Nothing
+        Dim sources As New List(Of RequestReviewModal.RequestInfo)
         If isEdit Then
             Try
                 editing = RequestReviewModal.LoadRequest(editRequestId)
@@ -154,18 +177,55 @@ Public Module PurchaseRequestModal
                               "Cannot Edit", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return False
             End If
+            requestType = editing.RequestType
+        End If
+
+        ' Making a PR from Stock Requests: each must still be waiting.
+        If sourceIds IsNot Nothing Then
+            Try
+                For Each sid In sourceIds.Distinct()
+                    Dim src As RequestReviewModal.RequestInfo = RequestReviewModal.LoadRequest(sid)
+                    If src Is Nothing OrElse Not src.IsStockRequest OrElse src.Status <> "Pending" Then
+                        AppModal.Show(RequestReviewModal.RequestNo(sid) & " is no longer waiting for Procurement " &
+                                      "(it was converted, rejected or removed). Reload the list and pick again.",
+                                      "Cannot Create PR", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                        Return False
+                    End If
+                    sources.Add(src)
+                Next
+            Catch ex As Exception
+                AppModal.Show("Could not load the stock requests:" & Environment.NewLine & ErrorLog.ForUser(ex),
+                              "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return False
+            End Try
+        End If
+
+        Dim isStock As Boolean = (requestType = StockRequests.TypeStock)
+        ' Who acts on it next: Procurement for a Stock Request, the admin for a PR.
+        Dim approver As String = If(isStock, "Procurement", "the admin")
+        If Not Permissions.Require(If(isStock, Permissions.RequestStock, Permissions.RequestPurchase),
+                                   If(isStock, "send stock requests", "send purchase requests (PR) for approval")) Then
+            Return False
         End If
 
         Const CARD_W As Integer = 760
         Const PAD As Integer = 0
 
-        Dim dlg As New DialogShell(If(isEdit, "Edit Purchase Request  " & RequestReviewModal.RequestNo(editRequestId),
-                                      "New Purchase Request"),
+        Dim kind As String = If(isStock, "Stock Request", "Purchase Request (PR)")
+        Dim sourceNos As String = String.Join(", ", sources.Select(Function(x) RequestReviewModal.RequestNo(x.RequestId)))
+        Dim dlg As New DialogShell(If(isEdit, "Edit " & kind & "  " & RequestReviewModal.RequestNo(editRequestId),
+                                      "New " & kind),
                                    CARD_W, Tone.Brand, Icons.Checklist,
                                    If(isEdit,
-                                      "Change quantities, add or remove products. It stays waiting for the admin's approval.",
-                                      "Search products, add what you need, and send the whole list " &
-                                      "for approval as one request."))
+                                      "Change quantities, add or remove products. It stays waiting for " & approver & ".",
+                                      If(sources.Count > 0,
+                                         "From Inventory's " & sourceNos & ". Adjust quantities, remove or add products, " &
+                                         "then send the PR to the admin for approval.",
+                                         If(isStock,
+                                            "Search products, add what you need, and send the list to Procurement " &
+                                            "as one stock request.",
+                                            "Search products, add what you need, and send the whole list " &
+                                            "to the admin for approval as one request."))))
         Dim f As Form = dlg.Form
         Dim innerW As Integer = dlg.BodyWidth
 
@@ -593,7 +653,9 @@ Public Module PurchaseRequestModal
         ' Cancel keeps its own handler (it may ask before dropping a basket),
         ' so it carries no DialogResult; Escape is handled in KeyDown below.
         Dim btnCancel As AppButton = dlg.AddButton("Cancel", ButtonVariant.Secondary)
-        Dim btnSend As AppButton = dlg.AddButton(If(isEdit, "Save Changes", "Send for Approval"), ButtonVariant.Primary)
+        Dim btnSend As AppButton = dlg.AddButton(If(isEdit, "Save Changes",
+                                                    If(isStock, "Send to Procurement", "Send for Approval")),
+                                                 ButtonVariant.Primary)
 
         AddHandler btnCancel.Click,
             Sub()
@@ -627,7 +689,7 @@ Public Module PurchaseRequestModal
                 End If
 
                 If txtPurpose.Text.Trim().Length = 0 Then
-                    AppModal.Show("Write the purpose of this request, so the admin knows why it is needed.",
+                    AppModal.Show("Write the purpose of this request, so " & approver & " knows why it is needed.",
                                   "Purpose Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                     txtPurpose.Focus()
                     Return
@@ -639,7 +701,10 @@ Public Module PurchaseRequestModal
                 Next
 
                 If AppModal.Show(
-                    If(isEdit, "Save the changes to this request?", "Send this request for approval?") &
+                    If(isEdit, "Save the changes to this request?",
+                       If(isStock, "Send this stock request to Procurement?",
+                          If(sources.Count > 0, "Send this PR (from " & sourceNos & ") for approval?",
+                             "Send this request for approval?"))) &
                     Environment.NewLine & Environment.NewLine &
                     _lines.Count & If(_lines.Count = 1, " product", " products") &
                     ", " & units.ToString("N0") & If(units = 1, " unit", " units") & ".",
@@ -649,8 +714,9 @@ Public Module PurchaseRequestModal
                 End If
 
                 Dim ok As Boolean = If(isEdit,
-                                       UpdateRequest(editRequestId, _lines, txtPurpose.Text.Trim()),
-                                       SaveRequest(_lines, txtPurpose.Text.Trim()))
+                                       UpdateRequest(editRequestId, requestType, _lines, txtPurpose.Text.Trim()),
+                                       SaveRequest(_lines, txtPurpose.Text.Trim(), requestType,
+                                                   sources.Select(Function(src) src.RequestId).ToList()))
                 If ok Then
                     submitted = True
                     f.DialogResult = DialogResult.OK
@@ -691,6 +757,29 @@ Public Module PurchaseRequestModal
             Next
             txtPurpose.Text = If(editing.Purpose <> "", editing.Purpose,
                                  RequestReviewModal.TypedNote(editing.Note))
+        End If
+
+        ' From Stock Requests: every line, one line per product (quantities of
+        ' the same product added up; the first request's est. cost is kept).
+        If sources.Count > 0 Then
+            For Each src In sources
+                For Each ln In src.Lines
+                    Dim same As ReqLine = _lines.FirstOrDefault(Function(x) x.ProductId = ln.ProductId)
+                    If same IsNot Nothing Then
+                        same.Qty += Math.Max(ln.Qty, 1)
+                    Else
+                        _lines.Add(New ReqLine With {
+                            .ProductId = ln.ProductId, .Name = ln.Name, .Sku = ln.Sku,
+                            .StockQty = ln.StockQty, .ReorderLevel = ln.ReorderLevel,
+                            .UnitPrice = ln.UnitPrice, .Qty = Math.Max(ln.Qty, 1)
+                        })
+                    End If
+                Next
+            Next
+            Dim why As String = RequestReviewModal.PurposeText(sources(0))
+            Dim lead As String = "Stock requests " & sourceNos
+            If sources.Count = 1 Then lead = "Stock request " & sourceNos
+            txtPurpose.Text = Left(If(why = "", lead, lead & ": " & why), PURPOSE_MAX)
         End If
 
         ' Seed the product the requester came in with, if any.
@@ -809,13 +898,30 @@ Public Module PurchaseRequestModal
     '  old and new queries; a multi-product one shows old queries its first
     '  line and new queries the whole list.
     ' =========================================================================
-    Private Function SaveRequest(lines As List(Of ReqLine), note As String) As Boolean
-        If Not Permissions.Require(Permissions.RequestPurchase, "file purchase requests") Then Return False
+    Private Function SaveRequest(lines As List(Of ReqLine), note As String, requestType As String,
+                                 sourceIds As List(Of Integer)) As Boolean
+        ' Checked here, where the row is written, not only when the form opened:
+        ' a Stock Request needs procurement.stock_request, a PR procurement.request.
+        Dim isStock As Boolean = (requestType = StockRequests.TypeStock)
+        If isStock Then
+            If Not Permissions.Require(Permissions.RequestStock, "send stock requests") Then Return False
+        Else
+            If Not Permissions.Require(Permissions.RequestPurchase, "send purchase requests (PR) for approval") Then Return False
+        End If
         If lines.Count = 0 Then Return False
+        If sourceIds Is Nothing Then sourceIds = New List(Of Integer)
 
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                Dim hasType As Boolean = StockRequests.HasRequestType(conn)
+                ' Without migration 28 a Stock Request would land in the admin's
+                ' queue as a PR, so it is refused instead.
+                If Not hasType AndAlso (isStock OrElse sourceIds.Count > 0) Then
+                    AppModal.Show(StockRequests.NotMigrated(), "Database Update Needed",
+                                  MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    Return False
+                End If
                 Using tx = conn.BeginTransaction()
 
                     Dim head As ReqLine = lines(0)
@@ -835,8 +941,10 @@ Public Module PurchaseRequestModal
                     Dim requestId As Integer
                     Using cmd As New MySqlCommand(
                         "INSERT INTO purchase_requests " &
-                        "(product_id, requested_by, qty_requested, status, note, created_at) " &
-                        "VALUES (@pid, @uid, @qty, 'Pending', @note, NOW())", conn, tx)
+                        "(product_id, requested_by, qty_requested, status, note, created_at" &
+                        If(hasType, ", request_type", "") & ") " &
+                        "VALUES (@pid, @uid, @qty, 'Pending', @note, NOW()" & If(hasType, ", @rt", "") & ")", conn, tx)
+                        If hasType Then cmd.Parameters.AddWithValue("@rt", If(isStock, StockRequests.TypeStock, StockRequests.TypePr))
                         cmd.Parameters.AddWithValue("@pid", head.ProductId)
                         cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                         cmd.Parameters.AddWithValue("@qty", head.Qty)
@@ -849,6 +957,20 @@ Public Module PurchaseRequestModal
                     InsertLines(conn, tx, requestId, lines)
                     SavePurpose(conn, tx, requestId, note)
 
+                    ' A PR made from Stock Requests: link them and mark them
+                    ' Converted. If one changed meanwhile, nothing is saved.
+                    If sourceIds.Count > 0 Then
+                        Try
+                            StockRequests.LinkSources(conn, tx, requestId, sourceIds)
+                        Catch chg As StockRequests.ChangedException
+                            tx.Rollback()
+                            AppModal.Show(chg.Message & Environment.NewLine &
+                                          "The PR was not sent. Reload the list and pick again.",
+                                          "Not Sent", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                            Return False
+                        End Try
+                    End If
+
                     tx.Commit()
 
                     Dim units As Integer = 0
@@ -858,12 +980,21 @@ Public Module PurchaseRequestModal
 
                     ' A purchase request opens the spend approval chain, so its
                     ' size goes in the trail, not just that one was raised.
-                    ActivityLog.Record("REQUEST_RAISE", "purchase_request", requestId,
+                    ActivityLog.Record(If(isStock, "STOCKREQ_RAISE", "REQUEST_RAISE"), "purchase_request", requestId,
                                        lines.Count & If(lines.Count = 1, " product, ", " products, ") &
                                        units.ToString("N0") & If(units = 1, " unit", " units"))
 
+                    Dim prNo As String = RequestReviewModal.RequestNo(requestId)
+                    For Each sid In sourceIds.Distinct()
+                        ActivityLog.Record("STOCKREQ_CONVERT", "purchase_request", sid,
+                                           RequestReviewModal.RequestNo(sid) & " -> PR " & prNo)
+                        StockRequests.NotifyRequester(sid, "converted into purchase request " & prNo,
+                            "Procurement made a purchase request (PR) from it. It now waits for the admin's approval.")
+                    Next
+
                     AppModal.Show(
-                        "Request sent for approval." & Environment.NewLine &
+                        If(isStock, "Stock request " & prNo & " sent to Procurement.",
+                           "Request " & prNo & " sent for approval.") & Environment.NewLine &
                         lines.Count & If(lines.Count = 1, " product", " products") &
                         ", " & units.ToString("N0") & If(units = 1, " unit", " units") & ".",
                         "Request Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -922,7 +1053,14 @@ Public Module PurchaseRequestModal
     '  rejected it while the form was open, nothing is changed and the
     '  requester is told why.
     ' =========================================================================
-    Private Function UpdateRequest(requestId As Integer, lines As List(Of ReqLine), note As String) As Boolean
+    Private Function UpdateRequest(requestId As Integer, requestType As String,
+                                   lines As List(Of ReqLine), note As String) As Boolean
+        Dim isStock As Boolean = (requestType = StockRequests.TypeStock)
+        If isStock Then
+            If Not Permissions.Require(Permissions.RequestStock, "change stock requests") Then Return False
+        Else
+            If Not Permissions.Require(Permissions.RequestPurchase, "change purchase requests (PR)") Then Return False
+        End If
         If lines.Count = 0 Then Return False
         Try
             Using conn = Db.GetConnection()
@@ -945,7 +1083,7 @@ Public Module PurchaseRequestModal
                         tx.Rollback()
                         AppModal.Show(If(status = "", "This request no longer exists.",
                                          If(status <> "Pending",
-                                            "This request was " & status.ToLower() & " while you were editing it." &
+                                            "This request was " & RequestReviewModal.StatusText(requestType, status).ToLower() & " while you were editing it." &
                                             Environment.NewLine & "Your changes were not saved.",
                                             "Only the person who sent this request can change it.")),
                                       "Not Saved", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -992,7 +1130,7 @@ Public Module PurchaseRequestModal
                                lines.Count & If(lines.Count = 1, " product, ", " products, ") &
                                units.ToString("N0") & If(units = 1, " unit", " units"))
             AppModal.Show("Request updated." & Environment.NewLine &
-                          "It is still waiting for the admin's approval.",
+                          If(isStock, "It is still waiting for Procurement.", "It is still waiting for the admin's approval."),
                           "Changes Saved", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return True
         Catch ex As Exception

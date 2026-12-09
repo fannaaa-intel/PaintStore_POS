@@ -5,7 +5,10 @@ Imports MySql.Data.MySqlClient
 
 ' =============================================================================
 '  ProcurementReceivePanelBuilder
-'  Screen 4 — Receive Goods.
+'  Receive Goods — on the INVENTORY menu since Dec 2026 (INVENTORY_STAFF).
+'  Inventory checks each delivery in and confirms it with their password;
+'  problems go to Procurement > Delivery Issues (DeliveryIssues.vb). The
+'  builder keeps its Procurement-era name so nothing else had to move.
 '
 '  INLINE VIEWS:
 '    1. List    — every PO with status 'Ordered' or 'Partially Received',
@@ -64,10 +67,13 @@ Public Class ProcurementReceivePanelBuilder
         Public ImagePath As String
         Public OrderedQty As Integer
         Public AlreadyReceived As Integer
+        ' Units the supplier credited instead of delivering (Procurement >
+        ' Delivery Issues). No longer owed, so not expected here.
+        Public Credited As Integer
         Public ReceiveNow As Integer
         Public ReadOnly Property Remaining As Integer
             Get
-                Return Math.Max(0, OrderedQty - AlreadyReceived)
+                Return Math.Max(0, OrderedQty - AlreadyReceived - Credited)
             End Get
         End Property
 
@@ -852,7 +858,7 @@ Public Class ProcurementReceivePanelBuilder
     '  SAVE — single transaction, mirrors CommitAdjustment()
     ' =========================================================================
     Private Shared Sub CommitReceive()
-        If Not Permissions.Require(Permissions.ReceiveGoods, "receive deliveries") Then Return
+        If Not Permissions.Require(Permissions.InventoryReceive, "receive deliveries") Then Return
         If btnSaveRef IsNot Nothing AndAlso CStr(If(btnSaveRef.Tag, "")) = "done" Then Return
 
         ' Collect lines actually being received, and lines with a problem.
@@ -939,7 +945,7 @@ Public Class ProcurementReceivePanelBuilder
         ' Decide the resulting PO status from cumulative receipts
         Dim fullyReceived As Boolean = True
         For Each ln In receiveLines
-            If (ln.AlreadyReceived + ln.ReceiveNow) < ln.OrderedQty Then
+            If (ln.AlreadyReceived + ln.ReceiveNow + ln.Credited) < ln.OrderedQty Then
                 fullyReceived = False
                 Exit For
             End If
@@ -1070,6 +1076,16 @@ Public Class ProcurementReceivePanelBuilder
                           "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             Return
         End Try
+
+        ' Problems needing the supplier are Procurement's to settle: tell them.
+        Dim forProcurement As List(Of String) =
+            issueLines.Where(Function(l) l.IssueAction <> DeliveryIssues.ACTION_ACCEPT) _
+                      .Select(Function(l) l.ProductName & ": " & l.IssueType & " " & l.IssueQty &
+                                          If(l.IssueDetails = "", "", " (" & l.IssueDetails & ")") &
+                                          " - " & l.IssueAction).ToList()
+        If forProcurement.Count > 0 Then
+            DeliveryIssues.NotifyProcurement(currentPoNo, currentSupplierName, forProcurement)
+        End If
 
         ShowReceiveReceipt(currentPoNo, currentSupplierName, toReceive,
                            If(changeStatus, newStatus, "Unchanged (nothing booked in)"), att, issueLines)
@@ -1204,6 +1220,7 @@ Public Class ProcurementReceivePanelBuilder
                 conn.Open()
                 Using cmd As New MySqlCommand(
                     "SELECT pi.po_item_id, pi.product_id, p.name AS pname, p.sku, p.image_path, pi.qty, " &
+                    DeliveryIssues.CreditedSql(conn, "pi") & " AS credited, " &
                     "COALESCE((SELECT SUM(sm.qty_change) FROM stock_movements sm " &
                     " WHERE sm.reference_id = @poid AND sm.reference_type = 'receive' " &
                     " AND sm.product_id = pi.product_id), 0) AS already " &
@@ -1214,7 +1231,9 @@ Public Class ProcurementReceivePanelBuilder
                         While rdr.Read()
                             Dim ordered As Integer = SafeInt(rdr("qty"))
                             Dim already As Integer = SafeInt(rdr("already"))
+                            Dim credited As Integer = SafeInt(rdr("credited"))
                             result.Add(New ReceiveLine With {
+                                .Credited = credited,
                                 .PoItemId = SafeInt(rdr("po_item_id")),
                                 .ProductId = SafeInt(rdr("product_id")),
                                 .ProductName = rdr("pname").ToString(),
@@ -1222,7 +1241,7 @@ Public Class ProcurementReceivePanelBuilder
                                 .ImagePath = If(IsDBNull(rdr("image_path")), "", rdr("image_path").ToString()),
                                 .OrderedQty = ordered,
                                 .AlreadyReceived = already,
-                                .ReceiveNow = Math.Max(0, ordered - already)
+                                .ReceiveNow = Math.Max(0, ordered - already - credited)
                             })
                         End While
                     End Using

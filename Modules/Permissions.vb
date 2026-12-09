@@ -41,12 +41,18 @@ Public Module Permissions
 
     Public Const ViewProcurement As String = "procurement.view"
     Public Const ManagePo As String = "procurement.po"
+    ' Put Away: shelving delivered stock (Inventory).
     Public Const ReceiveGoods As String = "procurement.receive"
+    ' Receive Goods: checking a delivery in against its PO (Inventory).
+    Public Const InventoryReceive As String = "inventory.receive"
 
     Public Const ViewFinancials As String = "finance.view"
     Public Const ManagePayables As String = "finance.payables"
 
+    ' A PR: Procurement asks the ADMIN to approve a purchase.
     Public Const RequestPurchase As String = "procurement.request"
+    ' A Stock Request: Inventory asks PROCUREMENT for stock (never the admin).
+    Public Const RequestStock As String = "procurement.stock_request"
     Public Const ApproveRequests As String = "procurement.approve"
     Public Const ManageSuppliers As String = "procurement.suppliers"
 
@@ -176,8 +182,8 @@ Public Module Permissions
                 Return New String() {
                     SellItems, VoidSale, ApplyDiscount, RefundSale, OpenDrawer,
                     ViewInventory, EditProduct, AdjustStock,
-                    ViewProcurement, ManagePo, ReceiveGoods,
-                    RequestPurchase, ApproveRequests, ManageSuppliers,
+                    ViewProcurement, ManagePo, ReceiveGoods, InventoryReceive,
+                    RequestPurchase, RequestStock, ApproveRequests, ManageSuppliers,
                     ViewFinancials, ManagePayables, EditSignatories,
                     RequestPaymentMethod,
                     ManageUsers, ManageSettings, ViewActivityLog,
@@ -191,14 +197,19 @@ Public Module Permissions
                     ViewInventory, RequestPaymentMethod}
 
             Case "inventory"
+                ' InventoryReceive = checking deliveries in (Receive Goods);
                 ' ReceiveGoods = put-away of delivered stock onto the shelf.
+                ' RequestStock, not RequestPurchase: Inventory's requests go to
+                ' Procurement, which alone turns them into PRs for the admin.
                 Return New String() {
-                    ViewInventory, EditProduct, AdjustStock, ReceiveGoods,
-                    RequestPurchase, BackupData}
+                    ViewInventory, EditProduct, AdjustStock, ReceiveGoods, InventoryReceive,
+                    RequestStock, BackupData}
 
             Case "procurement"
+                ' Receiving and put-away are Inventory's; Procurement follows
+                ' deliveries read-only and settles supplier issues (ManagePo).
                 Return New String() {
-                    ViewProcurement, ManagePo, ReceiveGoods, ViewInventory,
+                    ViewProcurement, ManagePo, ViewInventory,
                     RequestPurchase, ManageSuppliers, ManagePayables}
 
             Case "accountant"
