@@ -127,6 +127,7 @@
     <Import Include="System.Threading.Tasks" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Auth\PaintArt.vb" />
     <Compile Include="Auth\LogIn.vb">
       <SubType>Form</SubType>
     </Compile>

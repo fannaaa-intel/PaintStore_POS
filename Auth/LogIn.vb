@@ -14,6 +14,15 @@ Public Class LogIn
     Private txtPass As TextBox
     Private _btnLogin As AppButton
 
+    ' Paint-in progress of the three brush strokes and the drips (0..1).
+    Private ReadOnly _strokeP(2) As Double
+    Private _dripP As Double
+    Private _splitX As Integer
+    ' The art is rendered once per animation frame into this bitmap; Paint
+    ' (run again for each transparent label over it) only copies it.
+    Private _artBmp As Bitmap
+    Private _artDirty As Boolean = True
+
     Private Sub LogIn_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         LiteralAmpersands.Install()
         Me.FormBorderStyle = FormBorderStyle.None
@@ -42,6 +51,7 @@ Public Class LogIn
             Sub()
                 Motion.Reveal(loginCard, Motion.Slow)
                 txtUser.Focus()
+                PaintInStroke(0)
             End Sub
         ' After a git pull the code can be newer than this laptop's database.
         AddHandler Me.Shown, Sub() SchemaCheck.WarnIfOutdated()
@@ -50,6 +60,7 @@ Public Class LogIn
     ' ===== CARD SHELL (split panel) =====
     Private Sub BuildLoginCard()
         Dim splitX As Integer = CInt(CardW * 0.4)
+        _splitX = splitX
 
         loginCard = New Panel With {
             .Size = New Size(CardW, CardH),
@@ -69,9 +80,18 @@ Public Class LogIn
                 Using c1 As New SolidBrush(Theme.Alpha(Theme.N0, 14))
                     g.FillEllipse(c1, -60, -60, 200, 200)
                 End Using
-                Using c2 As New SolidBrush(Theme.Alpha(Theme.N0, 10))
-                    g.FillEllipse(c2, -80, CardH - 160, 240, 240)
-                End Using
+                If _artBmp Is Nothing Then
+                    _artBmp = New Bitmap(_splitX, CardH, Imaging.PixelFormat.Format32bppPArgb)
+                    AddHandler loginCard.Disposed, Sub() _artBmp.Dispose()
+                End If
+                If _artDirty Then
+                    Using ag = Graphics.FromImage(_artBmp)
+                        ag.Clear(Theme.Clear)
+                        PaintArt.DrawPanel(ag, _strokeP, _dripP)
+                    End Using
+                    _artDirty = False
+                End If
+                g.DrawImageUnscaled(_artBmp, 0, 0)
             End Sub
 
         AddHandler Me.Resize,
@@ -110,26 +130,18 @@ Public Class LogIn
             .Location = New Point(pad, curY),
             .BackColor = Theme.Clear
         }
+        ' Teal tile with a white brush, drawn in code. (It used to load
+        ' paint.png from the working folder, which is only found when the
+        ' program starts from the source folder; elsewhere the tile was blank.)
         AddHandler logoTile.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Surface.Fill(g, logoTile.ClientRectangle, Theme.RadiusLg, Theme.White)
+                Surface.HighQuality(g)
+                Surface.Fill(g, logoTile.ClientRectangle, Theme.RadiusLg, PaintArt.Teal)
+                PaintArt.DrawBrushGlyph(g, logoTile.ClientRectangle, Theme.White)
             End Sub
         loginCard.Controls.Add(logoTile)
-
-        Dim logoFile As String = "paint.png"
-        If IO.File.Exists(logoFile) Then
-            Dim logoImg As New PictureBox With {
-                .Size = New Size(26, 26),
-                .SizeMode = PictureBoxSizeMode.Zoom,
-                .BackColor = Theme.Clear,
-                .Location = New Point(9, 9),
-                .Image = Image.FromFile(logoFile)
-            }
-            logoTile.Controls.Add(logoImg)
-        End If
-        curY += 60
+        curY += 56
 
         ' Same name the receipts print (Admin > Store Settings; default
         ' "Rainbow Paint Center").
@@ -148,22 +160,24 @@ Public Class LogIn
             .Location = New Point(pad, curY)
         }
         loginCard.Controls.Add(lblStore)
-        curY += 38
+        curY += 36
 
         Dim lblSub As New Label With {
             .Text = "Point of sale, inventory, and procurement in one place.",
             .Font = Theme.Regular(9.5F),
             .ForeColor = Theme.SidebarText,
             .AutoSize = False,
-            .Size = New Size(splitX - pad * 2, 60),
+            .Size = New Size(splitX - pad * 2, 40),
             .BackColor = Theme.Clear,
             .Location = New Point(pad, curY)
         }
         loginCard.Controls.Add(lblSub)
 
-        ' Feature checklist, anchored near the bottom of the panel.
+        ' Under the tagline: the paint-chip fan (PaintArt.FanPivot, painted by
+        ' the card). The checklist sits between the fan and the brush strokes
+        ' that fill the lower part of the panel.
         Dim features() As String = {"Real-time inventory sync", "Role-based dashboards", "Built for branch staff"}
-        Dim featY As Integer = CardH - pad - (features.Length * 30)
+        Dim featY As Integer = PaintArt.ChecklistTop
         For Each f As String In features
             Dim text As String = f
             Dim row As New Panel With {
@@ -182,7 +196,7 @@ Public Class LogIn
                         New Rectangle(30, 0, row.Width - 30, row.Height), Theme.SidebarText, Surface.TextLeft)
                 End Sub
             loginCard.Controls.Add(row)
-            featY += 30
+            featY += 28
         Next
     End Sub
 
@@ -201,7 +215,13 @@ Public Class LogIn
             .Location = New Point(padL - 2, curY)
         }
         host.Controls.Add(lblWelcome)
-        curY += 38
+        ' A short teal brush stroke under the heading echoes the left panel.
+        AddHandler host.Paint,
+            Sub(s As Object, pe As PaintEventArgs)
+                Surface.HighQuality(pe.Graphics)
+                PaintArt.DrawUnderline(pe.Graphics, New PointF(lblWelcome.Left + 3, lblWelcome.Bottom + 1), 76)
+            End Sub
+        curY += 42
 
         Dim lblWelcomeSub As New Label With {
             .Text = Fmt.Greeting() & ". Log in to continue to your dashboard.",
@@ -212,7 +232,7 @@ Public Class LogIn
             .Location = New Point(padL, curY)
         }
         host.Controls.Add(lblWelcomeSub)
-        curY += 44
+        curY += 40
 
         ' ===== USERNAME =====
         _fldUser = New AppTextBox With {
@@ -524,6 +544,34 @@ Public Class LogIn
             "has been notified." & vbCrLf & vbCrLf &
             "They will issue you a new password.",
             "Request Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
+    End Sub
+
+    ' ===== PAINT-IN =====
+    ' The strokes paint in left to right, one after another, then the drips
+    ' run. With motion off (Windows setting or PAINTPOS_MOTION=off) each
+    ' Motion.Run jumps to its end at once, so the art is drawn static.
+    Private Sub PaintInStroke(i As Integer)
+        If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
+        If i > 2 Then
+            Motion.Run(450,
+                Sub(t)
+                    _dripP = t
+                    InvalidateArt()
+                End Sub, owner:=loginCard, key:="drip")
+            Return
+        End If
+        Motion.Run(600,
+            Sub(t)
+                _strokeP(i) = t
+                InvalidateArt()
+            End Sub,
+            Sub() PaintInStroke(i + 1), AddressOf Motion.EaseInOut, loginCard, "stroke" & i)
+    End Sub
+
+    Private Sub InvalidateArt()
+        If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
+        _artDirty = True
+        loginCard.Invalidate(PaintArt.ArtBounds(_splitX), True)
     End Sub
 
     ' ===== CENTER PANEL =====
