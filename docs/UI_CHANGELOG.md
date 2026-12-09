@@ -403,3 +403,6 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 
 ## Fix: two-line rows on the Admin overviews (Dec 9 2026)
 - Inventory Overview (product + SKU), Procurement Overview (PO / request / quotation + sub-line) and Sales Overview (sale + time): the two lines are stacked by their real text heights, so the bold first line no longer covers the top of the second.
+
+## Fix: Ledger column headers (Dec 9 2026)
+- Journal Entries and General Ledger: DEBIT, CREDIT and BALANCE sat a few pixels lower than the other column headers. They are now centred in the header band like the rest.

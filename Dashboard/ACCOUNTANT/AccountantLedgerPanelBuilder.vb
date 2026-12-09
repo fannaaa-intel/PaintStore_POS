@@ -943,8 +943,8 @@ Public Class AccountantLedgerPanelBuilder
 
             Dim drX = CInt(w * 0.68)
             Dim crX = CInt(w * 0.84)
-            lblDeb.Top = 13 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
-            lblCred.Top = 13 : lblCred.Left = crX : lblCred.Width = Math.Max(80, w - crX - 20)
+            lblDeb.Top = 0 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
+            lblCred.Top = 0 : lblCred.Left = crX : lblCred.Width = Math.Max(80, w - crX - 20)
         End Sub
 
 
@@ -955,8 +955,10 @@ Public Class AccountantLedgerPanelBuilder
         Return PageKit.ColLabel(text)
     End Function
     Private Shared Function MakeColLabelRight(text As String) As Label
+        ' Full band height, text centred: lines up with the PageKit.ColLabel
+        ' captions on the left instead of sitting a few px low.
         Dim l As Label = TableStyle.HeaderLabel(text, ContentAlignment.MiddleRight)
-        l.Height = 18
+        l.Height = Theme.HeaderRowH
         Return l
     End Function
 
@@ -1299,9 +1301,9 @@ Public Class AccountantLedgerPanelBuilder
             Dim drX = CInt(w * 0.58)
             Dim crX = CInt(w * 0.74)
             Dim balX = CInt(w * 0.88)
-            lblDeb.Top = 13 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
-            lblCred.Top = 13 : lblCred.Left = crX : lblCred.Width = Math.Max(80, balX - crX - 12)
-            lblBal.Top = 13 : lblBal.Left = balX : lblBal.Width = Math.Max(80, w - balX - 20)
+            lblDeb.Top = 0 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
+            lblCred.Top = 0 : lblCred.Left = crX : lblCred.Width = Math.Max(80, balX - crX - 12)
+            lblBal.Top = 0 : lblBal.Left = balX : lblBal.Width = Math.Max(80, w - balX - 20)
         End Sub
 
 
