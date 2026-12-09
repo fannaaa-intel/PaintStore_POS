@@ -28,6 +28,7 @@ Tick each line. If something fails, write down the screen and what you saw.
 ## Procurement
 - [ ] Purchase Requests: create, approve (Admin) and reject with a reason.
 - [ ] Purchase Orders, Receive Goods (per-item defects), Payments (part payment) and Quotations all work.
+- [ ] Request Review: the Reject button is red, and pressing Enter does not approve the request.
 
 ## Accountant
 - [ ] Dashboard, Income & Expenses, Ledger, Payables, Sales History and Reports load for a From/To range.
@@ -35,10 +36,13 @@ Tick each line. If something fails, write down the screen and what you saw.
 - [ ] Ledger: clicking a KPI tile filters the journal.
 - [ ] Payables: Mark Paid works; the Paid/Unpaid tabs update their counts.
 - [ ] Reports: the PDF and Print output is unchanged (letterhead and signatories).
+- [ ] Report preview: the new preview window prints exactly the same page as before.
 
 ## Admin
 - [ ] User Management: add, edit, disable and reset a password.
 - [ ] Categories (merge, rename, remove), Color Formulas, Suppliers and Store Settings all save.
 - [ ] The Sales, Inventory and Procurement Overviews filter, page and search.
+- [ ] Admin Dashboard: each store-health tile opens its page when clicked.
 - [ ] Activity Log shows today's actions, and the Action filter works.
 - [ ] Backup and restore from Settings still work.
+- [ ] Settings: Restore and Delete Forever show the red confirm box before doing anything.
