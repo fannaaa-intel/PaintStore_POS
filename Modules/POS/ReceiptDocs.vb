@@ -200,6 +200,12 @@ Public Module ReceiptDocs
             lines.Add(New ReceiptPrinter.RLine(discLabel, "-" & money(r.Discount)))
         End If
 
+        ' ── VAT inside the price ─────────────────────────────────────────────
+        ' Prices already include VAT, so the receipt reads top-down as
+        ' Subtotal / VATable Sales / VAT / TOTAL, with VATable + VAT = TOTAL.
+        lines.Add(New ReceiptPrinter.RLine("VATable Sales", money(If(r.VatExempt, 0D, r.NetSales))))
+        lines.Add(New ReceiptPrinter.RLine(StoreSettings.VatLabel, money(If(r.VatExempt, 0D, r.Vat))))
+
         ' ── Total ────────────────────────────────────────────────────────────
         lines.Add(ReceiptPrinter.DoubleDivider())
         lines.Add(ReceiptPrinter.Total("TOTAL", peso & " " & money(r.Total)))
@@ -222,20 +228,11 @@ Public Module ReceiptDocs
         End If
         lines.Add(ReceiptPrinter.Divider())
 
-        ' ── VAT breakdown ────────────────────────────────────────────────────
-        ' BIR requires the sale broken into VATable / VAT-exempt / zero-rated
-        ' with the VAT shown separately.
-        If r.VatExempt Then
-            lines.Add(New ReceiptPrinter.RLine("VATable Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(r.NetSales)))
-            lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("VAT Amount", money(0D)))
-        Else
-            lines.Add(New ReceiptPrinter.RLine("VATable Sales", money(r.NetSales)))
-            lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine(StoreSettings.VatLabel, money(r.Vat)))
-        End If
+        ' ── Rest of the BIR breakdown ────────────────────────────────────────
+        ' VATable Sales and VAT print above TOTAL; BIR also wants the exempt
+        ' and zero-rated figures shown, so they stay here.
+        lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(If(r.VatExempt, r.NetSales, 0D))))
+        lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
         lines.Add(ReceiptPrinter.Divider())
 
         ' ── Customer ─────────────────────────────────────────────────────────
