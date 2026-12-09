@@ -21,8 +21,9 @@ permissions and printed receipts and reports work exactly as before.
 - **Settings uses the same buttons as everywhere else.** Restore, Delete Forever, Reject and Request
   Removal are red. Before a restore or a permanent delete, a red confirm box now asks first, instead of
   a plain Yes/No box.
-- **Summary tiles on the Admin Dashboard, Financial Reports and Procurement Overview.** The store-health
-  tiles on the Admin Dashboard can be clicked to open the matching page.
+- **Summary tiles on the Admin Dashboard, Financial Reports and Procurement Overview.** On the Admin
+  Dashboard, the Low stock, Pending POs and Requests to approve tiles open the matching page when
+  clicked.
 - **Small fixes found along the way:**
   - The "&" was missing from "Income & Expenses" and "Store Information & Tax".
   - On five list pages, the page buttons overlapped the "Page 1 of 1" text.
@@ -48,8 +49,6 @@ permissions and printed receipts and reports work exactly as before.
 ## Still to do
 - Restyle the last few pop-up windows: the Categories "Merge" picker and two boxes in User Management.
 - Restyle the screen that covers the system when it locks after 5 minutes idle.
-- On Financial Reports, some card subtitles are cut off (for example "completed sales, grouped by
-  method").
 - Run a full check on the store laptop using the checklist (docs/UI_QA_CHECKLIST.md).
 
 ## What to check

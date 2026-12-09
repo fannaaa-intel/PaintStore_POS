@@ -42,7 +42,7 @@ Tick each line. If something fails, write down the screen and what you saw.
 - [ ] User Management: add, edit, disable and reset a password.
 - [ ] Categories (merge, rename, remove), Color Formulas, Suppliers and Store Settings all save.
 - [ ] The Sales, Inventory and Procurement Overviews filter, page and search.
-- [ ] Admin Dashboard: each store-health tile opens its page when clicked.
+- [ ] Admin Dashboard: the Low stock, Pending POs and Requests to approve tiles open their page when clicked. (Open shifts is not clickable.)
 - [ ] Activity Log shows today's actions, and the Action filter works.
 - [ ] Backup and restore from Settings still work.
-- [ ] Settings: Restore and Delete Forever show the red confirm box before doing anything.
+- [ ] Settings: restoring a backup (Database Backup) and Delete Forever (Recycle Bin) show the red confirm box before doing anything.
