@@ -292,7 +292,7 @@ Public NotInheritable Class Theme
     ' POS-only touch targets (Transaction, Returns, Cash Drawer). Cashiers tap
     ' these all day, so they are taller than anything else in the app; the
     ' rest of the screens keep ControlH / ButtonLgH.
-    Public Shared ReadOnly PosPayH As Integer = Dense(68, 62)       ' Cash / Card / E-Wallet / Cheque
+    Public Shared ReadOnly PosPayH As Integer = Dense(68, 62)       ' Cash / E-Wallet / Cheque
     Public Shared ReadOnly PosActionH As Integer = Dense(52, 48)    ' Void / Discount / Hold / ...
     Public Shared ReadOnly IconButton As Integer = 32
     Public Shared ReadOnly RowH As Integer = Dense(44, 36)          ' standard table row

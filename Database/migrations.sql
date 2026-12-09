@@ -857,3 +857,25 @@ ALTER TABLE returns
     ADD COLUMN IF NOT EXISTS refund_reference VARCHAR(20) NULL DEFAULT NULL AFTER refund_method;
 
 SHOW COLUMNS FROM returns LIKE 'refund_reference';
+
+
+-- -----------------------------------------------------------------------------
+--  27. Card payment removed  (Dec 2026)
+--
+--     The store no longer takes card payments, so Card leaves the till's
+--     payment row (now Cash / E-Wallet / Cheque).
+--
+--     A Card row no sale points at is deleted outright. If any sale was ever
+--     paid by Card the row must stay (sales.method_id references it, and old
+--     receipts, Sales History and the reports still name it), so it is only
+--     switched off (is_active = 0), which hides it from the till.
+--
+--     Safe to run twice: the second run finds nothing left to change.
+-- -----------------------------------------------------------------------------
+DELETE FROM payment_methods
+ WHERE LOWER(name) = 'card'
+   AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.method_id = payment_methods.method_id);
+
+UPDATE payment_methods SET is_active = 0 WHERE LOWER(name) = 'card';
+
+SELECT method_id, name, type, is_active FROM payment_methods ORDER BY method_id;

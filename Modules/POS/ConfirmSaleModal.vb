@@ -13,8 +13,7 @@ Public Module ConfirmSaleModal
                          referenceNo As String,
                          Optional chequeAccountName As String = "") As Boolean
 
-        Dim title As String = If(methodName = "Cash", "Confirm Cash Sale",
-                              If(methodName = "Card", "Confirm Card Sale", "Confirm " & methodName & " Sale"))
+        Dim title As String = "Confirm " & methodName & " Sale"
         Dim look = PaymentPromptModal.MethodLook(methodName)
         Dim dlg As New DialogShell(title, CARD_W, look.tone, look.glyph, "Check the figures, then post the sale")
         Dim f As Form = dlg.Form

@@ -1020,7 +1020,7 @@ Public Class TransactionPanelBuilder
         ' One button per payment method, built from the payment_methods table
         ' (in method_id order) rather than a fixed three. A method the admin adds
         ' in Store Settings therefore shows up here for the cashier, and a removed
-        ' one disappears - the row is no longer hardcoded to Cash / Card / E-Wallet.
+        ' one disappears - the row is not hardcoded (today Cash / E-Wallet / Cheque).
         Dim names As New List(Of String)
         For Each m In _payMethodList
             names.Add(m.Name)
@@ -1112,10 +1112,10 @@ Public Class TransactionPanelBuilder
                 Dim payMethod = FindPayMethod(dbName)
                 Dim payIsCash As Boolean = payMethod IsNot Nothing AndAlso payMethod.IsCash
                 Dim payIsCheque As Boolean = payMethod IsNot Nothing AndAlso payMethod.IsCheque
-                ' E-Wallet references (GCash, Maya, ...) are digits only. Card
-                ' approval codes can carry letters, so Card keeps free text.
-                Dim payDigitsRef As Boolean = Not payIsCash AndAlso Not payIsCheque AndAlso
-                    Not String.Equals(dbName, "Card", StringComparison.OrdinalIgnoreCase)
+                ' Reference methods (E-Wallet: GCash, Maya, ...) take digits only.
+                ' Card used to be the free-text exception; the store stopped
+                ' taking cards in Dec 2026 (migrations.sql section 27).
+                Dim payDigitsRef As Boolean = Not payIsCash AndAlso Not payIsCheque
                 _chequeAccountName = ""
                 If payIsCheque Then
                     ' Cheque: the account it is drawn on and its number. The

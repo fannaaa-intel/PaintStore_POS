@@ -58,7 +58,6 @@ Public Module PaymentPromptModal
     Friend Function MethodLook(methodName As String) As (tone As Tone, glyph As String)
         Select Case methodName
             Case "Cash" : Return (Tone.Success, Icons.Calculator)
-            Case "Card" : Return (Tone.Info, Icons.Card)
             Case "Cheque" : Return (Tone.Neutral, Icons.Document)
             Case Else : Return (Tone.Brand, Icons.Phone)
         End Select
@@ -70,8 +69,7 @@ Public Module PaymentPromptModal
                          Optional defaultValue As String = "",
                          Optional digitsOnly As Boolean = False) As String
 
-        Dim title As String = If(methodName = "Cash", "Cash Payment",
-                              If(methodName = "Card", "Card Payment", methodName & " Payment"))
+        Dim title As String = methodName & " Payment"
         Dim look = MethodLook(methodName)
         Dim dlg As New DialogShell(title, CARD_W, look.tone, look.glyph, "Grand total " & Fmt.Peso(grandTotal))
         Dim f As Form = dlg.Form
@@ -79,7 +77,7 @@ Public Module PaymentPromptModal
 
         ' === Field ===
         Dim fieldLabel As String = If(kind = FieldKind.AmountTendered, "Amount tendered",
-            If(methodName = "Card", "Card approval / reference no.", methodName & " reference no."))
+            methodName & " reference no.")
         Dim lblField = DialogShell.FieldLabel(fieldLabel, 0, 0)
 
         ' A large field: this is the one number the cashier types on a sale, so
