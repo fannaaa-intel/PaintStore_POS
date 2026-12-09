@@ -5,7 +5,7 @@
 --    phpMyAdmin : select the paint_store_pos database on the left FIRST,
 --                 then open the SQL tab, paste this file, press Go.
 --    Command line:
---                 C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < migrations.sql
+--                 C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
 --
 --  !! USE THE XAMPP CLIENT ONLY !!
 --

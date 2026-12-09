@@ -38,16 +38,17 @@ git clone -c core.longpaths=true https://github.com/fannaaa-intel/PaintStore_POS
 
 Two imports, in this order:
 
-1. Open <http://localhost/phpmyadmin> → **Import** tab → **Choose File** →
-   `paint_store_pos_full.sql` → **Go**. The file creates the database itself,
-   so there is nothing to create first.
-2. Click the new **paint_store_pos** database on the left → **SQL** tab →
-   paste the whole contents of **`migrations.sql`** → **Go**.
+All database files are in the **`Database\`** folder.
 
-Step 2 is not optional. `paint_store_pos_full.sql` is an older export and is
-missing the newer columns and tables (cheques, recycle bin, Senior/PWD and
-more). `migrations.sql` adds them. Without it the log-in screen shows
-**"Database Update Needed"**.
+1. Open <http://localhost/phpmyadmin> → **Import** tab → **Choose File** →
+   `Database\paint_store_pos_2026-12-08.sql` → **Go**. The file creates the
+   database itself, so there is nothing to create first.
+2. Click the new **paint_store_pos** database on the left → **SQL** tab →
+   paste the whole contents of **`Database\migrations.sql`** → **Go**.
+
+Step 2 is not optional. It brings the database up to the latest version of
+the code (anything added after that export). Without it the log-in screen
+shows **"Database Update Needed"**.
 
 ## 4. Email sender (mail.config)
 
@@ -114,7 +115,7 @@ own, so a pull never conflicts with the exe that laptop built last time.
 `git pull` brings **code**. It does not change the shape of their database. So
 if you added a column or a table, they must also run:
 
-> phpMyAdmin → **SQL** tab → paste the contents of **`migrations.sql`** → **Go**
+> phpMyAdmin → **SQL** tab → paste the contents of **`Database\migrations.sql`** → **Go**
 
 Safe to run any number of times: every statement is written `IF NOT EXISTS`, so
 anything already applied is skipped and existing data is never touched.
@@ -145,15 +146,16 @@ both `App.config` files at one MySQL server instead of `localhost`.
 
 ---
 
-# 🚨 Never import paint_store_pos_full.sql onto a working machine
+# 🚨 Never import a full database export onto a working machine
 
-That file begins with `DROP DATABASE`. Importing it **erases everything** and
+`Database\paint_store_pos_2026-12-08.sql` (and every file in `Database\old\`)
+drops and recreates each table. Importing it **erases everything** and
 replaces it with the exported data — real sales included.
 
 | File | When to use it |
 |---|---|
-| `paint_store_pos_full.sql` | **First install only**, on an empty machine |
-| `migrations.sql` | Every update that changes the database shape |
+| `Database\paint_store_pos_2026-12-08.sql` | **First install only**, on an empty machine |
+| `Database\migrations.sql` | Every update that changes the database shape |
 
 ---
 
@@ -202,7 +204,8 @@ header of `migrations.sql` explains the cause and how to avoid it.
 
 | File | What it is |
 |---|---|
-| `paint_store_pos_full.sql` | Complete database — schema and data. First install only. |
-| `migrations.sql` | Schema changes only. Safe to re-run; use for updates. |
-| `Database\paint_store_pos.sql` | phpMyAdmin export (Sep 28 2026, schema up to migration 22). Import into an **empty** `paint_store_pos` database, then run `migrations.sql` to bring it up to date. |
+| `Database\paint_store_pos_2026-12-08.sql` | Complete database — schema and data, all migrations up to section 24. First install only. |
+| `Database\migrations.sql` | Schema changes only. Safe to re-run; use for updates. |
+| `Database\old\` | Earlier exports, for reference only. |
+| `Database\README.md` | Restore steps. |
 | `Tests\run-tests.cmd` | Runs the 47 sale-math tests (VAT, discounts, change). |

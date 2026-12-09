@@ -90,7 +90,7 @@ Public Module SchemaCheck
                       "Some screens will show errors until it is updated." &
                       Environment.NewLine & Environment.NewLine &
                       "What to do: open http://localhost/phpmyadmin, click paint_store_pos on the left, " &
-                      "open the SQL tab, paste everything from migrations.sql (in the app folder) and press Go. " &
+                      "open the SQL tab, paste everything from migrations.sql (in the Database folder of the app) and press Go. " &
                       "It is safe to run more than once and keeps all existing data.",
                       "Database Update Needed", MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub
