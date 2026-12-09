@@ -100,7 +100,7 @@ Public Class CashPanelBuilder
         }
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))   ' info strip
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                       ' count + reconcile
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosPayH + Theme.S3))   ' cash in / out / drop
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosPayH + Theme.S3))   ' cash out / drop
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosActionH + Theme.S2)) ' reset / print / close
         outer.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         host.Controls.Add(outer)
@@ -718,18 +718,23 @@ Public Class CashPanelBuilder
 
         ' Stats
         '
-        ' Nine rows, not seven: PAY-INS and SAFE DROPS were part of the EXPECTED
-        ' formula in Recalc but were never shown, so the figures on screen did
-        ' not add up to the total printed beneath them. A cashier checking the
-        ' arithmetic by hand would find money unaccounted for and no way to see
-        ' where it went. Every term in the formula now has a visible row.
+        ' Every term in the EXPECTED formula has a visible row: pay-ins and
+        ' safe drops were once left off, so the figures on screen did not add
+        ' up to the total beneath them and a cashier checking by hand found
+        ' money unaccounted for.
+        '
+        ' Cash In was removed (Dec 2026), so the Pay-ins row is hidden -- unless
+        ' this shift still has pay-ins recorded before then. Those stay in the
+        ' EXPECTED formula, and the row must then show for the column to add up.
+        Dim showPayIns As Boolean = (_cashPaidIn <> 0D)
+        Dim termRows As Integer = If(showPayIns, 6, 5)
         Dim stats As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 9, .Margin = New Padding(0),
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = termRows + 3, .Margin = New Padding(0),
             .BackColor = Theme.Clear, .Padding = New Padding(Theme.S4, Theme.S2, Theme.S4, Theme.S1)
         }
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 58.0F))
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 42.0F))
-        For i = 0 To 5
+        For i = 0 To termRows - 1
             stats.RowStyles.Add(New RowStyle(SizeType.Percent, 12.5F))
         Next
         stats.RowStyles.Add(New RowStyle(SizeType.Absolute, 12))
@@ -753,12 +758,15 @@ Public Class CashPanelBuilder
         ' Use real DB values. Order follows the money: what we started with,
         ' what came in, then what went out -- matching the EXPECTED formula in
         ' Recalc term for term so the column can be checked by hand.
-        AddStat(0, "Opening float", Fmt.Peso(_openingFloat), Theme.N900)
-        AddStat(1, "+  Cash sales", Fmt.Peso(_cashSales), Theme.SuccessText)
-        AddStat(2, "+  Pay-ins", Fmt.Peso(_cashPaidIn), Theme.SuccessText)
-        AddStat(3, "−  Cash paid out", Fmt.Peso(_cashPaidOut), Theme.DangerText)
-        AddStat(4, "−  Refunds", Fmt.Peso(_cashRefunds), Theme.DangerText)
-        AddStat(5, "−  Safe drops", Fmt.Peso(_cashDropped), Theme.DangerText)
+        Dim r As Integer = 0
+        AddStat(r, "Opening float", Fmt.Peso(_openingFloat), Theme.N900) : r += 1
+        AddStat(r, "+  Cash sales", Fmt.Peso(_cashSales), Theme.SuccessText) : r += 1
+        If showPayIns Then
+            AddStat(r, "+  Pay-ins (earlier)", Fmt.Peso(_cashPaidIn), Theme.SuccessText) : r += 1
+        End If
+        AddStat(r, "−  Cash paid out", Fmt.Peso(_cashPaidOut), Theme.DangerText) : r += 1
+        AddStat(r, "−  Refunds", Fmt.Peso(_cashRefunds), Theme.DangerText) : r += 1
+        AddStat(r, "−  Safe drops", Fmt.Peso(_cashDropped), Theme.DangerText) : r += 1
 
         Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Margin = New Padding(0)}
         AddHandler div.Paint,
@@ -766,7 +774,7 @@ Public Class CashPanelBuilder
                 Using pen As New Pen(Theme.N200, 1.0F) : e.Graphics.DrawLine(pen, 0, div.Height \ 2, div.Width, div.Height \ 2) : End Using
             End Sub
         stats.SetColumnSpan(div, 2)
-        stats.Controls.Add(div, 0, 6)
+        stats.Controls.Add(div, 0, termRows)
 
         Dim lblExpL As New Label With {
             .Text = "Expected in drawer", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
@@ -776,8 +784,8 @@ Public Class CashPanelBuilder
             .Text = Fmt.Peso(0D), .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
             .Font = Theme.Semibold(11), .ForeColor = Theme.N900, .BackColor = Theme.Clear, .Margin = New Padding(0)
         }
-        stats.Controls.Add(lblExpL, 0, 7)
-        stats.Controls.Add(_lblExpected, 1, 7)
+        stats.Controls.Add(lblExpL, 0, termRows + 1)
+        stats.Controls.Add(_lblExpected, 1, termRows + 1)
 
         Dim lblCntL As New Label With {
             .Text = "Cash counted", .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
@@ -787,8 +795,8 @@ Public Class CashPanelBuilder
             .Text = Fmt.Peso(0D), .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleRight,
             .Font = Theme.Semibold(11), .ForeColor = Theme.N900, .BackColor = Theme.Clear, .Margin = New Padding(0)
         }
-        stats.Controls.Add(lblCntL, 0, 8)
-        stats.Controls.Add(_lblCounted, 1, 8)
+        stats.Controls.Add(lblCntL, 0, termRows + 2)
+        stats.Controls.Add(_lblCounted, 1, termRows + 2)
 
         ' Variance block: a light brand band; the figure carries the meaning
         ' in its colour, an icon and words (never colour alone).
@@ -910,11 +918,16 @@ Public Class CashPanelBuilder
     End Sub
 
     ' =========================================================================
-    '  CASH DRAWER ACTIONS  (Cash In / Out / Drop · Close Drawer)
+    '  CASH DRAWER ACTIONS  (Cash Out / Drop · Close Drawer)
     ' =========================================================================
 
-    ''' <summary>Record a PayIn / PayOut / Drop against the current shift.</summary>
+    ''' <summary>Record a PayOut / Drop against the current shift.</summary>
+    ''' <remarks>
+    ''' PayIn is refused: Cash In was removed (Dec 2026). The enum value stays in
+    ''' cash_movements for older rows, which the drawer and the ledger still read.
+    ''' </remarks>
     Private Shared Sub CashMovement(movementType As String, title As String, notePrompt As String)
+        If movementType <> "PayOut" AndAlso movementType <> "Drop" Then Return
         If _shiftId <= 0 Then
             AppModal.Show("There is no open shift. Open a shift before recording cash movements.",
                             title, MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -922,8 +935,7 @@ Public Class CashPanelBuilder
         End If
 
         Dim look As (tone As Tone, glyph As String) =
-            If(movementType = "PayIn", (Tone.Success, Icons.Add),
-            If(movementType = "PayOut", (Tone.Warning, Icons.Minus), (Tone.Neutral, Icons.Lock)))
+            If(movementType = "PayOut", (Tone.Warning, Icons.Minus), (Tone.Neutral, Icons.Lock))
         Dim res = PromptAmount(title, notePrompt, look.tone, look.glyph)
         If Not res.ok Then Return
         If res.amount <= 0 Then
@@ -1124,10 +1136,14 @@ Public Class CashPanelBuilder
         ' row is tidy; on paper it reads as an omission -- the person checking
         ' cannot tell "no pay-outs happened" from "the pay-outs line is
         ' missing", and this sheet exists to be checked.
+        ' The one exception is Pay-ins: Cash In was removed (Dec 2026), so the
+        ' line prints only for a shift that still has pay-ins from before then.
         lines.Add(ReceiptPrinter.Divider())
         lines.Add(New ReceiptPrinter.RLine("Opening float", "₱ " & _openingFloat.ToString("N2")))
         lines.Add(New ReceiptPrinter.RLine("Cash sales", "+ ₱ " & _cashSales.ToString("N2")))
-        lines.Add(New ReceiptPrinter.RLine("Pay-ins", "+ ₱ " & _cashPaidIn.ToString("N2")))
+        If _cashPaidIn <> 0D Then
+            lines.Add(New ReceiptPrinter.RLine("Pay-ins (earlier)", "+ ₱ " & _cashPaidIn.ToString("N2")))
+        End If
         lines.Add(New ReceiptPrinter.RLine("Pay-outs", "− ₱ " & _cashPaidOut.ToString("N2")))
         lines.Add(New ReceiptPrinter.RLine("Cash refunds", "− ₱ " & _cashRefunds.ToString("N2")))
         lines.Add(New ReceiptPrinter.RLine("Safe drops", "− ₱ " & _cashDropped.ToString("N2")))
@@ -1220,29 +1236,30 @@ Public Class CashPanelBuilder
         ' because it teaches the cashier that pressing it accomplished something.
         ' If a physical drawer kick is ever added, this is where it belongs,
         ' together with a cash_movements-style row so the open is auditable.
+        '
+        ' CASH IN was removed (Dec 2026): the change fund is the opening float,
+        ' counted when the shift starts. The 'PayIn' movement type stays in the
+        ' database (the Accountant ledger reads it), and pay-ins recorded before
+        ' then still count in the EXPECTED figure.
         Dim layout As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
             .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
-        For i = 0 To 2
-            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.34F))
+        For i = 0 To 1
+            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
-        Dim btnIn = MakeBarBtn("Cash In", ButtonVariant.Secondary, Icons.Add, 0, AppButtonSize.PosPay,
-                               "Record cash put into the drawer (change fund, top-up)")
-        Dim btnOut = MakeBarBtn("Cash Out", ButtonVariant.Secondary, Icons.Minus, Theme.S2, AppButtonSize.PosPay,
+        Dim btnOut = MakeBarBtn("Cash Out", ButtonVariant.Secondary, Icons.Minus, 0, AppButtonSize.PosPay,
                                 "Record cash paid out of the drawer")
         Dim btnDrop = MakeBarBtn("Drop to Safe", ButtonVariant.Secondary, Icons.Lock, Theme.S2, AppButtonSize.PosPay,
                                  "Record cash moved from the drawer to the safe")
 
-        AddHandler btnIn.Click, Sub() CashMovement("PayIn", "Cash In", "Reason / source of cash")
         AddHandler btnOut.Click, Sub() CashMovement("PayOut", "Cash Out", "Reason for paying out")
         AddHandler btnDrop.Click, Sub() CashMovement("Drop", "Drop to Safe", "Note (e.g. envelope #)")
 
-        layout.Controls.Add(btnIn, 0, 0)
-        layout.Controls.Add(btnOut, 1, 0)
-        layout.Controls.Add(btnDrop, 2, 0)
+        layout.Controls.Add(btnOut, 0, 0)
+        layout.Controls.Add(btnDrop, 1, 0)
 
         host.Controls.Add(layout)
         Return host

@@ -838,3 +838,22 @@ ALTER TABLE sales
     ADD COLUMN IF NOT EXISTS discount_pct      DECIMAL(5,2)  NULL DEFAULT NULL AFTER discount_occasion;
 
 SHOW COLUMNS FROM sales LIKE 'discount%';
+
+-- -----------------------------------------------------------------------------
+--  26. E-Wallet refund reference on the refund record  (Dec 2026)
+--
+--     An E-Wallet refund is a transfer the cashier sends from the store's
+--     wallet; its reference number (digits only, 6-20) is what proves it was
+--     sent. Until now it went only to the activity log and the slip printed
+--     at the counter, so a reprint from Sales History could not show it.
+--
+--     NULL for Cash refunds and for every refund made before this section.
+--     Safe to run twice: IF NOT EXISTS skips a column that is already there.
+--
+--     Optional like the rest: without this column a refund still saves (the
+--     reference stays in the activity log) and reprints leave it off.
+-- -----------------------------------------------------------------------------
+ALTER TABLE returns
+    ADD COLUMN IF NOT EXISTS refund_reference VARCHAR(20) NULL DEFAULT NULL AFTER refund_method;
+
+SHOW COLUMNS FROM returns LIKE 'refund_reference';

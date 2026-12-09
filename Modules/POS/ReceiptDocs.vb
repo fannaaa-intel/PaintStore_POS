@@ -270,6 +270,12 @@ Public Module ReceiptDocs
         Public ProcessedBy As String = ""
         Public Reason As String = ""
         Public Method As String = ""          ' as stored: Cash, CardReversal, EWallet, StoreCredit
+        ' E-Wallet transfer reference (returns.refund_reference, migration
+        ' 26). Blank for cash, for refunds made before it, and on a database
+        ' without the column; the slip then simply has no Reference line.
+        Public Reference As String = ""
+        ' Restocking fee: no longer charged (Dec 2026). Kept so refunds made
+        ' with a fee before then still reprint with their fee line.
         Public FeePct As Decimal
         Public Subtotal As Decimal
         Public Fee As Decimal
@@ -295,16 +301,22 @@ Public Module ReceiptDocs
         lines.Add(New ReceiptPrinter.RLine("Processed by:", s.ProcessedBy))
         lines.Add(New ReceiptPrinter.RLine("Reason:", s.Reason))
         lines.Add(New ReceiptPrinter.RLine("Method:", RefundMethodDisplay(s.Method)))
+        If Not String.IsNullOrEmpty(s.Reference) Then
+            lines.Add(New ReceiptPrinter.RLine("Reference:", s.Reference))
+        End If
         lines.Add(ReceiptPrinter.Divider())
         For Each it In s.Lines
             lines.Add(New ReceiptPrinter.RLine(it.name, "", ReceiptPrinter.LineStyle.Bold))
             lines.Add(New ReceiptPrinter.RLine("  qty " & it.qty.ToString(), "₱ " & it.amt.ToString("N2")))
         Next
-        lines.Add(ReceiptPrinter.Divider())
-        lines.Add(New ReceiptPrinter.RLine("Subtotal", "₱ " & s.Subtotal.ToString("N2")))
-        If s.Fee > 0 Then _
+        ' Subtotal and fee only for an old refund that carried a restocking
+        ' fee; without one the subtotal is just the refund again.
+        If s.Fee > 0 Then
+            lines.Add(ReceiptPrinter.Divider())
+            lines.Add(New ReceiptPrinter.RLine("Subtotal", "₱ " & s.Subtotal.ToString("N2")))
             lines.Add(New ReceiptPrinter.RLine("Restocking fee (" & s.FeePct.ToString("0.##") & "%)",
                                                "− ₱ " & s.Fee.ToString("N2")))
+        End If
         lines.Add(ReceiptPrinter.DoubleDivider())
         lines.Add(ReceiptPrinter.Total("REFUND", "₱ " & s.Total.ToString("N2")))
         lines.Add(ReceiptPrinter.DoubleDivider())
@@ -358,8 +370,12 @@ Public Module ReceiptDocs
         Dim byId As New Dictionary(Of Integer, RefundSlip)
         Using conn As MySqlConnection = Db.GetConnection()
             conn.Open()
+            ' refund_reference arrived with migration 26; an older database
+            ' reprints without it.
+            Dim hasRefCol As Boolean = SupplierPayments.ColumnExists(conn, "returns", "refund_reference")
             Using cmd As New MySqlCommand(
                 "SELECT r.return_id, r.return_no, r.return_datetime, r.reason, r.refund_method, " &
+                If(hasRefCol, "r.refund_reference, ", "") &
                 "       r.restocking_fee_pct, r.total_refund, s.sale_no, u.full_name AS processed_name " &
                 "FROM returns r JOIN sales s ON s.sale_id = r.sale_id " &
                 "LEFT JOIN users u ON u.user_id = r.processed_by " &
@@ -374,11 +390,13 @@ Public Module ReceiptDocs
                             .ProcessedBy = Str(rdr, "processed_name"),
                             .Reason = Str(rdr, "reason"),
                             .Method = Str(rdr, "refund_method"),
+                            .Reference = Str(rdr, "refund_reference"),
                             .FeePct = Dec(rdr, "restocking_fee_pct"),
                             .Total = Dec(rdr, "total_refund")}
-                        ' Only the refund after the fee is stored. The fee is a
-                        ' whole-peso share of the pre-fee subtotal (Returns
-                        ' RestockFee), so it is worked back from the total.
+                        ' Refunds before Dec 2026 could carry a restocking fee.
+                        ' Only the refund after the fee is stored; the fee was a
+                        ' whole-peso share of the pre-fee subtotal, so it is
+                        ' worked back from the total. New refunds store 0.
                         If s.FeePct > 0 AndAlso s.FeePct < 100 Then
                             Dim approxSub As Decimal = s.Total * 100D / (100D - s.FeePct)
                             s.Fee = Decimal.Round(approxSub * s.FeePct / 100D, 0)
