@@ -406,3 +406,45 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 
 ## Fix: Ledger column headers (Dec 9 2026)
 - Journal Entries and General Ledger: DEBIT, CREDIT and BALANCE sat a few pixels lower than the other column headers. They are now centred in the header band like the rest.
+
+## Bigger POS buttons (Dec 9 2026)
+- Owner request: the cashier buttons were too thin for counter use. Two POS-only sizes, so the rest of the app keeps its heights:
+  `AppButtonSize.PosPay` (`Theme.PosPayH`, 62 px at 768 / 68 px at full size, Semibold 12 pt, 22 px icon) and
+  `AppButtonSize.PosAction` (`Theme.PosActionH`, 48 / 52 px, Semibold 11 pt, 20 px icon). Both draw a larger key cap
+  (Semibold 9 pt, 24 px tall, 75% ink) so the F-key reads from arm's length.
+- **Transaction:** Cash / Card / E-Wallet / Cheque use PosPay; Void / Discount / Hold / Retrieve / Reprint use PosAction.
+- **Returns:** Cash / Card Reversal / E-Wallet use PosPay; Cancel / Clear / Print Slip / Process Refund use PosAction.
+- **Cash Drawer:** Cash In / Cash Out / Drop to Safe use PosPay; Reset Count / Print Count / Close Drawer use PosAction.
+- The button rows grew by 32 px in total; the space comes from the scrolling catalog / item / denomination lists.
+  At 1366×768 the cart Total, the last catalog row, the Refund Summary total and Over / short stay in view.
+- F-keys unchanged: F2 Discount, F3 Search, F4 Hold, F5 Retrieve, F6/F8 Void, F7 Reprint, F9 Pay.
+
+## Paint-themed sign-in (Dec 9 2026)
+- New `Auth/PaintArt.vb` draws the artwork in code (no image files):
+  - three wide, overlapping diagonal brush strokes across the lower left panel (teal #00A88E, warm yellow #F2C14E,
+    coral #E76F51) with wavy edges, bristle texture and streaked ends, and two drips under the coral stroke;
+  - a flat brush (wooden handle, metal ferrule, teal-tipped bristles) resting at the end of the teal stroke;
+  - a fan of five paint chips under the tagline.
+- **Paint-in:** on load the strokes paint in left to right, one after another (600 ms each, the brush riding the teal
+  stroke's leading edge), then the drips run (450 ms). Driven by `Motion.Run`; with motion off (Windows setting or
+  `PAINTPOS_MOTION=off`) everything is drawn at once. The art is rendered once per frame into a cached bitmap, so the
+  transparent labels over it only copy it (a repaint went from ~47 ms to ~13 ms).
+- **Logo tile:** teal tile with a white brush glyph. It used to load `paint.png` from the working folder, which is only
+  found when the program starts from the source folder, so on the store laptop the tile was a blank white square.
+- Store name, tagline and the three check-mark lines are re-spaced between the chip fan and the strokes.
+- Right side: a short teal brush-stroke underline under "Welcome back". Fields, throttle, Forgot password, messages and
+  tab order unchanged.
+
+## Last dialogs and the idle lock (Dec 9 2026)
+- **Categories → Merge:** the picker is a DialogShell (folder chip, "Merge <name>", count of targets as subtitle);
+  the drop-down sits in a field frame and its list uses the selected-row tint. Same choices, same confirm, same result.
+- **User Management → Add / Edit user:** DialogShell header (icon chip, title, subtitle) and footer band with
+  Cancel / **Create user** or **Save changes**; fields use the DialogShell field frame (caption, N400 border, green
+  when focused); a little more space between rows so the hints under Email and Sales quota don't touch the next
+  section. Same fields, validation messages and results.
+- **User Management → Reset password / confirm your password:** DialogShell with a lock chip; same message, field and
+  buttons.
+- **Idle lock cover:** the dark backdrop now carries the sign-in's paint strokes (muted), the store name and a live
+  clock with the date (repainted when the minute changes), and the card has a shadow and a footer band behind
+  "Not you? Admin sign-out" and **Unlock**. Unlock and Admin sign-out work exactly as before.
+- No SQL, permission or message changes.

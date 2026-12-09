@@ -24,6 +24,20 @@ permissions and printed receipts and reports work exactly as before.
 - **Summary tiles on the Admin Dashboard, Financial Reports and Procurement Overview.** On the Admin
   Dashboard, the Low stock, Pending POs and Requests to approve tiles open the matching page when
   clicked.
+- **Bigger Cashier buttons.** On the sale screen, Returns and the Cash Drawer, the payment buttons (Cash,
+  Card, E-Wallet, Cheque; Cash, Card Reversal, E-Wallet; Cash In, Cash Out, Drop to Safe) are about a
+  third taller, and the action buttons (Void, Discount, Hold, Retrieve, Reprint; Cancel, Clear, Print Slip,
+  Process Refund; Reset Count, Print Count, Close Drawer) are half again as tall, with bigger text and
+  bigger key names (F2, F9...). The keys work the same. The cart total and the product list still
+  fit on the 1366×768 screen.
+- **A paint-store sign-in screen.** The left side now shows three brush strokes in teal, yellow and coral,
+  with a paint brush at the end of the top stroke and a small fan of paint colour cards. When the screen
+  opens, the strokes "paint in" one after another. The logo box, which showed as a blank white square, is
+  now a teal tile with a white brush. Signing in works exactly as before.
+- **The last pop-up windows match the rest.** The Categories "Merge" box and the Add user, Edit user and
+  Reset password boxes in User Management have the same header, fields and buttons as the other pop-ups.
+- **The lock screen** (after 5 minutes idle) shows the store name, the time and the date, with the same
+  paint strokes as the sign-in screen behind the unlock box.
 - **Small fixes found along the way:**
   - The "&" was missing from "Income & Expenses" and "Store Information & Tax".
   - On five list pages, the page buttons overlapped the "Page 1 of 1" text.
@@ -32,6 +46,8 @@ permissions and printed receipts and reports work exactly as before.
   - On the Inventory, Procurement and Sales Overview lists, the small second line of a row overlapped
     the first line.
   - On the Ledger, the DEBIT, CREDIT and BALANCE headings now sit centred over their columns.
+  - On the Returns and Cash Drawer screens, the bottom row of buttons was squeezed thinner than
+    elsewhere. It is now the same height as on the sale screen.
 
 ## Screens updated
 - Sign-in
@@ -45,17 +61,11 @@ permissions and printed receipts and reports work exactly as before.
   details, low-stock notice, report preview)
 - Settings
 - Summary tiles on the Admin Dashboard, Financial Reports and Procurement Overview
+- Cashier buttons (sale screen, Returns, Cash Drawer)
+- Categories "Merge" box, and the Add user, Edit user and Reset password boxes
+- The lock screen
 
 ## Still to do
-- Restyle the last few pop-up windows: the Categories "Merge" picker and two boxes in User Management.
-- Restyle the screen that covers the system when it locks after 5 minutes idle.
-- Make the Cashier buttons bigger and easier to press: the payment buttons (Cash, Card, E-Wallet,
-  Cheque), the action row (Void, Discount, Hold, Retrieve, Reprint), the Returns buttons (Cash, Card
-  Reversal, E-Wallet, Cancel, Clear, Print Slip, Process Refund) and the Cash Drawer buttons (Cash In,
-  Cash Out, Drop to Safe, Reset Count, Print Count, Close Drawer). They are too thin for daily use at
-  the counter.
-- Redesign the sign-in screen with a paint theme (brushes, paint strokes and colour swatches) so it
-  feels like a paint store. The logo box on the left is also showing as a blank white square.
 - Run a full check on the store laptop using the checklist (docs/UI_QA_CHECKLIST.md).
 
 ## What to check
