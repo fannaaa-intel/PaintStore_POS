@@ -388,15 +388,12 @@ Public Class AdminFinancialReportsPanelBuilder
     ' =========================================================================
     '  SUMMARY CARDS  —  six figures in two rows of three
     ' =========================================================================
-    ' Two rows of 140px cards, the house KPI height used across the Admin
-    ' screens. The cards carry Padding(6) margins, so each row needs 140+12:
-    ' at the old 232 the cards were only 104 tall and the sub-label rode high.
-    Private Shared ReadOnly SUMMARY_CARD_H As Integer = Theme.KpiH
+    ' Two rows of KpiCards, each row the height of one PageKit KPI strip.
 
     Private Shared Function BuildSummaryCards() As Panel
         Dim wrap As New Panel With {
             .Dock = DockStyle.Top,
-            .Height = (SUMMARY_CARD_H + 12) * 2,
+            .Height = (PageKit.KpiStripH - Theme.S2) * 2 + Theme.S2,
             .BackColor = MintBg
         }
 
@@ -430,37 +427,13 @@ Public Class AdminFinancialReportsPanelBuilder
         Return wrap
     End Function
 
+    ' A KpiCard (icon chip, count-up figure) via PageKit, like the other
+    ' Admin summary tiles.
     Private Shared Function SummaryCard(caption As String, value As String,
                                  valueClr As Color, subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        card.Margin = New Padding(6)
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        card.Controls.Add(New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Theme.Clear
-        })
-        card.Controls.Add(New Label With {
-            .Text = value,
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = valueClr,
-            .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Theme.Clear
-        })
-        card.Controls.Add(New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Theme.Clear
-        })
+        Dim valueLabel As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(caption, valueClr, subLabel, valueLabel)
+        valueLabel.Text = value
         Return card
     End Function
 

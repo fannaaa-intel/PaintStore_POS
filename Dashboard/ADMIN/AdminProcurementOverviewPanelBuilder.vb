@@ -156,6 +156,7 @@ Public Class AdminProcurementOverviewPanelBuilder
     ' Four generic summary slots, filled per tab.
     Private Shared _sumCaptions(3) As String
     Private Shared _sumSubLabels(3) As Label
+    Private Shared _sumCards(3) As KpiCard
     Private Shared _sumValues(3) As String
     Private Shared _sumColors(3) As Color
     Private Shared _sumLabels(3) As Label
@@ -878,7 +879,7 @@ Public Class AdminProcurementOverviewPanelBuilder
 
         For i As Integer = 0 To 3
             Dim card As Panel = MakeSummaryCard(i)
-            card.Margin = New Padding(0, 0, If(i < 3, 12, 0), 0)
+            card.Margin = New Padding(0)
             grid.Controls.Add(card, i, 0)
         Next
 
@@ -886,41 +887,19 @@ Public Class AdminProcurementOverviewPanelBuilder
         Return bar
     End Function
 
+    ' A KpiCard via PageKit. Its hidden value / footnote labels are the ones
+    ' UpdateSummaryLabels writes to, so filtering updates the figures in place.
+    ' The sub-label is derived from the caption rather than threaded through
+    ' all 24 SetSummary calls.
     Private Shared Function MakeSummaryCard(i As Integer) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        card.Controls.Add(New Label With {
-            .Text = If(_sumCaptions(i), ""),
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(22, Theme.KpiCaptionTop),
-            .BackColor = Theme.Clear
-        })
-
-        _sumLabels(i) = New Label With {
-            .Text = If(_sumValues(i), "—"),
-            .Font = Theme.Bold(Theme.KpiValueSize),
-            .ForeColor = _sumColors(i),
-            .AutoSize = True,
-            .Location = New Point(20, Theme.KpiValueTop),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(_sumLabels(i))
-
-        ' The captions are already tab-specific, so the sub-label is derived
-        ' from the caption rather than threaded through all 24 SetSummary calls.
-        _sumSubLabels(i) = New Label With {
-            .Text = SubLabelFor(If(_sumCaptions(i), "")),
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Size = New Size(164, 20),
-            .Anchor = AnchorStyles.Left Or AnchorStyles.Top Or AnchorStyles.Right,
-            .Location = New Point(22, Theme.KpiSubTop),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(_sumSubLabels(i))
+        Dim valueLabel As Label = Nothing
+        Dim footLabel As Label = Nothing
+        Dim card As KpiCard = PageKit.SummaryCard(If(_sumCaptions(i), ""), _sumColors(i),
+                                                  SubLabelFor(If(_sumCaptions(i), "")), valueLabel, footLabel)
+        _sumLabels(i) = valueLabel
+        _sumSubLabels(i) = footLabel
+        _sumCards(i) = card
+        valueLabel.Text = If(_sumValues(i), "—")
         Return card
     End Function
 

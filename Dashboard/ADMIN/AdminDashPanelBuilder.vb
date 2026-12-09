@@ -42,8 +42,6 @@ Public Class AdminDashPanelBuilder
     ' Health tile tints
     Private Shared ReadOnly TintRed As (fore As Color, back As Color) =
         (Theme.DangerText, Theme.DangerBg)
-    Private Shared ReadOnly TintAmber As (fore As Color, back As Color) =
-        (Theme.WarningText, Theme.WarningBg)
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
         (Theme.Brand700, Theme.SuccessBg)
 
@@ -414,7 +412,7 @@ Public Class AdminDashPanelBuilder
     ' =========================================================================
     Private Shared Function BuildKpiRow() As Panel
         Dim bar As New Panel With {
-            .Dock = DockStyle.Top, .Height = 150, .BackColor = MintBg
+            .Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg
         }
 
         Dim grid As New TableLayoutPanel With {
@@ -429,25 +427,12 @@ Public Class AdminDashPanelBuilder
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim todayDelta = DeltaOf(_today, _yesterday)
-        Dim weekDelta = DeltaOf(_week, _lastWeek)
-        Dim monthDelta = DeltaOf(_month, _lastMonth)
-
-        Dim c1 = MakeKpiCard("Sales Today", Money(_today), MintPrimary,
-                             todayDelta.text, todayDelta.clr, "vs yesterday")
-        Dim c2 = MakeKpiCard("This Week", Money(_week), MintDeep,
-                             weekDelta.text, weekDelta.clr, "vs last week")
-        Dim c3 = MakeKpiCard("This Month", Money(_month), MintDeep,
-                             monthDelta.text, monthDelta.clr, "vs last month")
-        Dim c4 = MakeKpiCard("Transactions", _txToday.ToString("N0"), MintDark,
-                             "", SubText,
+        Dim c1 = MakeKpiCard("Sales today", _today, True, Icons.Cart, _today, _yesterday, "vs yesterday")
+        Dim c2 = MakeKpiCard("This week", _week, True, Icons.Calendar, _week, _lastWeek, "vs last week")
+        Dim c3 = MakeKpiCard("This month", _month, True, Icons.Chart, _month, _lastMonth, "vs last month")
+        Dim c4 = MakeKpiCard("Transactions", _txToday, False, Icons.List, Nothing, Nothing,
                              "across " & _cashiersToday.ToString() &
                              If(_cashiersToday = 1, " cashier", " cashiers"))
-
-        c1.Margin = New Padding(0, 0, 6, 0)
-        c2.Margin = New Padding(6, 0, 6, 0)
-        c3.Margin = New Padding(6, 0, 6, 0)
-        c4.Margin = New Padding(6, 0, 0, 0)
 
         grid.Controls.Add(c1, 0, 0)
         grid.Controls.Add(c2, 1, 0)
@@ -458,92 +443,31 @@ Public Class AdminDashPanelBuilder
         Return bar
     End Function
 
-    Private Shared Function MakeKpiCard(caption As String, value As String,
-                                        valueClr As Color,
-                                        deltaText As String, deltaClr As Color,
-                                        subLabel As String) As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
-        AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(22, 16),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(lblCap)
-
+    ' A KpiCard (icon chip, count-up figure). With a prior period the trend
+    ' arrow shows the change; with none, the footnote says "new" or "no change".
+    Private Shared Function MakeKpiCard(caption As String, value As Decimal, isMoney As Boolean,
+                                        glyph As String, current As Decimal?, prior As Decimal?,
+                                        footnote As String) As KpiCard
+        Dim card As New KpiCard With {
+            .Dock = DockStyle.Fill, .Margin = New Padding(0),
+            .Caption = caption, .Glyph = glyph,
+            .ChipTone = If(isMoney, Tone.Success, Tone.Brand)}
+        If isMoney Then card.Formatter = Function(v) Money(v)
         If _kpiFailed Then
-            card.Controls.Add(New Label With {
-                .Text = "Couldn't load",
-                .Font = Theme.Regular(12),
-                .ForeColor = FaintText,
-                .AutoSize = True,
-                .Location = New Point(22, 52),
-                .BackColor = Theme.Clear
-            })
+            card.DisplayText = "Couldn't load"
             Return card
         End If
-
-        Dim lblVal As New Label With {
-            .Text = value,
-            .Font = Theme.Bold(24),
-            .ForeColor = valueClr,
-            .AutoSize = True,
-            .Location = New Point(20, 42),
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(lblVal)
-        TextFit.FitWidth(lblVal, card)
-
-        Dim y As Integer = 92
-        If deltaText <> "" Then
-            Dim lblDelta As New Label With {
-                .Text = deltaText,
-                .Font = Theme.Semibold(10),
-                .ForeColor = deltaClr,
-                .AutoSize = True,
-                .Location = New Point(22, y),
-                .BackColor = Theme.Clear
-            }
-            card.Controls.Add(lblDelta)
-
-            Dim lblSub As New Label With {
-                .Text = subLabel,
-                .Font = Theme.Regular(9.5F),
-                .ForeColor = FaintText,
-                .AutoSize = True,
-                .BackColor = Theme.Clear
-            }
-            card.Controls.Add(lblSub)
-            lblSub.Location = New Point(22 + lblDelta.PreferredWidth + 6, y + 1)
-        Else
-            card.Controls.Add(New Label With {
-                .Text = subLabel,
-                .Font = Theme.Regular(9.5F),
-                .ForeColor = FaintText,
-                .AutoSize = True,
-                .Location = New Point(22, y),
-                .BackColor = Theme.Clear
-            })
+        Dim foot As String = footnote
+        If current.HasValue AndAlso prior.HasValue Then
+            If prior.Value = 0D Then
+                foot = If(current.Value = 0D, "no change ", "new ") & footnote
+            Else
+                card.Trend = CDbl(Math.Round((current.Value - prior.Value) / Math.Abs(prior.Value) * 100D, 1))
+            End If
         End If
-
+        card.Footnote = foot
+        card.Value = value
         Return card
-    End Function
-
-    ' Percentage change, rounded to whole %. Green up / amber down.
-    Private Shared Function DeltaOf(current As Decimal, prior As Decimal) As (text As String, clr As Color)
-        If prior = 0D Then
-            If current = 0D Then Return ("— 0%", FaintText)
-            Return ("▲ new", MintPrimary)
-        End If
-        Dim pct As Decimal = (current - prior) / Math.Abs(prior) * 100D
-        Dim whole As Integer = CInt(Math.Round(pct, 0, MidpointRounding.AwayFromZero))
-        If whole > 0 Then Return ("▲ " & whole.ToString() & "%", MintPrimary)
-        If whole < 0 Then Return ("▼ " & Math.Abs(whole).ToString() & "%", AccentAmber)
-        Return ("— 0%", FaintText)
     End Function
 
     Private Shared Function Money(v As Decimal) As String
@@ -693,7 +617,7 @@ Public Class AdminDashPanelBuilder
     ' =========================================================================
     Private Shared Function BuildHealthStrip() As Panel
         Dim bar As New Panel With {
-            .Dock = DockStyle.Top, .Height = 120, .BackColor = MintBg
+            .Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg
         }
 
         Dim grid As New TableLayoutPanel With {
@@ -708,19 +632,14 @@ Public Class AdminDashPanelBuilder
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim t1 = MakeHealthTile("Low Stock", _lowStock,
-                                "items at or near restock level", TintRed, "inventory")
+        Dim t1 = MakeHealthTile("Low stock", _lowStock,
+                                "items at or near restock level", Tone.Danger, Icons.Warning, "inventory")
         Dim t2 = MakeHealthTile("Pending POs", _pendingPos,
-                                "purchase orders awaiting receipt", TintAmber, "procurement")
-        Dim t3 = MakeHealthTile("Open Shifts", _openShifts,
-                                "registers currently open", TintMint, "")
-        Dim t4 = MakeHealthTile("Requests to Approve", _pendingRequests,
-                                "purchase requests waiting for you", TintAmber, "requests")
-
-        t1.Margin = New Padding(0, 0, 6, 0)
-        t2.Margin = New Padding(6, 0, 6, 0)
-        t3.Margin = New Padding(6, 0, 6, 0)
-        t4.Margin = New Padding(6, 0, 0, 0)
+                                "purchase orders awaiting receipt", Tone.Warning, Icons.Truck, "procurement")
+        Dim t3 = MakeHealthTile("Open shifts", _openShifts,
+                                "registers currently open", Tone.Success, Icons.Clock, "")
+        Dim t4 = MakeHealthTile("Requests to approve", _pendingRequests,
+                                "purchase requests waiting for you", Tone.Warning, Icons.Checklist, "requests")
 
         grid.Controls.Add(t1, 0, 0)
         grid.Controls.Add(t2, 1, 0)
@@ -731,72 +650,24 @@ Public Class AdminDashPanelBuilder
         Return bar
     End Function
 
+    ' A KpiCard toned by what needs attention; clicking it opens the screen
+    ' that deals with it (navKey), when ADMIN_STAFF wired navigation.
     Private Shared Function MakeHealthTile(caption As String, count As Integer,
-                                           subLabel As String,
-                                           tint As (fore As Color, back As Color),
-                                           navKey As String) As Panel
-        Dim tile As New BufferedPanel With {
-            .Dock = DockStyle.Fill,
-            .BackColor = tint.back,
-            .Cursor = If(navKey = "", Cursors.Default, Cursors.Hand)
-        }
-
-        Dim hovering As Boolean = False
-        AddHandler tile.Paint,
-            Sub(s, e)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc = tile.ClientRectangle : rc.Inflate(-1, -1)
-                Using br As New SolidBrush(tile.BackColor)
-                    g.FillRoundedRectangle(br, rc, Theme.RadiusLg)
-                End Using
-                Using pen As New Pen(Theme.Alpha(tint.fore, 60), If(hovering, 1.8F, 1.0F))
-                    g.DrawRoundedRectangle(pen, rc, Theme.RadiusLg)
-                End Using
-            End Sub
-
-        Dim lblCap As New Label With {
-            .Text = caption,
-            .Font = Theme.Semibold(11),
-            .ForeColor = tint.fore,
-            .AutoSize = True,
-            .Location = New Point(22, 16),
-            .BackColor = Theme.Clear
-        }
-        tile.Controls.Add(lblCap)
-
+                                           subLabel As String, chipTone As Tone, glyph As String,
+                                           navKey As String) As KpiCard
+        Dim tile As New KpiCard With {
+            .Dock = DockStyle.Fill, .Margin = New Padding(0),
+            .Caption = caption, .Glyph = glyph, .ChipTone = chipTone,
+            .Footnote = subLabel, .Clickable = (navKey <> "")}
         If _healthFailed Then
-            tile.Controls.Add(New Label With {
-                .Text = "Couldn't load",
-                .Font = Theme.Regular(11),
-                .ForeColor = FaintText,
-                .AutoSize = True,
-                .Location = New Point(22, 48),
-                .BackColor = Theme.Clear
-            })
+            tile.DisplayText = "Couldn't load"
+            tile.Footnote = ""
             Return tile
         End If
-
-        Dim lblCount As New Label With {
-            .Text = count.ToString("N0"),
-            .Font = Theme.Bold(26),
-            .ForeColor = tint.fore,
-            .AutoSize = True,
-            .Location = New Point(20, 40),
-            .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = subLabel,
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = Theme.Alpha(tint.fore, 180),
-            .AutoSize = True,
-            .Location = New Point(22, 90),
-            .BackColor = Theme.Clear
-        }
-        tile.Controls.AddRange({lblCount, lblSub})
+        tile.Value = count
 
         If navKey <> "" Then
-            Dim go As Action =
+            AddHandler tile.Click,
                 Sub()
                     ' No-op when ADMIN_STAFF hasn't wired navigation.
                     Dim nav = NavigateTo
@@ -807,22 +678,6 @@ Public Class AdminDashPanelBuilder
                         ErrorLog.Write("AdminDash navigate error", ex)
                     End Try
                 End Sub
-            AddHandler tile.Click, Sub() go()
-            For Each c As Control In tile.Controls
-                AddHandler c.Click, Sub() go()
-                AddHandler c.MouseEnter, Sub()
-                                             hovering = True
-                                             tile.Invalidate()
-                                         End Sub
-            Next
-            AddHandler tile.MouseEnter, Sub()
-                                            hovering = True
-                                            tile.Invalidate()
-                                        End Sub
-            AddHandler tile.MouseLeave, Sub()
-                                            hovering = False
-                                            tile.Invalidate()
-                                        End Sub
         End If
 
         Return tile

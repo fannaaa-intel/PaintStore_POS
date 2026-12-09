@@ -394,3 +394,9 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Destructive actions are red danger buttons: **Restore** (folder and each backup row), **Delete Forever** (Recycle Bin), **Reject** (Payment Requests) and **Request Removal** (Payment Methods).
 - The "Restore the database" and "Delete forever" questions are now the red danger confirmation (Cancel / Restore, Cancel / Delete forever) instead of a Yes/No box. Same wording; Restore still asks you to type RESTORE afterwards.
 - Tabs, cards and texts unchanged. No SQL or permission changes.
+
+## Admin KPI tiles (Dec 9 2026)
+- **Admin Dashboard:** the four sales tiles and the four store-health tiles are KpiCards (icon chip, count-up figure). Sales tiles show the change against the previous period as a trend arrow and percentage; with no earlier sales the footnote says "new" or "no change". Health tiles keep their colour meaning through the chip (red low stock, amber pending POs / requests, green open shifts) and stay clickable to the same screens.
+- **Financial Reports:** the six summary tiles are KpiCards through PageKit.SummaryCard.
+- **Procurement Overview:** the four tiles are KpiCards; filters still update the figures in place and each tab keeps its own captions.
+- No SQL or figure changes.
