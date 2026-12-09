@@ -432,6 +432,9 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - **Logo tile:** teal tile with a white brush glyph. It used to load `paint.png` from the working folder, which is only
   found when the program starts from the source folder, so on the store laptop the tile was a blank white square.
 - Store name, tagline and the three check-mark lines are re-spaced between the chip fan and the strokes.
+- Background: the two pale circles on the page are replaced by large, soft versions of the same three strokes
+  (bottom left, and turned round at the top right; cached in a bitmap), and a very faint small set sits in the
+  empty lower-right corner of the white form panel, below the fields (`PaintArt.DrawStrokeSet`).
 - Right side: a short teal brush-stroke underline under "Welcome back". Fields, throttle, Forgot password, messages and
   tab order unchanged.
 

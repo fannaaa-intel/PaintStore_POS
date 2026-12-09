@@ -32,7 +32,8 @@ permissions and printed receipts and reports work exactly as before.
   fit on the 1366×768 screen.
 - **A paint-store sign-in screen.** The left side now shows three brush strokes in teal, yellow and coral,
   with a paint brush at the end of the top stroke and a small fan of paint colour cards. When the screen
-  opens, the strokes "paint in" one after another. The logo box, which showed as a blank white square, is
+  opens, the strokes "paint in" one after another. Soft, faded strokes also sit on the page around the
+  sign-in box and in the corner of the white side. The logo box, which showed as a blank white square, is
   now a teal tile with a white brush. Signing in works exactly as before.
 - **The last pop-up windows match the rest.** The Categories "Merge" box and the Add user, Edit user and
   Reset password boxes in User Management have the same header, fields and buttons as the other pop-ups.

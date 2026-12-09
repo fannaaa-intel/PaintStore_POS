@@ -22,6 +22,7 @@ Public Class LogIn
     ' (run again for each transparent label over it) only copies it.
     Private _artBmp As Bitmap
     Private _artDirty As Boolean = True
+    Private _pageBmp As Bitmap
 
     Private Sub LogIn_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         LiteralAmpersands.Install()
@@ -33,13 +34,24 @@ Public Class LogIn
         AddHandler Me.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
+                ' Soft paint strokes on the page around the card: bottom left,
+                ' and the same set turned round at the top right. Cached, since
+                ' the page repaints whenever the card fades or the form resizes.
+                Dim cs As Size = Me.ClientSize
+                If cs.Width > 0 AndAlso cs.Height > 0 Then
+                    If _pageBmp Is Nothing OrElse _pageBmp.Size <> cs Then
+                        If _pageBmp IsNot Nothing Then _pageBmp.Dispose()
+                        _pageBmp = New Bitmap(cs.Width, cs.Height, Imaging.PixelFormat.Format32bppPArgb)
+                        Using pg = Graphics.FromImage(_pageBmp)
+                            pg.Clear(Theme.PageBg)
+                            Dim k As Single = Math.Max(1.2F, cs.Height / 768.0F * 2.0F)
+                            PaintArt.DrawStrokeSet(pg, New PointF(-20 * k, cs.Height - 470 * k), k, 0, Theme.PageBg, 0.8)
+                            PaintArt.DrawStrokeSet(pg, New PointF(cs.Width + 20 * k, 470 * k), k, 180, Theme.PageBg, 0.84)
+                        End Using
+                    End If
+                    g.DrawImageUnscaled(_pageBmp, 0, 0)
+                End If
                 g.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(Theme.Alpha(Theme.Brand500, 18))
-                    g.FillEllipse(br, -80, -80, 340, 340)
-                End Using
-                Using br As New SolidBrush(Theme.Alpha(Theme.Brand500, 12))
-                    g.FillEllipse(br, Me.Width - 200, Me.Height - 200, 340, 340)
-                End Using
                 ' The card floats at Elev3, like a dialog.
                 If loginCard IsNot Nothing Then Surface.Shadow(g, loginCard.Bounds, Theme.RadiusXl, 3)
             End Sub
@@ -55,6 +67,7 @@ Public Class LogIn
             End Sub
         ' After a git pull the code can be newer than this laptop's database.
         AddHandler Me.Shown, Sub() SchemaCheck.WarnIfOutdated()
+        AddHandler Me.FormClosed, Sub() If _pageBmp IsNot Nothing Then _pageBmp.Dispose()
     End Sub
 
     ' ===== CARD SHELL (split panel) =====
@@ -219,6 +232,10 @@ Public Class LogIn
         AddHandler host.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Surface.HighQuality(pe.Graphics)
+                ' A very faint pair of strokes in the empty lower corner, below
+                ' the form, so the white side carries the theme too.
+                PaintArt.DrawStrokeSet(pe.Graphics, New PointF(host.Width - 240, host.Height - 370),
+                                       0.72F, 0, Theme.White, 0.82)
                 PaintArt.DrawUnderline(pe.Graphics, New PointF(lblWelcome.Left + 3, lblWelcome.Bottom + 1), 76)
             End Sub
         curY += 42

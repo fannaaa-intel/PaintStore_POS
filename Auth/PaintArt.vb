@@ -90,11 +90,22 @@ Public NotInheritable Class PaintArt
     ''' the bottom-left of a full-screen cover (the idle lock). No brush, no drips.
     ''' </summary>
     Public Shared Sub DrawBackdrop(g As Graphics, area As Rectangle, background As Color, Optional fade As Double = 0.72)
-        Surface.HighQuality(g)
         Dim k As Single = Math.Max(1.2F, area.Height / 768.0F * 2.0F)
+        DrawStrokeSet(g, New PointF(area.X - 20 * k, area.Bottom - 512 * k), k, 0, background, fade)
+    End Sub
+
+    ''' <summary>
+    ''' The three strokes as decoration: moved to origin, scaled, rotated about
+    ''' origin by rotateDeg, and faded toward the background they sit on
+    ''' (fade 0 = full colour, 1 = invisible).
+    ''' </summary>
+    Public Shared Sub DrawStrokeSet(g As Graphics, origin As PointF, scale As Single, rotateDeg As Single,
+                                    background As Color, fade As Double)
+        Surface.HighQuality(g)
         Dim state = g.Save()
-        g.TranslateTransform(area.X - 20 * k, area.Bottom - 512 * k)
-        g.ScaleTransform(k, k)
+        g.TranslateTransform(origin.X, origin.Y)
+        If rotateDeg <> 0 Then g.RotateTransform(rotateDeg)
+        g.ScaleTransform(scale, scale)
         For Each st In Strokes
             Dim muted As Stroke = st
             muted.Clr = Theme.Mix(st.Clr, background, fade)
