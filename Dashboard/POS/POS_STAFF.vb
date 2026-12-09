@@ -27,8 +27,10 @@ Public Class POS_STAFF
     '  The POS screen had no shortcuts at all -- every checkout needed the
     '  mouse, which is the slowest part of serving a queue.
     '
-    '    F2  discount      F3  search      F4  hold       F5  retrieve
-    '    F6  void          F7  reprint     F9  pay        Esc clear search
+    '    F2  discount      F3  search      F6/F8  void a cart item (Admin)
+    '    F9  pay           Esc clear search
+    '  (F4 hold, F5 retrieve and F7 reprint were removed Dec 2026; F4/F5/F7
+    '  now fall through to normal handling and do nothing on this screen.)
     '
     '  Ctrl+1..5 open the menu items (ShellChrome).
     ' =========================================================================

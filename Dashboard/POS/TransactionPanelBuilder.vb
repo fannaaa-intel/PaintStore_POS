@@ -92,11 +92,14 @@ Public Class TransactionPanelBuilder
     ' onto the receipt. Kept alongside the discount so clearing one clears both.
     Private Shared _discountIdNo As String = ""
     Private Shared _discountIdName As String = ""
-    ' The Promo discount an Admin has approved for this cart (see
-    ' EnsurePromoApproved). Valid while the discount is no bigger and the cart
-    ' no smaller than when it was approved.
-    Private Shared _promoApprovedAmount As Decimal = 0
-    Private Shared _promoApprovedSubtotal As Decimal = 0
+    ' Promo discount (Dec 2026): the cashier enters a percent and the occasion
+    ' it is for. The percent is the source of truth; _discountAmount is
+    ' recomputed from it whenever the cart changes (SyncPromoAmount).
+    Private Shared _discountPct As Decimal = 0
+    Private Shared _discountOccasion As String = ""
+    ' The highest Promo percent an Admin has approved for this cart (see
+    ' EnsurePromoApproved). Anything up to it needs no second approval.
+    Private Shared _promoApprovedPct As Decimal = 0
 
     ' Drops the discount and everything that belongs to it. Clearing only the
     ' amount and type used to leave the last Senior/PWD cardholder's name and ID
@@ -106,9 +109,51 @@ Public Class TransactionPanelBuilder
         _discountType = "None"
         _discountIdNo = ""
         _discountIdName = ""
-        _promoApprovedAmount = 0
-        _promoApprovedSubtotal = 0
+        _discountPct = 0
+        _discountOccasion = ""
+        _promoApprovedPct = 0
     End Sub
+
+    ' Keeps the peso amount of a Promo in step with the cart: 10% stays 10%
+    ' when items are added or removed.
+    Private Shared Sub SyncPromoAmount()
+        If _discountType = "Promo" AndAlso _discountPct > 0 Then
+            _discountAmount = Decimal.Round(CartSubtotal() * _discountPct / 100D, 2)
+        End If
+    End Sub
+
+    ' sales.discount_occasion / discount_pct (migrations.sql section 25).
+    ' Probed once; without them the sale saves as before and the occasion
+    ' still prints on the receipt.
+    Private Shared _promoColsChecked As Boolean = False
+    Private Shared _promoColsPresent As Boolean = False
+    Private Shared Function SupportsPromoDetails() As Boolean
+        If _promoColsChecked Then Return _promoColsPresent
+        Try
+            Using cn = Db.GetConnection()
+                cn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() " &
+                    "AND table_name = 'sales' AND column_name IN ('discount_occasion', 'discount_pct')", cn)
+                    _promoColsPresent = Convert.ToInt32(cmd.ExecuteScalar()) = 2
+                End Using
+            End Using
+            _promoColsChecked = True
+        Catch swallowed As Exception
+            ErrorLog.Write("TransactionPanelBuilder.SupportsPromoDetails", swallowed)
+            _promoColsPresent = False
+        End Try
+        Return _promoColsPresent
+    End Function
+
+    ' The method's TYPE decides cash (amount tendered + change), not its name,
+    ' so "GCash" is never treated as cash.
+    Private Shared Function FindPayMethod(name As String) As PaymentMethods.Method
+        For Each pm In _payMethodList
+            If String.Equals(pm.Name, name, StringComparison.OrdinalIgnoreCase) Then Return pm
+        Next
+        Return Nothing
+    End Function
 
 
     ' Summary labels
@@ -118,67 +163,29 @@ Public Class TransactionPanelBuilder
     Private Shared _btnDiscount As Button
     ' Held so the F3 shortcut can put the caret in the product search.
     Private Shared _txtSearch As TextBox
-    Private Shared _btnHold As Button
     Private Shared ReadOnly _payButtons As New List(Of Button)
     Private Shared _lblDiscount As Label
+    Private Shared _lblVatable As Label
     Private Shared _lblVat As Label
     Private Shared _lblGrandTotal As Label
 
-    ' Last completed sale snapshot (for PRINT RECEIPT)
-    Private Shared _lastSaleNo As String = ""
-    Private Shared _lastSaleAt As DateTime = DateTime.MinValue
-    Private Shared _lastSalePay As String = ""
-    Private Shared _lastSaleSubtotal As Decimal = 0
-    Private Shared _lastSaleDiscount As Decimal = 0
-    Private Shared _lastSaleVat As Decimal = 0
-    ' Receipt breakdown fields. BIR requires a VATable / VAT-exempt split on
-    ' the printed receipt, and the cardholder's name and ID number on any
-    ' Senior or PWD sale -- a bare 'Discount' line is not a valid record.
-    Private Shared _lastSaleNetSales As Decimal = 0
-    Private Shared _lastSaleVatExempt As Boolean = False
-    Private Shared _lastSaleDiscType As String = "None"
-    Private Shared _lastSaleExemptId As String = ""
-    Private Shared _lastSaleExemptName As String = ""
-    Private Shared _lastSaleTotal As Decimal = 0
-    Private Shared _lastSaleTendered As Decimal = 0
-    Private Shared _lastSaleChange As Decimal = 0
-    Private Shared _lastSaleRef As String = ""
-    Private Shared _lastSaleChequeAcct As String = ""
     ' Account name typed at the cheque prompt, carried to CompleteSale.
     Private Shared _chequeAccountName As String = ""
-    Private Shared _lastSaleLines As New List(Of (name As String, qty As Integer, price As Decimal, line As Decimal))
 
     ' =========================================================================
     '  SESSION RESET
     ' =========================================================================
-    ' The cart, the discount and the last-sale receipt snapshot are Shared, so
-    ' they outlive the form and survive a logout. Without this the next cashier
-    ' inherited the previous one's cart, and REPRINT re-issued the previous
-    ' cashier's receipt with the NEW cashier's name printed on it.
+    ' The cart and the discount are Shared, so they outlive the form and
+    ' survive a logout. Without this the next cashier inherited the previous
+    ' one's cart. (Receipts are now read back from the database by sale id, so
+    ' there is no last-sale snapshot to clear.)
     Public Shared Sub ResetForNewSession()
         _cart = New Dictionary(Of Integer, CartLine)
         ClearDiscount()
         _searchText = ""
         _activeCategory = ALL_CATEGORIES
 
-        _lastSaleNo = ""
-        _lastSaleAt = DateTime.MinValue
-        _lastSalePay = ""
-        _lastSaleSubtotal = 0
-        _lastSaleDiscount = 0
-        _lastSaleVat = 0
-        _lastSaleNetSales = 0
-        _lastSaleVatExempt = False
-        _lastSaleDiscType = "None"
-        _lastSaleExemptId = ""
-        _lastSaleExemptName = ""
-        _lastSaleTotal = 0
-        _lastSaleTendered = 0
-        _lastSaleChange = 0
-        _lastSaleRef = ""
-        _lastSaleChequeAcct = ""
         _chequeAccountName = ""
-        _lastSaleLines.Clear()
 
         ImageCache.ClearAndDispose(_thumbCache, Nothing)
     End Sub
@@ -193,10 +200,10 @@ Public Class TransactionPanelBuilder
         _payMethodId = 0
         _payMethodName = ""
         _lblItems = Nothing : _lblSubtotal = Nothing
-        _btnDiscount = Nothing : _btnHold = Nothing
+        _btnDiscount = Nothing
         _txtSearch = Nothing
         _payButtons.Clear()
-        _lblDiscount = Nothing : _lblVat = Nothing : _lblGrandTotal = Nothing
+        _lblDiscount = Nothing : _lblVatable = Nothing : _lblVat = Nothing : _lblGrandTotal = Nothing
         _catalogHost = Nothing : _cartHost = Nothing
         _catalogCard = Nothing : _cartCard = Nothing : _shiftBadge = Nothing : _quotaBadge = Nothing
 
@@ -637,7 +644,9 @@ Public Class TransactionPanelBuilder
             If _cart(pid).Qty < p.Stock Then
                 _cart(pid).Qty += 1
             Else
-                Return ' at stock cap — silently ignore
+                ' At the stock cap: say so instead of ignoring the scan.
+                WarnStockCap(p.Name, p.Stock)
+                Return
             End If
         Else
             _cart(pid) = New CartLine With {.ProductId = pid, .Name = p.Name,
@@ -664,7 +673,7 @@ Public Class TransactionPanelBuilder
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None}
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         layout.RowStyles.Add(New RowStyle(SizeType.Absolute, 1))
-        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.S2 + statH * 4 + Theme.S2 + totalH))
+        layout.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.S2 + statH * 5 + Theme.S2 + totalH))
 
         ' Cart list
         Dim listHost As New FlowLayoutPanel With {
@@ -683,11 +692,11 @@ Public Class TransactionPanelBuilder
 
         ' Summary
         Dim sgrid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 5, .BackColor = Theme.N0,
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 6, .BackColor = Theme.N0,
             .Margin = New Padding(0), .Padding = New Padding(0, Theme.S2, 0, 0)}
         sgrid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
         sgrid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
-        For i = 0 To 3
+        For i = 0 To 4
             sgrid.RowStyles.Add(New RowStyle(SizeType.Absolute, statH))
         Next
         sgrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
@@ -695,7 +704,9 @@ Public Class TransactionPanelBuilder
         _lblItems = MakeStat(sgrid, 0, "Items", "0")
         _lblSubtotal = MakeStat(sgrid, 1, "Subtotal", Fmt.Peso(0D))
         _lblDiscount = MakeStat(sgrid, 2, "Discount", Fmt.Peso(0D))
-        _lblVat = MakeStat(sgrid, 3, StoreSettings.VatLabel, Fmt.Peso(0D))
+        ' VATable sales (the pre-VAT figure) sits right above the VAT it carries.
+        _lblVatable = MakeStat(sgrid, 3, "VATable Sales", Fmt.Peso(0D))
+        _lblVat = MakeStat(sgrid, 4, StoreSettings.VatLabel, Fmt.Peso(0D))
 
         ' The total is the figure the customer asks for, so it is the largest
         ' type on the screen, on a soft brand band.
@@ -717,7 +728,7 @@ Public Class TransactionPanelBuilder
         totalBand.Controls.Add(_lblGrandTotal)
         totalBand.Controls.Add(lblTotL)
         sgrid.SetColumnSpan(totalBand, 2)
-        sgrid.Controls.Add(totalBand, 0, 4)
+        sgrid.Controls.Add(totalBand, 0, 5)
 
         layout.Controls.Add(listHost, 0, 0)
         layout.Controls.Add(divider, 0, 1)
@@ -790,6 +801,7 @@ Public Class TransactionPanelBuilder
         End If
 
         ' Summary
+        SyncPromoAmount()
         Dim items As Integer = 0
         Dim subtotal As Decimal = 0
         For Each kv In _cart
@@ -809,15 +821,15 @@ Public Class TransactionPanelBuilder
             _lblDiscount.Text = If(disc > 0, "−" & Fmt.Peso(disc), Fmt.Peso(0D))
             _lblDiscount.ForeColor = If(disc > 0, Theme.SuccessText, Theme.N900)
         End If
+        If _lblVatable IsNot Nothing Then _lblVatable.Text = Fmt.Peso(If(t.vatExempt, 0D, t.netSales))
         If _lblVat IsNot Nothing Then _lblVat.Text = Fmt.Peso(vat)
         If _lblGrandTotal IsNot Nothing Then _lblGrandTotal.Text = Fmt.Peso(grand)
 
-        ' HOLD and DISCOUNT only mean something with a cart behind them. Greying
-        ' them out shows that up front rather than answering a click with a
-        ' warning dialog.
+        ' DISCOUNT and payment only mean something with a cart behind them.
+        ' Greying them out shows that up front rather than answering a click
+        ' with a warning dialog. (Void stays enabled; it says "Cart is empty.")
         Dim hasCart As Boolean = (items > 0)
         If _btnDiscount IsNot Nothing Then _btnDiscount.Enabled = hasCart
-        If _btnHold IsNot Nothing Then _btnHold.Enabled = hasCart
         For Each pb In _payButtons
             pb.Enabled = hasCart
         Next
@@ -850,8 +862,9 @@ Public Class TransactionPanelBuilder
             .BackColor = Theme.Clear, .TextAlign = ContentAlignment.TopLeft,
             .AutoEllipsis = True, .UseMnemonic = False}
 
-        ' Stepper: − qty +. Plus is disabled at the stock cap (SetQty caps it
-        ' there anyway; this only shows it).
+        ' Stepper: − qty +. Minus is disabled at 1 -- the cashier cannot take a
+        ' line out of the cart; that is a Void (F6/F8) and needs an Admin. Plus
+        ' stays clickable at the stock cap so SetQty can say why it stops.
         Dim btnH As Integer = Theme.Dense(28, 26)
         Dim stepPanel As New Panel With {.Size = New Size(btnH * 2 + 34, btnH), .BackColor = Theme.N0}
         AddHandler stepPanel.Paint,
@@ -871,29 +884,25 @@ Public Class TransactionPanelBuilder
                                          ButtonVariant.Ghost, Sub() SetQty(line.ProductId, line.Qty + 1), btnH)
         btnMinus.Location = New Point(0, 0)
         btnPlus.Location = New Point(btnH + 34, 0)
-        btnPlus.Enabled = line.Qty < line.Stock
+        btnMinus.Enabled = line.Qty > 1
         stepPanel.Controls.AddRange({btnMinus, lblQty, btnPlus})
 
-        Dim btnDel = AppButton.IconOnly(Icons.Delete, "Remove from cart", ButtonVariant.DangerGhost,
-                                        Sub() RemoveFromCart(line.ProductId), btnH)
         ' Cart buttons never take focus, so a scan after a click still lands in
         ' the search box.
-        For Each b As AppButton In {btnMinus, btnPlus, btnDel}
+        For Each b As AppButton In {btnMinus, btnPlus}
             ScreenHost.MakeNavButton(b)
         Next
 
         If media IsNot Nothing Then row.Controls.Add(media)
-        row.Controls.AddRange({lblName, lblUnit, stepPanel, btnDel})
+        row.Controls.AddRange({lblName, lblUnit, stepPanel})
 
         Dim DoLayout As Action =
             Sub()
-                Dim delX = row.Width - Theme.S2 - btnDel.Width
-                Dim stepX = delX - Theme.S2 - stepPanel.Width
+                Dim stepX = row.Width - Theme.S2 - stepPanel.Width
                 Dim tw = Math.Max(40, stepX - textX - Theme.S2)
                 lblName.SetBounds(textX, 0, tw, row.Height \ 2)
                 lblUnit.SetBounds(textX, row.Height \ 2 + 2, tw, row.Height \ 2 - 2)
                 stepPanel.Location = New Point(stepX, (row.Height - stepPanel.Height) \ 2)
-                btnDel.Location = New Point(delX, (row.Height - btnDel.Height) \ 2)
             End Sub
 
         AddHandler row.Resize, Sub() DoLayout()
@@ -905,18 +914,23 @@ Public Class TransactionPanelBuilder
     Private Shared Sub SetQty(pid As Integer, newQty As Integer)
         If Not _cart.ContainsKey(pid) Then Return
         Dim line = _cart(pid)
-        If newQty <= 0 Then
-            _cart.Remove(pid)
-        Else
-            If newQty > line.Stock Then newQty = line.Stock   ' cap at available
-            line.Qty = newQty
+        ' Never below 1: the stepper must not delete a line. Removing one is a
+        ' Void (F6/F8), which needs an Admin.
+        If newQty < 1 Then newQty = 1
+        If newQty > line.Stock Then
+            WarnStockCap(line.Name, line.Stock)
+            newQty = line.Stock   ' cap at available
         End If
+        If newQty = line.Qty Then Return
+        line.Qty = newQty
         RenderCart()
     End Sub
 
-    Private Shared Sub RemoveFromCart(pid As Integer)
-        If _cart.ContainsKey(pid) Then _cart.Remove(pid)
-        RenderCart()
+    ' A toast rather than a dialog: it does not take focus, so the next
+    ' barcode scan still lands in the search box.
+    Private Shared Sub WarnStockCap(productName As String, stock As Integer)
+        If _mainContainer Is Nothing OrElse _mainContainer.IsDisposed Then Return
+        Toast.Warning(_mainContainer, "Only " & stock & " in stock for " & productName & ".")
     End Sub
 
     Private Shared Function CartSubtotal() As Decimal
@@ -1071,7 +1085,7 @@ Public Class TransactionPanelBuilder
                 ' Checked here, before any money is asked for: the cart may have
                 ' shrunk since the discount was approved (or a held sale brought
                 ' a big discount back), and a sale cannot be refused once paid.
-                If Not EnsurePromoApproved(_discountType, subtotal, disc) Then Return
+                If Not EnsurePromoApproved(_discountType, _discountPct, _discountOccasion) Then Return
 
                 ' A Senior/PWD sale is only claimable with the cardholder's name
                 ' and ID. They can be missing on a held sale brought back, so
@@ -1095,15 +1109,13 @@ Public Class TransactionPanelBuilder
                 ' fixes 'GCash' - whose name contains 'cash' - being wrongly
                 ' treated as physical cash. On an un-migrated database the type
                 ' falls back to the (gcash-aware) name guess inside PaymentMethods.
-                Dim payIsCash As Boolean = False
-                Dim payIsCheque As Boolean = False
-                For Each pm In _payMethodList
-                    If String.Equals(pm.Name, dbName, StringComparison.OrdinalIgnoreCase) Then
-                        payIsCash = pm.IsCash
-                        payIsCheque = pm.IsCheque
-                        Exit For
-                    End If
-                Next
+                Dim payMethod = FindPayMethod(dbName)
+                Dim payIsCash As Boolean = payMethod IsNot Nothing AndAlso payMethod.IsCash
+                Dim payIsCheque As Boolean = payMethod IsNot Nothing AndAlso payMethod.IsCheque
+                ' E-Wallet references (GCash, Maya, ...) are digits only. Card
+                ' approval codes can carry letters, so Card keeps free text.
+                Dim payDigitsRef As Boolean = Not payIsCash AndAlso Not payIsCheque AndAlso
+                    Not String.Equals(dbName, "Card", StringComparison.OrdinalIgnoreCase)
                 _chequeAccountName = ""
                 If payIsCheque Then
                     ' Cheque: the account it is drawn on and its number. The
@@ -1114,10 +1126,15 @@ Public Class TransactionPanelBuilder
                     _chequeAccountName = chq.AccountName
                 ElseIf payIsCash Then
                     Do
-                        Dim entry As String = PaymentPromptModal.Show("Cash", grand, PaymentPromptModal.FieldKind.AmountTendered, grand.ToString("0.00"))
+                        ' Starts EMPTY: pre-filling the total let a cashier press
+                        ' Enter without counting what the customer handed over.
+                        Dim entry As String = PaymentPromptModal.Show("Cash", grand, PaymentPromptModal.FieldKind.AmountTendered, "")
                         If entry Is Nothing Then Return   ' cashier cancelled
                         Dim parsed As Decimal
-                        If Not Decimal.TryParse(entry.Trim(), parsed) Then
+                        If entry.Trim() = "" Then
+                            AppModal.Show("Please enter the amount tendered.",
+                                "Amount Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        ElseIf Not Decimal.TryParse(entry.Trim(), parsed) Then
                             AppModal.Show("Please enter a valid amount (numbers only).",
                                 "Invalid Amount", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                         ElseIf parsed < grand Then
@@ -1131,11 +1148,17 @@ Public Class TransactionPanelBuilder
                     Loop
                 Else
                     Do
-                        Dim entry As String = PaymentPromptModal.Show(dbName, grand, PaymentPromptModal.FieldKind.ReferenceNumber, "")
+                        Dim entry As String = PaymentPromptModal.Show(dbName, grand, PaymentPromptModal.FieldKind.ReferenceNumber, "",
+                                                                      digitsOnly:=payDigitsRef)
                         If entry Is Nothing Then Return   ' cashier cancelled
                         If entry.Trim().Length = 0 Then
                             AppModal.Show("A reference number is required for " & dbName & " payments.",
                                 "Reference Required", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        ElseIf payDigitsRef AndAlso Not PaymentPromptModal.IsValidDigitRef(entry.Trim()) Then
+                            AppModal.Show("The " & dbName & " reference number must be " &
+                                PaymentPromptModal.RefMinDigits & " to " & PaymentPromptModal.RefMaxDigits &
+                                " digits, numbers only.",
+                                "Invalid Reference", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                         Else
                             refNo = entry.Trim()
                             Exit Do
@@ -1152,36 +1175,24 @@ Public Class TransactionPanelBuilder
 
     Private Shared Function BuildActionBar() As Control
         Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0)}
-        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 5, .RowCount = 1,
+        ' Two equal halves, so the remaining actions fill the bar with no gaps.
+        Dim layout As New TableLayoutPanel With {.Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
             .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)}
-        For i = 0 To 4
-            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 20.0F))
+        For i = 0 To 1
+            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
         ' Every action shows its key cap, so the shortcuts are learnt by use.
         Dim btnVoid = MakeActionBtn("Void", ButtonVariant.DangerGhost, Icons.Cancel, "F6", 0,
-                                    "Void a completed sale  (F6 or F8)")
+                                    "Remove an item from the cart; needs Admin approval  (F6 or F8)")
         Dim btnDiscount = MakeActionBtn("Discount", ButtonVariant.Secondary, Icons.Tag, "F2", Theme.S2,
                                         "Apply a discount to this sale  (F2)")
-        Dim btnHold = MakeActionBtn("Hold", ButtonVariant.Secondary, Icons.Pause, "F4", Theme.S2,
-                                    "Put this sale on hold  (F4)")
-        Dim btnRetrieve = MakeActionBtn("Retrieve", ButtonVariant.Secondary, Icons.History, "F5", Theme.S2,
-                                        "Bring back a held sale  (F5)")
-        Dim btnPrint = MakeActionBtn("Reprint", ButtonVariant.Secondary, Icons.Print, "F7", Theme.S2,
-                                     "Reprint the last receipt  (F7)")
         _btnDiscount = btnDiscount
-        _btnHold = btnHold
         AddHandler btnVoid.Click, Sub() VoidSale()
         AddHandler btnDiscount.Click, Sub() ApplyDiscount()
-        AddHandler btnHold.Click, Sub() HoldSale()
-        AddHandler btnRetrieve.Click, Sub() RetrieveSale()
-        AddHandler btnPrint.Click, Sub() PrintReceipt()
         layout.Controls.Add(btnVoid, 0, 0)
         layout.Controls.Add(btnDiscount, 1, 0)
-        layout.Controls.Add(btnHold, 2, 0)
-        layout.Controls.Add(btnRetrieve, 3, 0)
-        layout.Controls.Add(btnPrint, 4, 0)
         host.Controls.Add(layout)
         Return host
     End Function
@@ -1316,6 +1327,8 @@ Public Class TransactionPanelBuilder
             End If
         End If
 
+        ' Set once the sale row exists; the receipt is loaded back by it.
+        Dim saleId As Long = 0
         Try
             Using conn As MySqlConnection = Db.GetConnection()
                 conn.Open()
@@ -1335,15 +1348,23 @@ Public Class TransactionPanelBuilder
                         ' Senior/PWD cardholder kept on the sale itself (section 24),
                         ' not only on the paper receipt.
                         Dim withExempt As Boolean = saleTotals.vatExempt AndAlso PaymentMethods.SupportsExemptHolder()
+                        ' Promo occasion and percent (section 25).
+                        Dim withPromo As Boolean = _discountType = "Promo" AndAlso discount > 0 AndAlso SupportsPromoDetails()
                         Using cmd As New MySqlCommand(
                             "INSERT INTO sales (sale_no, user_id, shift_id, method_id, sale_datetime, status, discount_type, " &
                             "subtotal, discount_amount, vat_amount, total, amount_tendered, change_due, reference_no" &
                             If(withCheque, ", cheque_account_name", "") &
-                            If(withExempt, ", exempt_holder_name, exempt_id_no", "") & ") " &
+                            If(withExempt, ", exempt_holder_name, exempt_id_no", "") &
+                            If(withPromo, ", discount_occasion, discount_pct", "") & ") " &
                         "VALUES (@sno, @uid, @sid, @mid, NOW(), 'Completed', @dtype, @sub, @disc, @vat, @total, @tendered, @change, @ref" &
                             If(withCheque, ", @chqacct", "") &
-                            If(withExempt, ", @exname, @exid", "") & ")", conn, txn)
+                            If(withExempt, ", @exname, @exid", "") &
+                            If(withPromo, ", @occasion, @pct", "") & ")", conn, txn)
                             If withCheque Then cmd.Parameters.AddWithValue("@chqacct", _chequeAccountName)
+                            If withPromo Then
+                                cmd.Parameters.AddWithValue("@occasion", Left(_discountOccasion, 100))
+                                cmd.Parameters.AddWithValue("@pct", _discountPct)
+                            End If
                             If withExempt Then
                                 cmd.Parameters.AddWithValue("@exname", Left(_discountIdName, 120))
                                 cmd.Parameters.AddWithValue("@exid", Left(_discountIdNo, 60))
@@ -1368,7 +1389,6 @@ Public Class TransactionPanelBuilder
                             cmd.ExecuteNonQuery()
                         End Using
 
-                        Dim saleId As Long
                         Using cmd As New MySqlCommand("SELECT LAST_INSERT_ID()", conn, txn)
                             saleId = Convert.ToInt64(cmd.ExecuteScalar())
                         End Using
@@ -1422,27 +1442,10 @@ Public Class TransactionPanelBuilder
                 ChrW(8369) & total.ToString("N2") &
                 " via " & _payMethodName)
 
-            _lastSaleNo = saleNo
-            _lastSaleAt = DateTime.Now
-            _lastSalePay = _payMethodName
-            _lastSaleSubtotal = subtotal
-            _lastSaleDiscount = discount
-            _lastSaleVat = saleTotals.vat
-            _lastSaleNetSales = saleTotals.netSales
-            _lastSaleVatExempt = saleTotals.vatExempt
-            _lastSaleDiscType = _discountType
-            _lastSaleExemptId = _discountIdNo
-            _lastSaleExemptName = _discountIdName
-            _lastSaleTotal = total
-            _lastSaleTendered = amountTendered
-            _lastSaleChange = changeDue
-            _lastSaleRef = referenceNo
-            _lastSaleChequeAcct = _chequeAccountName
             _chequeAccountName = ""
-            _lastSaleLines = items.Select(Function(it) (it.pname, it.qty, it.price, it.lineTotal)).ToList()
 
             SaleCompleteModal.Show(_payMethodName, saleNo, items.Count, total)
-            PrintReceipt()
+            PrintReceipt(saleId)
 
             ' Fresh cart for the next customer
             _cart = New Dictionary(Of Integer, CartLine)
@@ -1483,23 +1486,12 @@ Public Class TransactionPanelBuilder
                 End If
                 Return True
 
-            Case Keys.F4
-                If _btnHold IsNot Nothing AndAlso _btnHold.Enabled Then HoldSale()
-                Return True
-
-            Case Keys.F5
-                RetrieveSale()
-                Return True
-
             Case Keys.F6, Keys.F8
-                ' F8 is a second Void key (owner decision, Dec 2026). Voiding
-                ' reverses stock and money, so it keeps its own confirmation
-                ' dialog -- the shortcut only opens it, it never voids outright.
+                ' F8 is a second Void key (owner decision, Dec 2026). Void only
+                ' removes a line from the current cart, and only with Admin
+                ' approval -- the shortcut opens the dialog, never voids outright.
+                ' (F4 Hold, F5 Retrieve and F7 Reprint were removed Dec 2026.)
                 VoidSale()
-                Return True
-
-            Case Keys.F7
-                PrintReceipt()
                 Return True
 
             Case Keys.F9
@@ -1531,6 +1523,9 @@ Public Class TransactionPanelBuilder
     ' =========================================================================
     '  DISCOUNT
     ' =========================================================================
+    ' Promo only (Dec 2026): the cashier gives a percent and the occasion it
+    ' is for. Senior/PWD and flat-peso amounts are no longer offered here;
+    ' older Senior/PWD sales keep their records and receipt lines.
     Private Shared Sub ApplyDiscount()
         If Not Permissions.Require(Permissions.ApplyDiscount, "apply a discount") Then Return
         Dim subtotal As Decimal = CartSubtotal()
@@ -1538,534 +1533,270 @@ Public Class TransactionPanelBuilder
             AppModal.Show("Add items to the cart before applying a discount.", "Nothing to Discount", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
-        Dim r = PromptDiscount(subtotal, _discountType, _discountAmount)
+        Dim r = PromptDiscount(subtotal)
         If Not r.ok Then Return
-        ' A big Promo needs an Admin before it touches the cart; cancelling
+        If r.pct <= 0 Then
+            ' 0% or "Remove discount": the sale goes back to full price.
+            ClearDiscount()
+            RenderCart()
+            Return
+        End If
+        ' Over the limit needs an Admin before it touches the cart; cancelling
         ' leaves the previous discount exactly as it was.
-        If Not EnsurePromoApproved(r.dtype, subtotal, r.amount) Then Return
-        _discountType = r.dtype
-        _discountAmount = r.amount
-        _discountIdNo = r.idNo
-        _discountIdName = r.idName
+        If Not EnsurePromoApproved("Promo", r.pct, r.occasion) Then Return
+        Dim approvedPct As Decimal = _promoApprovedPct
+        ClearDiscount()              ' also drops any old cardholder details
+        _promoApprovedPct = approvedPct
+        _discountType = "Promo"
+        _discountPct = r.pct
+        _discountOccasion = r.occasion
+        SyncPromoAmount()
         RenderCart()
     End Sub
 
-    ' A cashier may give up to StoreSettings.PromoApprovalPct of the cart on
-    ' their own; more needs an Admin's password. Asked when the discount is
-    ' applied AND again when payment starts, because removing items after a
-    ' 10% discount can turn the same peso amount into 50% of what is left.
+    ' A cashier may give up to StoreSettings.PromoApprovalPct percent on their
+    ' own; more needs an Admin's password. Asked when the discount is applied
+    ' AND again when payment starts. The percent is what is approved, so adding
+    ' or removing items afterwards does not ask again.
     ' Returns False when an Admin was needed and did not approve.
-    Private Shared Function EnsurePromoApproved(dtype As String, subtotal As Decimal, discount As Decimal) As Boolean
-        If Not StoreSettings.PromoNeedsApproval(dtype, discount, subtotal) Then Return True
-        If _promoApprovedAmount > 0 AndAlso discount <= _promoApprovedAmount AndAlso
-           subtotal >= _promoApprovedSubtotal Then Return True
+    Private Shared Function EnsurePromoApproved(dtype As String, pct As Decimal,
+                                                Optional occasion As String = "") As Boolean
+        If dtype <> "Promo" OrElse pct <= StoreSettings.PromoApprovalPct Then Return True
+        If _promoApprovedPct > 0 AndAlso pct <= _promoApprovedPct Then Return True
 
-        Dim pct As Decimal = If(subtotal > 0, Math.Round(discount * 100D / subtotal, 1), 100D)
+        Dim subtotal As Decimal = CartSubtotal()
+        Dim amount As Decimal = Decimal.Round(subtotal * pct / 100D, 2)
         Dim approval = AdminApprovalModal.Show("Approve Discount",
-            "₱" & discount.ToString("N2") & " off a ₱" & subtotal.ToString("N2") & " cart (" &
-            pct.ToString("0.#") & "%). Over " & StoreSettings.PromoApprovalPct.ToString("0") &
-            "% needs an Admin.",
+            pct.ToString("0.##") & "% off (₱" & amount.ToString("N2") & " of a ₱" & subtotal.ToString("N2") & " cart)" &
+            If(occasion <> "", " for " & occasion, "") & ". Over " &
+            StoreSettings.PromoApprovalPct.ToString("0") & "% needs an Admin.",
             "Approve discount")
         If approval Is Nothing Then Return False
 
-        _promoApprovedAmount = discount
-        _promoApprovedSubtotal = subtotal
-        Dim logLine As String = "P" & discount.ToString("N2") & " (" & pct.ToString("0.#") & "%) on a P" &
-            subtotal.ToString("N2") & " cart | Reason: " & approval.Reason & " | Approved by: " & approval.AdminName
+        _promoApprovedPct = pct
+        Dim logLine As String = pct.ToString("0.##") & "% (P" & amount.ToString("N2") & ") on a P" &
+            subtotal.ToString("N2") & " cart" & If(occasion <> "", " | Occasion: " & occasion, "") &
+            " | Reason: " & approval.Reason & " | Approved by: " & approval.AdminName
         If logLine.Length > 255 Then logLine = logLine.Substring(0, 255)
         ActivityLog.Record("DISCOUNT_APPROVED", "sale", Nothing, logLine)
         Return True
     End Function
 
-    Private Shared Function PromptDiscount(subtotal As Decimal, currentType As String, currentAmount As Decimal) As (ok As Boolean, dtype As String, amount As Decimal, idNo As String, idName As String)
-        Dim dlg As New DialogShell("Apply Discount", 400, Tone.Brand, Icons.Tag,
+    Private Const OccasionMaxLen As Integer = 100   ' sales.discount_occasion
+
+    ' Returns ok=False on Cancel. pct = 0 means "no discount".
+    Private Shared Function PromptDiscount(subtotal As Decimal) As (ok As Boolean, pct As Decimal, occasion As String)
+        Dim inv = Globalization.CultureInfo.InvariantCulture
+        Dim dlg As New DialogShell("Apply Promo Discount", 400, Tone.Brand, Icons.Tag,
                                    "Subtotal " & Fmt.Peso(subtotal))
         Using f As Form = dlg.Form
             Dim bw As Integer = dlg.BodyWidth
-            Dim colB As Integer = 176
-            Dim selType As String = If({"None", "Senior", "PWD", "Promo"}.Contains(currentType), currentType, "None")
-            Dim typeItems As New List(Of String) From {"None", "Senior", "PWD", "Promo"}
-            Dim lblType = DialogShell.FieldLabel("Discount type", 0, 0)
-            Dim onTypePicked As Action(Of Integer) = Nothing
-            Dim cboType As Panel = AppSelect.Create(typeItems, 160, typeItems.IndexOf(selType),
-                Sub(i As Integer)
-                    If i < 0 OrElse i >= typeItems.Count Then Return
-                    selType = typeItems(i)
-                    If onTypePicked IsNot Nothing Then onTypePicked(i)
-                End Sub)
-            cboType.Location = New Point(0, 20)
-            Dim lblAs = DialogShell.FieldLabel("Amount as", colB, 0)
-            Dim rdoPct As New AppRadio With {.Text = "Percent (%)", .Location = New Point(colB, 20 + (Theme.ControlH - 24) \ 2), .Width = 104, .Checked = True}
-            Dim rdoFlat As New AppRadio With {.Text = "Flat (" & Fmt.PesoSign & ")", .Location = New Point(colB + 108, rdoPct.Top), .Width = 84}
-            Dim txtVal As New AppTextBox With {.Label = "Value", .Location = New Point(0, 20 + Theme.ControlH + Theme.S3), .Width = 160, .Text = "0"}
+            Dim hasPromo As Boolean = _discountType = "Promo" AndAlso _discountPct > 0
 
-            ' Senior/PWD capture. RA 9994 and RA 10754 require the cardholder''s
-            ' name and ID number on the sale record, so these appear only for
-            ' those types and are mandatory before Apply will close the dialog.
-            Dim exemptTop As Integer = txtVal.Bottom
-            Dim lblExempt As New Label With {
-                .Location = New Point(0, exemptTop), .AutoSize = False, .Size = New Size(bw, 36),
-                .ForeColor = Theme.InfoText, .BackColor = Theme.InfoBg, .Font = Theme.FontSmall,
-                .Padding = New Padding(Theme.S2, 0, Theme.S2, 0), .TextAlign = ContentAlignment.MiddleLeft,
-                .Text = "VAT-exempt sale: VAT is removed first, then 20% off the VAT-less base. Rate is fixed by law.", .Visible = False}
-            Dim txtIdName As New AppTextBox With {.Label = "Cardholder name", .Location = New Point(0, lblExempt.Bottom + Theme.S2), .Width = bw, .Visible = False}
-            Dim txtIdNo As New AppTextBox With {.Label = "Senior / PWD ID no.", .Location = New Point(0, txtIdName.Bottom), .Width = bw, .Visible = False}
-
-            Dim lblPreview As New Label With {.Location = New Point(0, txtIdNo.Bottom + Theme.S1), .AutoSize = False,
+            Dim txtOcc As New AppTextBox With {.Label = "Occasion / Event", .Location = New Point(0, 0),
+                .Width = bw, .MaxLength = OccasionMaxLen, .Placeholder = "e.g. Anniversary Sale"}
+            Dim txtPct As New AppTextBox With {.Label = "Discount %", .Location = New Point(0, txtOcc.Bottom),
+                .Width = 160, .MaxLength = 6,
+                .Helper = "0 to 100, up to 2 decimals. Over " & StoreSettings.PromoApprovalPct.ToString("0") & "% needs an Admin."}
+            Dim lblPreview As New Label With {.Location = New Point(0, txtPct.Bottom + Theme.S1), .AutoSize = False,
                 .Size = New Size(bw, 24), .Font = Theme.Semibold(11), .ForeColor = Theme.Brand700,
                 .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleLeft, .Text = "Discount:  " & Fmt.Peso(0D)}
 
-            ' Preview runs through the same helper the sale itself uses, so the
-            ' figure quoted here is exactly what will be charged and recorded.
-            Dim resolve As Func(Of Decimal) =
-                Function() As Decimal
-                    Dim t = selType
-                    If StoreSettings.IsVatExemptDiscount(t) Then
-                        Return StoreSettings.ComputeSaleTotals(subtotal, 0D, t).discount
-                    End If
-                    Dim v As Decimal = 0
-                    Decimal.TryParse(txtVal.Text.Replace("P", "").Replace(ChrW(8369), "").Replace(",", "").Trim(), v)
-                    If v < 0 Then v = 0
-                    Dim amt As Decimal = If(rdoPct.Checked, subtotal * v / 100D, v)
-                    If amt > subtotal Then amt = subtotal
-                    Return Decimal.Round(amt, 2)
-                End Function
-
+            ' Numbers only, at most one point and two decimals -- typed or pasted.
+            ' Anything else is refused as it happens, so the field can only ever
+            ' hold something like 10, 12.5 or 7.25.
+            Dim pctPattern As New System.Text.RegularExpressions.Regex("^\d{0,3}(\.\d{0,2})?$")
+            AddHandler txtPct.Field.KeyPress,
+                Sub(s As Object, e As KeyPressEventArgs)
+                    If Char.IsControl(e.KeyChar) Then Return
+                    If (e.KeyChar >= "0"c AndAlso e.KeyChar <= "9"c) OrElse e.KeyChar = "."c Then Return
+                    e.Handled = True
+                End Sub
+            Dim lastGood As String = ""
+            Dim busy As Boolean = False
+            Dim parsePct = Function(text As String) As Decimal?
+                               Dim v As Decimal
+                               If text.Trim() = "" OrElse text.Trim() = "." Then Return Nothing
+                               If Not Decimal.TryParse(text.Trim(), Globalization.NumberStyles.AllowDecimalPoint, inv, v) Then Return Nothing
+                               Return v
+                           End Function
             Dim upd As Action =
                 Sub()
-                    Dim t = selType
-                    Dim exempt As Boolean = StoreSettings.IsVatExemptDiscount(t)
-                    lblExempt.Visible = exempt
-                    txtIdName.Visible = exempt
-                    txtIdNo.Visible = exempt
-                    ' The 20% is statutory, so the cashier cannot edit it away.
-                    rdoPct.Enabled = Not exempt : rdoFlat.Enabled = Not exempt
-                    txtVal.Enabled = Not exempt
-                    If exempt Then rdoPct.Checked = True : txtVal.Text = "20"
-                    Dim amt As Decimal = resolve()
-                    lblPreview.Text = "Discount:  " & Fmt.Peso(amt) &
-                                      If(exempt, "   (VAT exempt)", "")
-                    ' The cardholder fields take space only when they apply.
-                    lblPreview.Top = If(exempt, txtIdNo.Bottom + Theme.S1, txtVal.Bottom)
-                    If f.IsHandleCreated Then dlg.Relayout(lblPreview.Bottom)
+                    Dim v = parsePct(txtPct.Text)
+                    Dim amt As Decimal = 0
+                    If v.HasValue AndAlso v.Value >= 0 AndAlso v.Value <= 100 Then
+                        amt = Decimal.Round(subtotal * v.Value / 100D, 2)
+                    End If
+                    lblPreview.Text = "Discount:  " & Fmt.Peso(amt)
                 End Sub
-
-            AddHandler txtVal.TextChanged, Sub() upd()
-            AddHandler rdoPct.CheckedChanged, Sub() upd()
-            AddHandler rdoFlat.CheckedChanged, Sub() upd()
-            onTypePicked =
-                Sub(i As Integer)
-                    Dim t = selType
-                    If t = "None" Then txtVal.Text = "0"
+            AddHandler txtPct.TextChanged,
+                Sub()
+                    If busy Then Return
+                    If Not pctPattern.IsMatch(txtPct.Text) Then
+                        busy = True
+                        txtPct.Text = lastGood
+                        txtPct.Field.SelectionStart = txtPct.Text.Length
+                        busy = False
+                        txtPct.ErrorText = "Numbers only, up to 2 decimals."
+                        Return
+                    End If
+                    lastGood = txtPct.Text
+                    txtPct.ErrorText = ""
                     upd()
                 End Sub
-            AddHandler txtIdName.TextChanged, Sub() txtIdName.ErrorText = ""
-            AddHandler txtIdNo.TextChanged, Sub() txtIdNo.ErrorText = ""
+            AddHandler txtOcc.TextChanged, Sub() txtOcc.ErrorText = ""
 
-            Dim btnCancel = dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+            dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+            Dim removed As Boolean = False
+            If hasPromo Then
+                Dim btnRemove = dlg.AddButton("Remove discount", ButtonVariant.Secondary)
+                AddHandler btnRemove.Click,
+                    Sub()
+                        removed = True
+                        f.DialogResult = DialogResult.OK
+                        f.Close()
+                    End Sub
+            End If
             Dim btnOk = dlg.AddButton("Apply", ButtonVariant.Primary)
 
-            ' Validated on click rather than via DialogResult: an exempt sale
-            ' without the cardholder details is not a record BIR accepts, so the
-            ' dialog must refuse to close instead of silently saving a blank ID.
+            Dim finalPct As Decimal = 0
+            Dim finalOcc As String = ""
             AddHandler btnOk.Click,
                 Sub()
-                    Dim t = selType
-                    If StoreSettings.IsVatExemptDiscount(t) Then
-                        If txtIdName.Text.Trim() = "" OrElse txtIdNo.Text.Trim() = "" Then
-                            ' Shown under the empty field(s): both are required on the sale record.
-                            If txtIdName.Text.Trim() = "" Then txtIdName.ErrorText = "Required for a " & t & " discount."
-                            If txtIdNo.Text.Trim() = "" Then txtIdNo.ErrorText = "Required for a " & t & " discount."
-                            If txtIdName.Text.Trim() = "" Then txtIdName.Focus() Else txtIdNo.Focus()
-                            Return
-                        End If
+                    Dim v = parsePct(txtPct.Text)
+                    If Not v.HasValue Then
+                        txtPct.ErrorText = "Enter the discount percent (0 to 100)."
+                        txtPct.Field.Focus()
+                        Return
                     End If
+                    If v.Value < 0 OrElse v.Value > 100 Then
+                        txtPct.ErrorText = "The percent must be from 0 to 100."
+                        txtPct.Field.Focus()
+                        Return
+                    End If
+                    Dim occ As String = txtOcc.Text.Trim()
+                    If v.Value > 0 AndAlso occ = "" Then
+                        txtOcc.ErrorText = "Enter the occasion or event for this promo."
+                        txtOcc.Field.Focus()
+                        Return
+                    End If
+                    finalPct = Decimal.Round(v.Value, 2)
+                    finalOcc = occ
                     f.DialogResult = DialogResult.OK
                     f.Close()
                 End Sub
 
-            dlg.Body.Controls.AddRange({lblType, cboType, lblAs, rdoPct, rdoFlat, txtVal,
-                                        lblExempt, txtIdName, txtIdNo, lblPreview})
-            dlg.Finish(txtIdNo.Bottom + Theme.S1 + lblPreview.Height)
-            If currentAmount > 0 AndAlso Not StoreSettings.IsVatExemptDiscount(currentType) Then
-                rdoFlat.Checked = True : txtVal.Text = currentAmount.ToString("0.##")
-            End If
-            If StoreSettings.IsVatExemptDiscount(currentType) Then
-                txtIdName.Text = _discountIdName : txtIdNo.Text = _discountIdNo
+            dlg.Body.Controls.AddRange({txtOcc, txtPct, lblPreview})
+            dlg.Finish(lblPreview.Bottom)
+
+            ' Reopening shows what was saved: the percent and the occasion.
+            If hasPromo Then
+                txtOcc.Text = _discountOccasion
+                txtPct.Text = _discountPct.ToString("0.##", inv)
             End If
             upd()
-            dlg.Relayout(lblPreview.Bottom)
-            If f.ShowDialog() <> DialogResult.OK Then Return (False, currentType, currentAmount, _discountIdNo, _discountIdName)
-            Dim finalType As String = selType
-            Dim finalAmt As Decimal = resolve()
-            If finalAmt > 0 AndAlso finalType = "None" Then finalType = "Promo"
-            If finalAmt = 0 AndAlso Not StoreSettings.IsVatExemptDiscount(finalType) Then finalType = "None"
-            If StoreSettings.IsVatExemptDiscount(finalType) Then
-                Return (True, finalType, finalAmt, txtIdNo.Text.Trim(), txtIdName.Text.Trim())
-            End If
-            Return (True, finalType, finalAmt, "", "")
+            AddHandler f.Shown, Sub() If txtOcc.Text = "" Then txtOcc.Field.Focus() Else txtPct.Field.Focus()
+
+            If f.ShowDialog() <> DialogResult.OK Then Return (False, 0D, "")
+            If removed Then Return (True, 0D, "")
+            Return (True, finalPct, finalOcc)
         End Using
     End Function
 
     ' =========================================================================
-    '  HOLD / RETRIEVE / VOID
+    '  VOID (current cart only)
     ' =========================================================================
-    Private Shared Sub HoldSale()
-        Dim items As New List(Of (pid As Integer, pname As String, qty As Integer, price As Decimal, lineTotal As Decimal))
-        For Each kv In _cart
-            If kv.Value.Qty > 0 Then items.Add((kv.Value.ProductId, kv.Value.Name, kv.Value.Qty, kv.Value.UnitPrice, kv.Value.Qty * kv.Value.UnitPrice))
-        Next
-        If items.Count = 0 Then
-            AppModal.Show("There is nothing in the cart to hold.", "Cannot Hold", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
-        Dim subtotal As Decimal = 0
-        For Each it In items : subtotal += it.lineTotal : Next
-        ' The same helper checkout uses, so the parked figures match what the
-        ' sale will actually charge when it is retrieved. Hand-rolled maths here
-        ' missed the Senior/PWD exemption: a P1,000 Senior cart was parked at
-        ' P821.43 with VAT, when checkout charges P714.29 with none.
-        Dim heldTotals = StoreSettings.ComputeSaleTotals(subtotal, _discountAmount, _discountType)
-        Dim withExempt As Boolean = heldTotals.vatExempt AndAlso PaymentMethods.SupportsExemptHolder()
-        Dim saleNo As String = DocNumber.Generate("HOLD-")
-        Try
-            Using conn As MySqlConnection = Db.GetConnection()
-                conn.Open()
-                Using txn As MySqlTransaction = conn.BeginTransaction()
-                    Try
-                        Using cmd As New MySqlCommand(
-                            "INSERT INTO sales (sale_no, user_id, shift_id, method_id, sale_datetime, status, discount_type, " &
-                            "subtotal, discount_amount, vat_amount, total, amount_tendered, change_due" &
-                            If(withExempt, ", exempt_holder_name, exempt_id_no", "") & ") " &
-                            "VALUES (@sno, @uid, @sid, NULL, NOW(), 'OnHold', @dtype, @sub, @disc, @vat, @total, NULL, NULL" &
-                            If(withExempt, ", @exname, @exid", "") & ")", conn, txn)
-                            cmd.Parameters.AddWithValue("@sno", saleNo)
-                            cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                            cmd.Parameters.AddWithValue("@sid", If(Session.ShiftId > 0, CType(Session.ShiftId, Object), CType(DBNull.Value, Object)))
-                            cmd.Parameters.AddWithValue("@dtype", _discountType)
-                            cmd.Parameters.AddWithValue("@sub", subtotal)
-                            cmd.Parameters.AddWithValue("@disc", heldTotals.discount)
-                            cmd.Parameters.AddWithValue("@vat", heldTotals.vat)
-                            cmd.Parameters.AddWithValue("@total", heldTotals.total)
-                            If withExempt Then
-                                cmd.Parameters.AddWithValue("@exname", Left(_discountIdName, 120))
-                                cmd.Parameters.AddWithValue("@exid", Left(_discountIdNo, 60))
-                            End If
-                            cmd.ExecuteNonQuery()
-                        End Using
-                        Dim saleId As Long
-                        Using cmd As New MySqlCommand("SELECT LAST_INSERT_ID()", conn, txn)
-                            saleId = Convert.ToInt64(cmd.ExecuteScalar())
-                        End Using
-                        For Each item In items
-                            Using cmd As New MySqlCommand(
-                                "INSERT INTO sale_items (sale_id, product_id, formula_id, description, qty, unit_price, line_total) " &
-                                "VALUES (@sid, @pid, NULL, @desc, @qty, @price, @ltotal)", conn, txn)
-                                cmd.Parameters.AddWithValue("@sid", saleId)
-                                cmd.Parameters.AddWithValue("@pid", item.pid)
-                                cmd.Parameters.AddWithValue("@desc", item.pname)
-                                cmd.Parameters.AddWithValue("@qty", item.qty)
-                                cmd.Parameters.AddWithValue("@price", item.price)
-                                cmd.Parameters.AddWithValue("@ltotal", item.lineTotal)
-                                cmd.ExecuteNonQuery()
-                            End Using
-                        Next
-                        txn.Commit()
-                    Catch
-                        txn.Rollback()
-                        Throw
-                    End Try
-                End Using
-            End Using
-            ActivityLog.Record("SALE_HOLD", "sale", Nothing, saleNo)
-            _cart = New Dictionary(Of Integer, CartLine)
-            ClearDiscount()
-            LoadTransaction(_mainContainer)
-            ' Routine success: a toast, so the next customer is not held up by an OK.
-            Toast.Success(_mainContainer, "Sale held as " & saleNo & ". Press Retrieve (F5) to bring it back.")
-        Catch ex As Exception
-            AppModal.Show("Could not hold the sale:" & Environment.NewLine & Environment.NewLine & ErrorLog.ForUser(ex),
-                "Hold Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
-    End Sub
-
-    Private Shared Sub RetrieveSale()
-        Dim held As New List(Of (id As Long, no As String, total As Decimal, dt As DateTime))
-        Try
-            Using conn As MySqlConnection = Db.GetConnection()
-                conn.Open()
-                Using cmd As New MySqlCommand("SELECT sale_id, sale_no, total, sale_datetime FROM sales WHERE status = 'OnHold' AND user_id = @uid ORDER BY sale_datetime DESC", conn)
-                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                    Using rdr = cmd.ExecuteReader()
-                        While rdr.Read()
-                            held.Add((rdr.GetInt64("sale_id"), rdr.GetString("sale_no"), rdr.GetDecimal("total"), rdr.GetDateTime("sale_datetime")))
-                        End While
-                    End Using
-                End Using
-            End Using
-        Catch ex As Exception
-            AppModal.Show("Could not load held sales:" & Environment.NewLine & ErrorLog.ForUser(ex), "Retrieve Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End Try
-        If held.Count = 0 Then
-            AppModal.Show("There are no held sales to retrieve.", "Nothing on Hold", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        Dim chosenId As Long = PromptPickSale("Retrieve Held Sale",
-            held.Select(Function(h) (h.id, h.no & "   ₱" & h.total.ToString("N2") & "   " & h.dt.ToString("MMM d, h:mm tt"))).ToList())
-        If chosenId <= 0 Then Return
-
-        ' The held row carries the discount that was in force when it was parked;
-        ' dropping it here silently re-prices the sale at full price.
-        Dim qtyByPid As New Dictionary(Of Integer, Integer)
-        Dim heldDiscount As Decimal = 0
-        Dim heldDiscountType As String = "None"
-        Dim heldExemptName As String = ""
-        Dim heldExemptId As String = ""
-        Dim withExempt As Boolean = PaymentMethods.SupportsExemptHolder()
-        Try
-            Using conn As MySqlConnection = Db.GetConnection()
-                conn.Open()
-                ' One transaction: the row is only deleted once its lines have been
-                ' read back. Reading and deleting on separate statements meant a
-                ' failure between the two destroyed the held sale with nothing to
-                ' restore it from.
-                Using txn As MySqlTransaction = conn.BeginTransaction()
-                    Try
-                        ' Lock the row and confirm it is still on hold — the picker
-                        ' list was built before the dialog, so another till may have
-                        ' already retrieved or voided this sale.
-                        Using cmd As New MySqlCommand(
-                            "SELECT status, discount_amount, discount_type" &
-                            If(withExempt, ", exempt_holder_name, exempt_id_no", "") & " FROM sales " &
-                            "WHERE sale_id = @sid FOR UPDATE", conn, txn)
-                            cmd.Parameters.AddWithValue("@sid", chosenId)
-                            Using rdr = cmd.ExecuteReader()
-                                If Not rdr.Read() Then
-                                    Throw New Exception("That held sale no longer exists.")
-                                End If
-                                Dim liveStatus As String = rdr.GetString("status")
-                                If liveStatus <> "OnHold" Then
-                                    Throw New Exception(
-                                        "That sale is now marked '" & liveStatus &
-                                        "' and can no longer be retrieved.")
-                                End If
-                                If Not rdr.IsDBNull(rdr.GetOrdinal("discount_amount")) Then
-                                    heldDiscount = rdr.GetDecimal("discount_amount")
-                                End If
-                                If Not rdr.IsDBNull(rdr.GetOrdinal("discount_type")) Then
-                                    heldDiscountType = rdr.GetString("discount_type")
-                                End If
-                                If withExempt Then
-                                    If Not rdr.IsDBNull(rdr.GetOrdinal("exempt_holder_name")) Then
-                                        heldExemptName = rdr.GetString("exempt_holder_name")
-                                    End If
-                                    If Not rdr.IsDBNull(rdr.GetOrdinal("exempt_id_no")) Then
-                                        heldExemptId = rdr.GetString("exempt_id_no")
-                                    End If
-                                End If
-                            End Using
-                        End Using
-
-                        Using cmd As New MySqlCommand("SELECT product_id, qty FROM sale_items WHERE sale_id = @sid AND product_id IS NOT NULL", conn, txn)
-                            cmd.Parameters.AddWithValue("@sid", chosenId)
-                            Using rdr = cmd.ExecuteReader()
-                                While rdr.Read()
-                                    qtyByPid(rdr.GetInt32("product_id")) = rdr.GetInt32("qty")
-                                End While
-                            End Using
-                        End Using
-
-                        Using cmd As New MySqlCommand("DELETE FROM sales WHERE sale_id = @sid", conn, txn)
-                            cmd.Parameters.AddWithValue("@sid", chosenId)
-                            cmd.ExecuteNonQuery()
-                        End Using
-                        txn.Commit()
-                    Catch
-                        txn.Rollback()
-                        Throw
-                    End Try
-                End Using
-            End Using
-        Catch ex As Exception
-            AppModal.Show("Could not load the held sale:" & Environment.NewLine & ErrorLog.ForUser(ex), "Retrieve Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End Try
-
-        ' Rebuild the cart from the held quantities (clamped to current stock).
-        ' Stock can have been sold down while the sale sat on hold, so anything
-        ' that no longer fits is reported rather than silently dropped.
-        _cart = New Dictionary(Of Integer, CartLine)
-        Dim shortfalls As New List(Of String)
-        For Each kv In qtyByPid
-            Dim p = _allProducts.FirstOrDefault(Function(x) x.Id = kv.Key)
-            If p Is Nothing Then
-                shortfalls.Add("Product #" & kv.Key & " is no longer available (" & kv.Value & " dropped)")
-                Continue For
-            End If
-            Dim qn As Integer = kv.Value
-            If qn > p.Stock Then
-                shortfalls.Add(p.Name & ": held " & kv.Value & ", only " & p.Stock & " in stock")
-                qn = p.Stock
-            End If
-            If qn > 0 Then
-                _cart(kv.Key) = New CartLine With {.ProductId = kv.Key, .Name = p.Name, .UnitPrice = p.UnitPrice, .Qty = qn, .Stock = p.Stock}
-            End If
-        Next
-
-        ' Restore the parked discount, re-clamped to the cart it now applies to.
-        Dim newSubtotal As Decimal = 0
-        For Each kv In _cart : newSubtotal += kv.Value.Qty * kv.Value.UnitPrice : Next
-        If heldDiscount < 0 Then heldDiscount = 0
-        If heldDiscount > newSubtotal Then heldDiscount = newSubtotal
-        ' Start clean so nothing from the previous customer - an approval, a
-        ' cardholder ID - rides along. A big Promo is re-approved at payment,
-        ' and a Senior/PWD sale with no saved cardholder asks for one there.
-        ClearDiscount()
-        _discountAmount = heldDiscount
-        _discountType = If(heldDiscount > 0, heldDiscountType, "None")
-        If StoreSettings.IsVatExemptDiscount(_discountType) Then
-            _discountIdName = heldExemptName
-            _discountIdNo = heldExemptId
-        End If
-
-        ActivityLog.Record("SALE_RETRIEVE", "sale", CInt(chosenId), "Brought a held sale back to the cart")
-        LoadTransaction(_mainContainer)
-
-        If shortfalls.Count > 0 Then
-            AppModal.Show("Held sale loaded, but stock changed while it was on hold:" &
-                Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, shortfalls),
-                "Retrieved with Changes", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        Else
-            Toast.Success(_mainContainer, "Held sale loaded into the cart.")
-        End If
-    End Sub
+    ' Void takes one line, or the whole cart ("All items (cancel sale)"), out
+    ' of the sale being rung up, and only once an Admin types their own
+    ' username and password and a reason. The stepper cannot go below 1, so
+    ' this is the only way anything leaves the cart before payment.
+    ' Voiding a past sale is no longer done from the cashier side (Dec 2026).
+    ' The 'Voided' sale status stays in the database: older records carry it
+    ' and the Admin and Accountant screens still read it.
+    Private Const VoidAllId As Long = -1   ' picker id for "All items"; product ids are > 0
 
     Private Shared Sub VoidSale()
         If Not Permissions.Require(Permissions.VoidSale, "void a sale") Then Return
-        Dim candidates As New List(Of (id As Long, no As String, total As Decimal, status As String, dt As DateTime))
-        Try
-            Using conn As MySqlConnection = Db.GetConnection()
-                conn.Open()
-                Using cmd As New MySqlCommand("SELECT sale_id, sale_no, total, status, sale_datetime FROM sales WHERE status IN ('Completed','OnHold') AND user_id = @uid ORDER BY sale_datetime DESC LIMIT 50", conn)
-                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                    Using rdr = cmd.ExecuteReader()
-                        While rdr.Read()
-                            candidates.Add((rdr.GetInt64("sale_id"), rdr.GetString("sale_no"), rdr.GetDecimal("total"), rdr.GetString("status"), rdr.GetDateTime("sale_datetime")))
-                        End While
-                    End Using
-                End Using
-            End Using
-        Catch ex As Exception
-            AppModal.Show("Could not load sales:" & Environment.NewLine & ErrorLog.ForUser(ex), "Void Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End Try
-        If candidates.Count = 0 Then
-            AppModal.Show("There are no completed or held sales to void.", "Nothing to Void", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        If _cart.Count = 0 Then
+            AppModal.Show("Cart is empty.", "Nothing to Void", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
-        Dim chosenId As Long = PromptPickSale("Void Sale",
-            candidates.Select(Function(c) (c.id, c.no & "   [" & c.status & "]   ₱" & c.total.ToString("N2") & "   " & c.dt.ToString("MMM d, h:mm tt"))).ToList())
-        If chosenId <= 0 Then Return
-        Dim chosen = candidates.First(Function(c) c.id = chosenId)
-        ' A held sale never took money or stock, so dropping it only needs a
-        ' confirmation. A completed one did: it needs a reason and an Admin.
-        Dim approval As AdminApprovalModal.Result = Nothing
-        If chosen.status = "Completed" Then
-            approval = AdminApprovalModal.Show("Void Sale " & chosen.no,
-                "₱" & chosen.total.ToString("N2") & " will be reversed and the stock restored. " &
-                "An Admin must approve this. It cannot be undone.", "Approve void")
-            If approval Is Nothing Then Return
-        ElseIf Not AppModal.Confirm("Void held sale " & chosen.no & "?" & Environment.NewLine & "This cannot be undone.",
-                "Confirm Void", "Void sale", danger:=True) Then
+
+        Dim choices As New List(Of (id As Long, text As String))
+        choices.Add((VoidAllId, "All items (cancel sale)"))
+        For Each ln In _cart.Values
+            choices.Add((CLng(ln.ProductId),
+                         ln.Name & "   × " & ln.Qty & "   ₱" & (ln.UnitPrice * ln.Qty).ToString("N2")))
+        Next
+        ' PromptPickSale returns 0 when cancelled.
+        Dim pickedId As Long = PromptPickSale("Void Cart Item", choices,
+            "Choose the item to remove, or All items, then press Continue (or double-click it).")
+        If pickedId = 0 Then Return
+
+        If pickedId = VoidAllId Then
+            VoidWholeCart()
             Return
         End If
-        Dim voidNote As String = If(approval Is Nothing, "Void of held sale",
-            "Void: " & approval.Reason & " (approved by " & approval.AdminName & ")")
-        ' stock_movements.note is VARCHAR(150).
-        If voidNote.Length > 150 Then voidNote = voidNote.Substring(0, 150)
-        Try
-            Using conn As MySqlConnection = Db.GetConnection()
-                conn.Open()
-                Using txn As MySqlTransaction = conn.BeginTransaction()
-                    Try
-                        ' Re-read the status from the LOCKED row. chosen.status was
-                        ' captured before the confirmation prompt; if the sale was
-                        ' refunded or voided in the meantime, restoring stock again
-                        ' here would inflate inventory for the same sale twice.
-                        Dim liveStatus As String = ""
-                        Using cmd As New MySqlCommand(
-                            "SELECT status FROM sales WHERE sale_id = @sid FOR UPDATE", conn, txn)
-                            cmd.Parameters.AddWithValue("@sid", chosenId)
-                            Dim o = cmd.ExecuteScalar()
-                            If o Is Nothing OrElse IsDBNull(o) Then
-                                Throw New Exception("That sale no longer exists.")
-                            End If
-                            liveStatus = o.ToString()
-                        End Using
-                        If liveStatus <> "Completed" AndAlso liveStatus <> "OnHold" Then
-                            Throw New Exception(
-                                "Sale " & chosen.no & " is now marked '" & liveStatus &
-                                "' and can no longer be voided.")
-                        End If
 
-                        If liveStatus = "Completed" Then
-                            Dim lines As New List(Of (pid As Integer, qty As Integer))
-                            Using cmd As New MySqlCommand("SELECT product_id, qty FROM sale_items WHERE sale_id = @sid AND product_id IS NOT NULL", conn, txn)
-                                cmd.Parameters.AddWithValue("@sid", chosenId)
-                                Using rdr = cmd.ExecuteReader()
-                                    While rdr.Read()
-                                        lines.Add((rdr.GetInt32("product_id"), rdr.GetInt32("qty")))
-                                    End While
-                                End Using
-                            End Using
-                            For Each ln In lines
-                                Using cmd As New MySqlCommand("UPDATE products SET stock_qty = stock_qty + @qty WHERE product_id = @pid", conn, txn)
-                                    cmd.Parameters.AddWithValue("@qty", ln.qty)
-                                    cmd.Parameters.AddWithValue("@pid", ln.pid)
-                                    cmd.ExecuteNonQuery()
-                                End Using
-                                Using cmd As New MySqlCommand(
-                                    "INSERT INTO stock_movements (product_id, user_id, movement_type, qty_change, reference_type, reference_id, note, created_at) " &
-                                    "VALUES (@pid, @uid, 'Adjustment', @qc, 'void', @sid, @note, NOW())", conn, txn)
-                                    cmd.Parameters.AddWithValue("@note", voidNote)
-                                    cmd.Parameters.AddWithValue("@pid", ln.pid)
-                                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                                    cmd.Parameters.AddWithValue("@qc", ln.qty)
-                                    cmd.Parameters.AddWithValue("@sid", chosenId)
-                                    cmd.ExecuteNonQuery()
-                                End Using
-                            Next
-                        End If
-                        Using cmd As New MySqlCommand("UPDATE sales SET status = 'Voided' WHERE sale_id = @sid", conn, txn)
-                            cmd.Parameters.AddWithValue("@sid", chosenId)
-                            cmd.ExecuteNonQuery()
-                        End Using
-                        txn.Commit()
-                    Catch
-                        txn.Rollback()
-                        Throw
-                    End Try
-                End Using
-            End Using
-            ' A void reverses a completed sale and restores stock, so it is the
-            ' action an audit is most likely to be looking for.
-            Dim logLine As String = chosen.no & " — " & ChrW(8369) & chosen.total.ToString("N2") &
-                " (was " & chosen.status & ")"
-            If approval IsNot Nothing Then
-                logLine &= " | Reason: " & approval.Reason & " | Approved by: " & approval.AdminName
-            End If
-            If logLine.Length > 255 Then logLine = logLine.Substring(0, 255)
-            ActivityLog.Record("SALE_VOID", "sale", CInt(chosenId), logLine)
+        Dim pid As Integer = CInt(pickedId)
+        If Not _cart.ContainsKey(pid) Then Return
 
-            LoadTransaction(_mainContainer)
-            Toast.Success(_mainContainer, "Sale " & chosen.no & " was voided.")
-        Catch ex As Exception
-            AppModal.Show("Could not void the sale:" & Environment.NewLine & Environment.NewLine & ErrorLog.ForUser(ex), "Void Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
+        Dim line = _cart(pid)
+        Dim lineTotal As Decimal = line.UnitPrice * line.Qty
+        Dim approval = AdminApprovalModal.Show("Void Cart Item",
+            line.Name & " × " & line.Qty & " (₱" & lineTotal.ToString("N2") & ") will be removed from this cart. " &
+            "An Admin must approve this.", "Approve void")
+        If approval Is Nothing Then Return
+        If Not _cart.ContainsKey(pid) Then Return
+
+        _cart.Remove(pid)
+
+        ' Same log action as a sale void, so it shows (flagged) in the Admin
+        ' activity log. No sale exists yet, so there is no sale id to attach.
+        Dim logLine As String = "Cart item voided before payment: " & line.Name & " × " & line.Qty &
+            " — " & ChrW(8369) & lineTotal.ToString("N2") &
+            " | Reason: " & approval.Reason & " | Approved by: " & approval.AdminName
+        If logLine.Length > 255 Then logLine = logLine.Substring(0, 255)
+        ActivityLog.Record("SALE_VOID", "sale", Nothing, logLine)
+
+        RenderCart()
+        Toast.Success(_mainContainer, line.Name & " was removed from the cart.")
     End Sub
 
-    Private Shared Function PromptPickSale(title As String, items As List(Of (id As Long, text As String))) As Long
+    ' "All items (cancel sale)": one Admin approval, the whole cart cleared,
+    ' one SALE_VOID log line covering every item.
+    Private Shared Sub VoidWholeCart()
+        Dim lines = _cart.Values.ToList()
+        Dim itemCount As Integer = lines.Sum(Function(l) l.Qty)
+        Dim totals = StoreSettings.ComputeSaleTotals(CartSubtotal(), _discountAmount, _discountType)
+
+        Dim approval = AdminApprovalModal.Show("Cancel Sale",
+            "All " & Plural(lines.Count, "product") & " (" & Plural(itemCount, "item") & ", ₱" &
+            totals.total.ToString("N2") & ") will be removed and this sale cancelled. An Admin must approve this.",
+            "Approve void")
+        If approval Is Nothing Then Return
+        If _cart.Count = 0 Then Return
+
+        ' Head first (total, reason, Admin), items last: activity_logs.details
+        ' is VARCHAR(255), so only the item list is cut if the cart is long.
+        Dim head As String = "Sale cancelled before payment (all items) — Total " & ChrW(8369) &
+            totals.total.ToString("N2") & " | Reason: " & approval.Reason &
+            " | Approved by: " & approval.AdminName & " | Items: "
+        Dim itemList As String = String.Join("; ", lines.Select(Function(l) l.Name & " × " & l.Qty))
+        Dim logLine As String = head & itemList
+        If logLine.Length > 255 Then logLine = logLine.Substring(0, 254) & "…"
+        ActivityLog.Record("SALE_VOID", "sale", Nothing, logLine)
+
+        _cart = New Dictionary(Of Integer, CartLine)
+        ' A cancelled sale's discount (and any Senior/PWD cardholder) must not
+        ' carry over to the next customer.
+        ClearDiscount()
+        RenderCart()
+        Toast.Success(_mainContainer, "Sale cancelled. The cart is empty.")
+    End Sub
+
+    Private Shared Function PromptPickSale(title As String, items As List(Of (id As Long, text As String)),
+                                           Optional hint As String = "Choose a sale, then press Continue (or double-click it).") As Long
         Dim isVoid As Boolean = title.IndexOf("Void", StringComparison.OrdinalIgnoreCase) >= 0
         ' Wide enough for the longest line, so no sale is cut off.
         Dim longest As Integer = 0
@@ -2075,7 +1806,7 @@ Public Class TransactionPanelBuilder
         Dim dlgW As Integer = Math.Min(860, Math.Max(480, longest + Theme.S3 * 2 + SystemInformation.VerticalScrollBarWidth + ModalFrame.Pad * 2 + 8))
         Dim dlg As New DialogShell(title, dlgW, If(isVoid, Tone.Danger, Tone.Brand),
                                    If(isVoid, Icons.Cancel, Icons.History),
-                                   "Choose a sale, then press Continue (or double-click it).")
+                                   hint)
         Using f As Form = dlg.Form
             ' Rows are owner-drawn in the table style; the text keeps its
             ' monospaced columns so the figures line up.
@@ -2126,126 +1857,12 @@ Public Class TransactionPanelBuilder
     ' =========================================================================
     '  PRINT RECEIPT
     ' =========================================================================
-    Private Shared Sub PrintReceipt()
-        If String.IsNullOrEmpty(_lastSaleNo) Then
-            AppModal.Show("No completed sale to reprint yet. Take a payment first and the receipt will print automatically.",
-                "Reprint Receipt", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-
-        ' Laid out like a real 80mm thermal receipt: store header, receipt
-        ' details, itemised lines, a large TOTAL, payment and change, the VAT
-        ' breakdown, "sold to" lines, then a scannable barcode of the receipt
-        ' number (the Returns screen looks a sale up by it).
-        Dim peso As String = ChrW(8369)
-        Dim money = Function(v As Decimal) v.ToString("N2")
-        Dim lines As New List(Of ReceiptPrinter.RLine)
-
-        ' ── Store header ─────────────────────────────────────────────────────
-        lines.Add(New ReceiptPrinter.RLine(StoreSettings.StoreName, , ReceiptPrinter.LineStyle.Title))
-        If StoreSettings.StoreAddress <> "" Then
-            lines.Add(New ReceiptPrinter.RLine(StoreSettings.StoreAddress, , ReceiptPrinter.LineStyle.Muted))
-        End If
-        If StoreSettings.StoreContact <> "" Then
-            lines.Add(New ReceiptPrinter.RLine(StoreSettings.StoreContact, , ReceiptPrinter.LineStyle.Muted))
-        End If
-        If StoreSettings.StoreTin <> "" Then
-            lines.Add(New ReceiptPrinter.RLine("VAT REG TIN: " & StoreSettings.StoreTin, , ReceiptPrinter.LineStyle.Muted))
-        End If
-        lines.Add(ReceiptPrinter.Spacer())
-        lines.Add(ReceiptPrinter.DoubleDivider())
-        lines.Add(ReceiptPrinter.Center(StoreSettings.StoreTagline.ToUpperInvariant()))
-        lines.Add(ReceiptPrinter.DoubleDivider())
-
-        ' ── Receipt details ──────────────────────────────────────────────────
-        lines.Add(New ReceiptPrinter.RLine("Receipt No:", _lastSaleNo))
-        lines.Add(New ReceiptPrinter.RLine("Date:", _lastSaleAt.ToString("MMM dd, yyyy")))
-        lines.Add(New ReceiptPrinter.RLine("Time:", _lastSaleAt.ToString("hh:mm:ss tt")))
-        lines.Add(New ReceiptPrinter.RLine("Cashier:", Session.CurrentFullName))
-        lines.Add(New ReceiptPrinter.RLine("Register:", "01"))
-        lines.Add(ReceiptPrinter.Divider())
-
-        ' ── Items ────────────────────────────────────────────────────────────
-        lines.Add(New ReceiptPrinter.RLine("ITEM", "AMOUNT", ReceiptPrinter.LineStyle.Bold))
-        lines.Add(ReceiptPrinter.Divider())
-        Dim units As Integer = 0
-        For Each it In _lastSaleLines
-            lines.Add(New ReceiptPrinter.RLine(it.name))
-            lines.Add(New ReceiptPrinter.RLine("   " & it.qty.ToString() & " x " & money(it.price), money(it.line)))
-            units += it.qty
-        Next
-        lines.Add(ReceiptPrinter.Divider())
-        lines.Add(New ReceiptPrinter.RLine(_lastSaleLines.Count & If(_lastSaleLines.Count = 1, " item", " items") &
-                                           ", " & units & If(units = 1, " unit", " units")))
-        lines.Add(New ReceiptPrinter.RLine("Subtotal", money(_lastSaleSubtotal)))
-        If _lastSaleDiscount > 0 Then
-            Dim discLabel As String = If(_lastSaleVatExempt, _lastSaleDiscType & " Discount (20%)",
-                                         If(_lastSaleDiscType = "Promo", "Promo Discount", "Discount"))
-            lines.Add(New ReceiptPrinter.RLine(discLabel, "-" & money(_lastSaleDiscount)))
-        End If
-
-        ' ── Total ────────────────────────────────────────────────────────────
-        lines.Add(ReceiptPrinter.DoubleDivider())
-        lines.Add(ReceiptPrinter.Total("TOTAL", peso & " " & money(_lastSaleTotal)))
-        lines.Add(ReceiptPrinter.DoubleDivider())
-
-        ' ── Payment ──────────────────────────────────────────────────────────
-        ' Same content match the payment prompt uses, so a method named
-        ' "CASH" or "Cash on Hand" still prints Tendered and Change.
-        Dim payName As String = If(String.IsNullOrEmpty(_lastSalePay), "Payment", _lastSalePay)
-        Dim isCash As Boolean = payName.IndexOf("cash", StringComparison.OrdinalIgnoreCase) >= 0
-        If isCash Then
-            lines.Add(New ReceiptPrinter.RLine(payName & " Tendered", money(_lastSaleTendered)))
-            lines.Add(New ReceiptPrinter.RLine("CHANGE", money(_lastSaleChange), ReceiptPrinter.LineStyle.Bold))
-        Else
-            lines.Add(New ReceiptPrinter.RLine(payName, money(_lastSaleTotal)))
-        End If
-        If Not String.IsNullOrEmpty(_lastSaleChequeAcct) Then
-            lines.Add(New ReceiptPrinter.RLine("Account Name:", _lastSaleChequeAcct))
-            lines.Add(New ReceiptPrinter.RLine("Check No:", _lastSaleRef))
-        ElseIf Not String.IsNullOrEmpty(_lastSaleRef) Then
-            lines.Add(New ReceiptPrinter.RLine("Ref No:", _lastSaleRef))
-        End If
-        lines.Add(ReceiptPrinter.Divider())
-
-        ' ── VAT breakdown ────────────────────────────────────────────────────
-        ' BIR requires the sale broken into VATable / VAT-exempt / zero-rated
-        ' with the VAT shown separately -- a single "VAT" line is not a valid
-        ' receipt. An exempt sale reports its base under VAT-Exempt Sales and
-        ' zero VAT; a normal sale reports the same figures under VATable Sales.
-        If _lastSaleVatExempt Then
-            lines.Add(New ReceiptPrinter.RLine("VATable Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(_lastSaleNetSales)))
-            lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("VAT Amount", money(0D)))
-        Else
-            lines.Add(New ReceiptPrinter.RLine("VATable Sales", money(_lastSaleNetSales)))
-            lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
-            lines.Add(New ReceiptPrinter.RLine(StoreSettings.VatLabel, money(_lastSaleVat)))
-        End If
-        lines.Add(ReceiptPrinter.Divider())
-
-        ' ── Customer ─────────────────────────────────────────────────────────
-        ' The cardholder name and ID must appear on the receipt for the
-        ' discount to be claimable, so they print on every exempt sale.
-        If _lastSaleVatExempt Then
-            lines.Add(New ReceiptPrinter.RLine(_lastSaleDiscType & " Name:", _lastSaleExemptName))
-            lines.Add(New ReceiptPrinter.RLine(_lastSaleDiscType & " ID No:", _lastSaleExemptId))
-            lines.Add(New ReceiptPrinter.RLine("Signature:", "__________________"))
-        Else
-            lines.Add(New ReceiptPrinter.RLine("Sold to:", "__________________"))
-            lines.Add(New ReceiptPrinter.RLine("Address:", "__________________"))
-            lines.Add(New ReceiptPrinter.RLine("TIN:", "__________________"))
-        End If
-
-        ' ── Footer ───────────────────────────────────────────────────────────
-        lines.Add(ReceiptPrinter.Barcode(_lastSaleNo))
-        lines.Add(ReceiptPrinter.Spacer())
-        lines.Add(ReceiptPrinter.Center("THANK YOU FOR SHOPPING!"))
-        lines.Add(New ReceiptPrinter.RLine("Please keep this receipt for returns and exchanges.", ,
-                                           ReceiptPrinter.LineStyle.Muted))
-        ReceiptPrinter.Preview("Sales Receipt", lines, receiptNo:=_lastSaleNo)
+    ' One receipt layout for the whole app (ReceiptDocs): the sale is read back
+    ' from the database by id, exactly as Sales History reprints it, so a new
+    ' receipt and a reprint can never differ.
+    Private Shared Sub PrintReceipt(saleId As Long)
+        If saleId <= 0 Then Return
+        ReceiptDocs.ShowSaleReceipt(saleId)
     End Sub
 
 End Class

@@ -716,15 +716,11 @@ Public Class ReturnsPanelBuilder
     ''' <remarks>
     ''' The column stores 'CardReversal'; a person reading a receipt or an
     ''' activity-log entry should see "Card Reversal". Keeping the two apart is
-    ''' what lets the stored value match the enum exactly.
+    ''' what lets the stored value match the enum exactly. Shared with the
+    ''' refund slip Sales History reprints (ReceiptDocs).
     ''' </remarks>
     Private Shared Function MethodDisplay(stored As String) As String
-        Select Case stored
-            Case "CardReversal" : Return "Card Reversal"
-            Case "EWallet" : Return "E-Wallet"
-            Case "StoreCredit" : Return "Store Credit"
-            Case Else : Return stored
-        End Select
+        Return ReceiptDocs.RefundMethodDisplay(stored)
     End Function
 
     Private Shared Function BuildMethodBar() As Control
@@ -1247,33 +1243,20 @@ Public Class ReturnsPanelBuilder
     ' =========================================================================
     Private Shared Sub PrintSlip()
         Dim lines As New List(Of ReceiptPrinter.RLine)
-        ' Store identity comes from settings, exactly as the sales receipt does;
-        ' a hardcoded name meant a renamed store still printed the old one.
-        lines.Add(New ReceiptPrinter.RLine(StoreSettings.StoreName, , ReceiptPrinter.LineStyle.Title))
-        lines.Add(New ReceiptPrinter.RLine("Return / Refund Slip", , ReceiptPrinter.LineStyle.Muted))
-        lines.Add(ReceiptPrinter.Divider())
+        ' Header, processed-refund body and footer come from ReceiptDocs, the
+        ' same layout Sales History uses to reprint a refund.
+        ReceiptDocs.AddSlipHeader(lines)
 
         If Not String.IsNullOrEmpty(_lastRtnNo) Then
-            lines.Add(New ReceiptPrinter.RLine("Return No:", _lastRtnNo))
-            lines.Add(New ReceiptPrinter.RLine("Orig. Receipt:", _lastRtnSaleNo))
-            lines.Add(New ReceiptPrinter.RLine("Date:", _lastRtnAt.ToString("MMM d, yyyy h:mm tt")))
-            lines.Add(New ReceiptPrinter.RLine("Processed by:", Session.CurrentFullName))
-            lines.Add(New ReceiptPrinter.RLine("Reason:", _lastRtnReason))
-            lines.Add(New ReceiptPrinter.RLine("Method:", MethodDisplay(_lastRtnMethod)))
-            lines.Add(ReceiptPrinter.Divider())
+            Dim slip As New ReceiptDocs.RefundSlip With {
+                .ReturnNo = _lastRtnNo, .SaleNo = _lastRtnSaleNo, .At = _lastRtnAt,
+                .ProcessedBy = Session.CurrentFullName, .Reason = _lastRtnReason,
+                .Method = _lastRtnMethod, .FeePct = _lastRtnFeePct,
+                .Subtotal = _lastRtnSubtotal, .Fee = _lastRtnFee, .Total = _lastRtnTotal}
             For Each it In _lastRtnLines
-                lines.Add(New ReceiptPrinter.RLine(it.name, "", ReceiptPrinter.LineStyle.Bold))
-                lines.Add(New ReceiptPrinter.RLine("  qty " & it.qty.ToString(), "₱ " & it.amt.ToString("N2")))
+                slip.Lines.Add((it.name, it.qty, it.amt))
             Next
-            lines.Add(ReceiptPrinter.Divider())
-            lines.Add(New ReceiptPrinter.RLine("Subtotal", "₱ " & _lastRtnSubtotal.ToString("N2")))
-            If _lastRtnFee > 0 Then _
-                lines.Add(New ReceiptPrinter.RLine("Restocking fee (" & _lastRtnFeePct.ToString("0.##") & "%)",
-                                                   "− ₱ " & _lastRtnFee.ToString("N2")))
-            lines.Add(ReceiptPrinter.DoubleDivider())
-            lines.Add(ReceiptPrinter.Total("REFUND", "₱ " & _lastRtnTotal.ToString("N2")))
-            lines.Add(ReceiptPrinter.DoubleDivider())
-            lines.Add(ReceiptPrinter.Barcode(_lastRtnNo))
+            ReceiptDocs.AddRefundSlipBody(lines, slip)
         ElseIf _saleId > 0 AndAlso _items IsNot Nothing AndAlso _items.Any(Function(i) i.SelectedQty > 0) Then
             ' Draft preview of the current selection (not yet processed).
             Dim sel = _items.Where(Function(i) i.SelectedQty > 0).ToList()
@@ -1300,8 +1283,7 @@ Public Class ReturnsPanelBuilder
             Return
         End If
 
-        lines.Add(ReceiptPrinter.Spacer())
-        lines.Add(New ReceiptPrinter.RLine("Keep this slip for your records.", , ReceiptPrinter.LineStyle.Muted))
+        ReceiptDocs.AddSlipFooter(lines)
         ReceiptPrinter.Preview("Return Slip", lines)
     End Sub
 

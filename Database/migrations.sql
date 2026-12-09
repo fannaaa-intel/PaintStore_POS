@@ -819,3 +819,22 @@ ALTER TABLE sales
     ADD COLUMN IF NOT EXISTS exempt_id_no       VARCHAR(60)  DEFAULT NULL AFTER exempt_holder_name;
 
 SHOW COLUMNS FROM sales LIKE 'exempt%';
+
+-- -----------------------------------------------------------------------------
+--  25. Promo discount: occasion and percent on the sale  (Dec 2026)
+--
+--     The cashier's discount is now Promo only: a percent plus the occasion
+--     or event it is for (e.g. "Anniversary Sale", 10%). Both are kept on the
+--     sale and the occasion prints on the receipt.
+--
+--     discount_type is NOT changed: 'Senior' and 'PWD' stay in the enum so
+--     older sales still display and reprint correctly.
+--
+--     Optional like the rest: without these columns the till saves the sale
+--     as before and the occasion still prints on that receipt.
+-- -----------------------------------------------------------------------------
+ALTER TABLE sales
+    ADD COLUMN IF NOT EXISTS discount_occasion VARCHAR(100)  NULL DEFAULT NULL AFTER discount_type,
+    ADD COLUMN IF NOT EXISTS discount_pct      DECIMAL(5,2)  NULL DEFAULT NULL AFTER discount_occasion;
+
+SHOW COLUMNS FROM sales LIKE 'discount%';

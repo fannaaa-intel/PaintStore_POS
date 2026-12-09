@@ -32,7 +32,12 @@ Public Module ChequePromptModal
             .Label = "Account name (as printed on the cheque)", .Location = New Point(0, 0),
             .Width = bw, .MaxLength = 120}
         Dim txtNo As New AppTextBox With {
-            .Label = "Check number", .Location = New Point(0, txtAcct.Bottom), .Width = bw, .MaxLength = 40}
+            .Label = "Check number", .Location = New Point(0, txtAcct.Bottom), .Width = bw,
+            .MaxLength = PaymentPromptModal.RefMaxDigits,
+            .Helper = "Numbers only, " & PaymentPromptModal.RefMinDigits & " to " &
+                      PaymentPromptModal.RefMaxDigits & " digits."}
+        ' Digits only, typed or pasted (the account name stays free text).
+        PaymentPromptModal.RestrictToDigits(txtNo.Field, PaymentPromptModal.RefMaxDigits)
         AddHandler txtAcct.TextChanged, Sub() txtAcct.ErrorText = ""
         AddHandler txtNo.TextChanged, Sub() txtNo.ErrorText = ""
         dlg.Body.Controls.AddRange({txtAcct, txtNo})
@@ -51,6 +56,12 @@ Public Module ChequePromptModal
                 End If
                 If num = "" Then
                     txtNo.ErrorText = "Enter the check number."
+                    txtNo.Field.Focus()
+                    Return
+                End If
+                If Not PaymentPromptModal.IsValidDigitRef(num) Then
+                    txtNo.ErrorText = "The check number must be " & PaymentPromptModal.RefMinDigits &
+                        " to " & PaymentPromptModal.RefMaxDigits & " digits, numbers only."
                     txtNo.Field.Focus()
                     Return
                 End If

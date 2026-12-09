@@ -10,6 +10,50 @@ Public Module PaymentPromptModal
 
     Private Const CARD_W As Integer = 400
 
+    ' E-Wallet and cheque numbers: digits only, this many (Dec 2026).
+    Public Const RefMinDigits As Integer = 6
+    Public Const RefMaxDigits As Integer = 20
+
+    Public Function IsValidDigitRef(value As String) As Boolean
+        If value Is Nothing Then Return False
+        If value.Length < RefMinDigits OrElse value.Length > RefMaxDigits Then Return False
+        For Each ch In value
+            If ch < "0"c OrElse ch > "9"c Then Return False
+        Next
+        Return True
+    End Function
+
+    ' Makes a TextBox take digits 0-9 only: other keys are refused as they are
+    ' typed, and anything pasted is stripped back to its digits. Used here and
+    ' by ChequePromptModal for the check number.
+    Public Sub RestrictToDigits(txt As TextBox, maxLen As Integer)
+        ' Room for a pasted number with spaces or dashes; the digits are then
+        ' kept and capped at maxLen below.
+        txt.MaxLength = maxLen + 20
+        AddHandler txt.KeyPress,
+            Sub(s As Object, e As KeyPressEventArgs)
+                If Char.IsControl(e.KeyChar) Then Return       ' backspace, Ctrl+V etc.
+                If e.KeyChar >= "0"c AndAlso e.KeyChar <= "9"c Then Return
+                e.Handled = True
+            End Sub
+        Dim busy As Boolean = False
+        AddHandler txt.TextChanged,
+            Sub()
+                If busy Then Return
+                Dim clean As New System.Text.StringBuilder()
+                For Each ch In txt.Text
+                    If ch >= "0"c AndAlso ch <= "9"c Then clean.Append(ch)
+                Next
+                If clean.Length > maxLen Then clean.Length = maxLen
+                If clean.ToString() = txt.Text Then Return
+                busy = True
+                Dim caret As Integer = Math.Min(txt.SelectionStart, clean.Length)
+                txt.Text = clean.ToString()
+                txt.SelectionStart = caret
+                busy = False
+            End Sub
+    End Sub
+
     ''' <summary>Chip tone and glyph for a payment method.</summary>
     Friend Function MethodLook(methodName As String) As (tone As Tone, glyph As String)
         Select Case methodName
@@ -23,7 +67,8 @@ Public Module PaymentPromptModal
     Public Function Show(methodName As String,
                          grandTotal As Decimal,
                          kind As FieldKind,
-                         Optional defaultValue As String = "") As String
+                         Optional defaultValue As String = "",
+                         Optional digitsOnly As Boolean = False) As String
 
         Dim title As String = If(methodName = "Cash", "Cash Payment",
                               If(methodName = "Card", "Card Payment", methodName & " Payment"))
@@ -106,6 +151,18 @@ Public Module PaymentPromptModal
 
         dlg.Body.Controls.AddRange({lblField, fieldBox})
         Dim bodyH As Integer = fieldBox.Bottom
+
+        ' E-Wallet reference: digits only, typed or pasted, with the rule shown.
+        If kind = FieldKind.ReferenceNumber AndAlso digitsOnly Then
+            RestrictToDigits(txt, RefMaxDigits)
+            Dim lblRule As New Label With {
+                .Text = "Numbers only, " & RefMinDigits & " to " & RefMaxDigits & " digits.",
+                .Font = Theme.FontSmall, .ForeColor = Theme.N500, .BackColor = Theme.Clear,
+                .AutoSize = False, .Location = New Point(0, fieldBox.Bottom + Theme.S1),
+                .Size = New Size(bw, 20), .TextAlign = ContentAlignment.MiddleLeft}
+            dlg.Body.Controls.Add(lblRule)
+            bodyH = lblRule.Bottom
+        End If
 
         ' Live change preview — Cash only. Purely visual; the actual
         ' insufficient-amount check still happens in TransactionPanelBuilder.

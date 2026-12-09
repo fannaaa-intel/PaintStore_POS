@@ -54,16 +54,16 @@ Public Class HomePanelBuilder
                 lowStockCount = Math.Max(0, LowStockAlert.CountLowStock())
                 ' Today's sales total
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) FROM sales WHERE DATE(sale_datetime)=CURDATE() AND status IN ('Completed','Partially Refunded') AND user_id=@uid", conn)
+                    "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     todaySalesTotal = CDec(cmd.ExecuteScalar())
                 End Using
                 ' Recent 2 transactions today (completed sales only, so the feed
                 ' matches the Today's Sales figure and never shows held/voided rows)
                 Using cmd As New MySqlCommand(
-                    "SELECT sale_no, sale_datetime, total FROM sales " &
-                    "WHERE DATE(sale_datetime)=CURDATE() AND status IN ('Completed','Partially Refunded') AND user_id=@uid " &
-                    "ORDER BY sale_datetime DESC LIMIT 2", conn)
+                    "SELECT s.sale_no, s.sale_datetime, " & ReceiptDocs.NetSaleSql & " AS total FROM sales s " &
+                    "WHERE " & ReceiptDocs.MySalesTodayWhere & " " &
+                    "ORDER BY s.sale_datetime DESC LIMIT 2", conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
@@ -530,7 +530,7 @@ Public Class HomePanelBuilder
                         conn2.Open()
                         newLowStock = Math.Max(0, LowStockAlert.CountLowStock())
                         Using cmd As New MySqlCommand(
-                            "SELECT COALESCE(SUM(total),0) FROM sales WHERE DATE(sale_datetime)=CURDATE() AND status IN ('Completed','Partially Refunded') AND user_id=@uid", conn2)
+                            "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere, conn2)
                             cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                             newSalesTotal = CDec(cmd.ExecuteScalar())
                         End Using
@@ -670,9 +670,11 @@ Public Class HomePanelBuilder
                 conn.Open()
 
                 ' Sales today and transaction count
+                ' A partially refunded sale counts at what was kept (total less
+                ' its refunds), the same rule as the notification and LoadHome.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) AS rev, COUNT(*) AS txns " &
-                    "FROM sales WHERE DATE(sale_datetime)=CURDATE() AND status IN ('Completed','Partially Refunded') AND user_id=@uid", conn)
+                    "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) AS rev, COUNT(*) AS txns " &
+                    "FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     Using rdr = cmd.ExecuteReader()
                         If rdr.Read() Then
@@ -682,11 +684,28 @@ Public Class HomePanelBuilder
                     End Using
                 End Using
 
+                ' Breakdown under Sales today: net per payment method, e.g.
+                ' "Cash ₱1,200.00 · E-Wallet ₱550.00 · Cheque ₱0.00".
+                Dim parts As New List(Of String)
+                Using cmd As New MySqlCommand(
+                    "SELECT COALESCE(pm.name, 'Other') AS method, COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) AS amt " &
+                    "FROM sales s LEFT JOIN payment_methods pm ON pm.method_id = s.method_id " &
+                    "WHERE " & ReceiptDocs.MySalesTodayWhere & " " &
+                    "GROUP BY pm.method_id, pm.name ORDER BY pm.method_id", conn)
+                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
+                    Using rdr = cmd.ExecuteReader()
+                        While rdr.Read()
+                            parts.Add(rdr("method").ToString() & " " & Fmt.Peso(CDec(rdr("amt"))))
+                        End While
+                    End Using
+                End Using
+                SetSalesBreakdown(If(parts.Count = 0, "No sales yet today", String.Join("  ·  ", parts)))
+
                 ' Items sold today
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(si.qty),0) FROM sale_items si " &
                     "JOIN sales s ON si.sale_id=s.sale_id " &
-                    "WHERE DATE(s.sale_datetime)=CURDATE() AND s.status IN ('Completed','Partially Refunded') AND s.user_id=@uid", conn)
+                    "WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     SetKpi(_kpiItems, CDec(CInt(cmd.ExecuteScalar())))
                 End Using
@@ -695,6 +714,18 @@ Public Class HomePanelBuilder
             ' Keep graceful defaults on the cards, and report via the themed modal.
             AppModal.Show("Could not load dashboard figures:" & Environment.NewLine & ErrorLog.ForUser(ex), "Dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
+    End Sub
+
+    ' The per-method line under "Sales today". The card's footnote is one
+    ' line, so the full text is also on its tooltip.
+    Private Shared Sub SetSalesBreakdown(text As String)
+        Dim k = _kpiSales
+        If k Is Nothing OrElse k.IsDisposed Then Return
+        Dim apply As Action = Sub()
+                                  k.Footnote = text
+                                  Tips.Set(k, "Net sales today by payment method:" & Environment.NewLine & text.Replace("  ·  ", Environment.NewLine))
+                              End Sub
+        If k.InvokeRequired Then k.Invoke(apply) Else apply()
     End Sub
 
     Private Shared Sub SetKpi(k As KpiCard, v As Decimal)

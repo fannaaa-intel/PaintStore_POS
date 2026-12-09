@@ -7,6 +7,9 @@ Imports MySql.Data.MySqlClient
 Public Class SalesPanelBuilder
 
     Public Structure SalesRecord
+        Public SaleId As Long
+        Public DbStatus As String
+        Public Payment As String
         Public TxnNo As String
         Public Products As String
         Public SwatchColor As Color
@@ -50,8 +53,8 @@ Public Class SalesPanelBuilder
             Using conn = Db.GetConnection()
                 conn.Open()
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) AS rev, COUNT(*) AS txns " &
-                    "FROM sales WHERE DATE(sale_datetime)=CURDATE() AND status IN ('Completed','Partially Refunded') AND user_id=@uid", conn)
+                    "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) AS rev, COUNT(*) AS txns " &
+                    "FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     Using rdr = cmd.ExecuteReader()
                         If rdr.Read() Then
@@ -64,7 +67,7 @@ Public Class SalesPanelBuilder
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(si.qty),0) FROM sale_items si " &
                     "JOIN sales s ON si.sale_id=s.sale_id " &
-                    "WHERE DATE(s.sale_datetime)=CURDATE() AND s.status IN ('Completed','Partially Refunded') AND s.user_id=@uid", conn)
+                    "WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     dbItems = CInt(cmd.ExecuteScalar())
                 End Using
@@ -181,10 +184,10 @@ Public Class SalesPanelBuilder
         card.Controls.Add(layout)
 
         ' ── Filter tabs + search ──
-        ' "Partial" matches DbStatusToDisplay below. Without it, partially
-        ' refunded sales showed in All (labelled Partial) but could not be
-        ' filtered for, and were invisible under both Completed and Refunded.
-        Dim filters() As String = {"All", "Completed", "Partial", "On Hold", "Refunded", "Voided"}
+        ' Cashier view (Dec 2026): All / Completed / Refunded. Refunded takes in
+        ' partially refunded sales too. Held and voided sales are not listed
+        ' here at all (see StatusesFor); their database statuses are unchanged.
+        Dim filters() As String = {"All", "Completed", "Refunded"}
         Dim toolRow As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.N0, .Margin = New Padding(0)}
         Dim tabs As New FilterTabs(filters)
         AddHandler tabs.SelectedChanged,
@@ -214,16 +217,17 @@ Public Class SalesPanelBuilder
         ' ── Column headers ──
         Dim colHeader As New Panel With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
         _txnColGrid = New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 5, .RowCount = 1,
+            .Dock = DockStyle.Fill, .ColumnCount = 7, .RowCount = 1,
             .BackColor = Theme.Clear, .Padding = New Padding(Theme.S3, 0, Theme.S3, 0)}
         _txnColGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         For Each cs In ColumnStyles()
             _txnColGrid.ColumnStyles.Add(cs)
         Next
-        Dim hdrTxts() As String = {"Receipt #", "Products", "Time", "Status", "Amount"}
+        Dim hdrTxts() As String = {"Receipt #", "Products", "Payment", "Time", "Status", "Amount", ""}
         Dim hdrAligns() As ContentAlignment = {
-            ContentAlignment.MiddleLeft, ContentAlignment.MiddleLeft,
-            ContentAlignment.MiddleLeft, ContentAlignment.MiddleCenter, ContentAlignment.MiddleRight}
+            ContentAlignment.MiddleLeft, ContentAlignment.MiddleLeft, ContentAlignment.MiddleLeft,
+            ContentAlignment.MiddleLeft, ContentAlignment.MiddleCenter, ContentAlignment.MiddleRight,
+            ContentAlignment.MiddleCenter}
         For idx = 0 To hdrTxts.Length - 1
             Dim h = TableStyle.HeaderLabel(hdrTxts(idx), hdrAligns(idx))
             h.Dock = DockStyle.Fill
@@ -238,7 +242,7 @@ Public Class SalesPanelBuilder
             .Dock = DockStyle.Fill, .Margin = New Padding(0),
             .EmptyText = "No transactions yet today.",
             .EmptyGlyph = Icons.History,
-            .EmptyHint = "Completed, held and voided sales appear here."}
+            .EmptyHint = "Completed and refunded sales appear here."}
         Dim SyncHeaderGutter As Action =
             Sub()
                 Dim sbw As Integer = If(_txnRowList.VerticalScroll.Visible, SystemInformation.VerticalScrollBarWidth, 0)
@@ -264,8 +268,10 @@ Public Class SalesPanelBuilder
             New ColumnStyle(SizeType.Absolute, 150),
             New ColumnStyle(SizeType.Percent, 100.0F),
             New ColumnStyle(SizeType.Absolute, 100),
-            New ColumnStyle(SizeType.Absolute, 120),
-            New ColumnStyle(SizeType.Absolute, 120)}
+            New ColumnStyle(SizeType.Absolute, 90),
+            New ColumnStyle(SizeType.Absolute, 110),
+            New ColumnStyle(SizeType.Absolute, 110),
+            New ColumnStyle(SizeType.Absolute, 92)}
     End Function
 
     Private Shared Sub RefreshTransactionRowsWithSearch(searchTerm As String)
@@ -331,20 +337,21 @@ Public Class SalesPanelBuilder
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
-                Dim whereClause As String = "WHERE DATE(s.sale_datetime)=CURDATE() AND s.user_id=@uid"
-                If statusFilter <> "All" Then whereClause &= " AND s.status=@status"
+                Dim whereClause As String = "WHERE DATE(s.sale_datetime)=CURDATE() AND s.user_id=@uid " &
+                                            "AND s.status IN (" & StatusesFor(statusFilter) & ")"
 
                 Dim sql As String =
                     "SELECT s.sale_id, s.sale_no, s.sale_datetime, s.status, s.total, " &
+                    "MAX(pm.name) AS method_name, " &
                     "GROUP_CONCAT(p.name ORDER BY si.line_total DESC SEPARATOR ', ') AS products, " &
                     "MIN(p.color_hex) AS color_hex " &
                     "FROM sales s " &
+                    "LEFT JOIN payment_methods pm ON pm.method_id=s.method_id " &
                     "JOIN sale_items si ON s.sale_id=si.sale_id " &
                     "JOIN products p ON si.product_id=p.product_id " &
                     whereClause & " GROUP BY s.sale_id ORDER BY s.sale_datetime DESC LIMIT 50"
                 Using cmd As New MySqlCommand(sql, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                    If statusFilter <> "All" Then cmd.Parameters.AddWithValue("@status", FilterToDbStatus(statusFilter))
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
                             Dim colorHex As String = If(IsDBNull(rdr("color_hex")), "", rdr("color_hex").ToString().Trim())
@@ -357,6 +364,9 @@ Public Class SalesPanelBuilder
                             If productNames.Length > 40 Then productNames = productNames.Substring(0, 37) & "..."
 
                             list.Add(New SalesRecord With {
+                                .SaleId = Convert.ToInt64(rdr("sale_id")),
+                                .DbStatus = rdr("status").ToString(),
+                                .Payment = If(IsDBNull(rdr("method_name")), "—", rdr("method_name").ToString()),
                                 .TxnNo = "#" & rdr("sale_no").ToString(),
                                 .Products = productNames,
                                 .SwatchColor = swatch,
@@ -370,7 +380,8 @@ Public Class SalesPanelBuilder
                 End Using
             End Using
         Catch ex As Exception
-            ' Return empty list on DB error
+            ' Return empty list on DB error, but leave a trace.
+            ErrorLog.Write("SalesPanelBuilder.LoadSalesFromDb", ex)
         End Try
         Return list.ToArray()
     End Function
@@ -379,11 +390,13 @@ Public Class SalesPanelBuilder
     ' The UI uses friendly labels ("On Hold") while the database stores compact
     ' codes ("OnHold"). These two helpers keep the two worlds in sync so the
     ' filters actually match rows and the status pill shows the right text.
-    Private Shared Function FilterToDbStatus(label As String) As String
-        Select Case label
-            Case "On Hold" : Return "OnHold"
-            Case "Partial" : Return "Partially Refunded"
-            Case Else : Return label
+    ' The statuses each tab lists, as a fixed SQL list (no user input). OnHold
+    ' and Voided are never listed on the cashier side.
+    Private Shared Function StatusesFor(tab As String) As String
+        Select Case tab
+            Case "Completed" : Return "'Completed'"
+            Case "Refunded" : Return "'Refunded','Partially Refunded'"
+            Case Else : Return "'Completed','Partially Refunded','Refunded'"
         End Select
     End Function
 
@@ -420,10 +433,11 @@ Public Class SalesPanelBuilder
 
             Try
                 Dim sb As New System.Text.StringBuilder()
-                sb.AppendLine("Receipt #,Products,Time,Status,Amount")
+                sb.AppendLine("Receipt #,Products,Payment,Time,Status,Amount")
                 For Each rd In data
                     sb.Append(CsvCell(rd.TxnNo)).Append(","c)
                     sb.Append(CsvCell(rd.Products)).Append(","c)
+                    sb.Append(CsvCell(rd.Payment)).Append(","c)
                     sb.Append(CsvCell(rd.Time)).Append(","c)
                     sb.Append(CsvCell(rd.Status)).Append(","c)
                     sb.AppendLine(CsvCell(rd.Amount.ToString("F2")))
@@ -481,7 +495,7 @@ Public Class SalesPanelBuilder
         TableStyle.AttachDivider(rowPanel)
 
         Dim rowGrid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 5, .RowCount = 1, .Margin = New Padding(0)}
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 7, .RowCount = 1, .Margin = New Padding(0)}
         rowGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         For Each cs In ColumnStyles()
             rowGrid.ColumnStyles.Add(cs)
@@ -509,8 +523,13 @@ Public Class SalesPanelBuilder
         rowGrid.Controls.Add(prodCell, 1, 0)
 
         rowGrid.Controls.Add(New Label With {
+            .Text = rd.Payment, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
+            .Font = Theme.FontBody, .ForeColor = Theme.N700, .BackColor = Theme.Clear,
+            .AutoEllipsis = True, .UseMnemonic = False}, 2, 0)
+
+        rowGrid.Controls.Add(New Label With {
             .Text = rd.Time, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-            .Font = Theme.FontBody, .ForeColor = Theme.N600, .BackColor = Theme.Clear}, 2, 0)
+            .Font = Theme.FontBody, .ForeColor = Theme.N600, .BackColor = Theme.Clear}, 3, 0)
 
         ' Status pill (one mapping for the whole app: StatusBadge.ToneFor).
         Dim pillWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
@@ -518,14 +537,40 @@ Public Class SalesPanelBuilder
         If rd.Status = "Partial" Then badge.BadgeTone = Tone.Info
         pillWrap.Controls.Add(badge)
         AddHandler pillWrap.Resize, Sub() badge.Location = New Point((pillWrap.Width - badge.Width) \ 2, (pillWrap.Height - badge.Height) \ 2)
-        rowGrid.Controls.Add(pillWrap, 3, 0)
+        rowGrid.Controls.Add(pillWrap, 4, 0)
 
         Dim isVoided As Boolean = (rd.Status = "Voided")
         rowGrid.Controls.Add(New Label With {
             .Text = Fmt.Peso(rd.Amount), .Dock = DockStyle.Fill,
             .TextAlign = ContentAlignment.MiddleRight,
             .Font = If(isVoided, Theme.GetFont("Segoe UI", 9.5F, FontStyle.Strikeout), Theme.FontBodyStrong),
-            .ForeColor = If(isVoided, Theme.N500, Theme.N900), .BackColor = Theme.Clear}, 4, 0)
+            .ForeColor = If(isVoided, Theme.N500, Theme.N900), .BackColor = Theme.Clear}, 5, 0)
+
+        ' Print: a Completed sale reprints its receipt; a Refunded (or
+        ' partially refunded) one prints its refund slip(s). Both layouts come
+        ' from ReceiptDocs, the same code the till and Returns print with.
+        Dim printKind As String = ""
+        Select Case rd.DbStatus
+            Case "Completed" : printKind = "receipt"
+            Case "Refunded", "Partially Refunded" : printKind = "refund"
+        End Select
+        If printKind <> "" Then
+            Dim saleId As Long = rd.SaleId
+            Dim btnPrint = AppButton.Create("Print", ButtonVariant.Secondary, Icons.Print,
+                Sub()
+                    If printKind = "receipt" Then
+                        ReceiptDocs.ShowSaleReceipt(saleId)
+                    Else
+                        ReceiptDocs.ShowRefundSlips(saleId)
+                    End If
+                End Sub, AppButtonSize.Sm)
+            Tips.Set(btnPrint, If(printKind = "receipt", "Reprint the receipt for " & rd.TxnNo,
+                                  "Print the refund slip for " & rd.TxnNo))
+            Dim btnWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
+            btnWrap.Controls.Add(btnPrint)
+            AddHandler btnWrap.Resize, Sub() btnPrint.Location = New Point((btnWrap.Width - btnPrint.Width) \ 2, (btnWrap.Height - btnPrint.Height) \ 2)
+            rowGrid.Controls.Add(btnWrap, 6, 0)
+        End If
 
         rowPanel.Controls.Add(rowGrid)
         TableStyle.AttachRowHover(rowPanel)
