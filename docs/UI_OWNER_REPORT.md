@@ -49,6 +49,13 @@ permissions and printed receipts and reports work exactly as before.
 ## Still to do
 - Restyle the last few pop-up windows: the Categories "Merge" picker and two boxes in User Management.
 - Restyle the screen that covers the system when it locks after 5 minutes idle.
+- Make the Cashier buttons bigger and easier to press: the payment buttons (Cash, Card, E-Wallet,
+  Cheque), the action row (Void, Discount, Hold, Retrieve, Reprint), the Returns buttons (Cash, Card
+  Reversal, E-Wallet, Cancel, Clear, Print Slip, Process Refund) and the Cash Drawer buttons (Cash In,
+  Cash Out, Drop to Safe, Reset Count, Print Count, Close Drawer). They are too thin for daily use at
+  the counter.
+- Redesign the sign-in screen with a paint theme (brushes, paint strokes and colour swatches) so it
+  feels like a paint store. The logo box on the left is also showing as a blank white square.
 - Run a full check on the store laptop using the checklist (docs/UI_QA_CHECKLIST.md).
 
 ## What to check
