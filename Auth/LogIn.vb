@@ -143,13 +143,14 @@ Public Class LogIn
             .Location = New Point(pad, curY),
             .BackColor = Theme.Clear
         }
-        ' Teal tile with a white brush, drawn in code. (It used to load
-        ' paint.png from the working folder, which is only found when the
-        ' program starts from the source folder; elsewhere the tile was blank.)
+        ' The Paint Center logo, embedded in the exe (BrandLogo), so it shows
+        ' whatever folder the program starts from. The teal brush tile is the
+        ' fallback if it cannot load.
         AddHandler logoTile.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
                 Surface.HighQuality(g)
+                If BrandLogo.Draw(g, logoTile.ClientRectangle) Then Return
                 Surface.Fill(g, logoTile.ClientRectangle, Theme.RadiusLg, PaintArt.Teal)
                 PaintArt.DrawBrushGlyph(g, logoTile.ClientRectangle, Theme.White)
             End Sub

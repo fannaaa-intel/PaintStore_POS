@@ -498,8 +498,8 @@ Public Module ReceiptPrinter
         End Using
     End Function
 
-    ' The store mark (paint.png, black line art) above the name, as a thermal
-    ' printer prints a logo bitmap. Returns the height used (0 if no file).
+    ' The store logo (BrandLogo) above the name, as a thermal printer prints
+    ' a logo bitmap. Returns the height used (0 if it cannot load).
     Private Function DrawLogo(g As Graphics, x0 As Single, y As Single, w As Single, draw As Boolean) As Single
         Const SIZE As Integer = 30
         Dim img As Image = LoadLogoImage()
@@ -652,23 +652,12 @@ Public Module ReceiptPrinter
     ' =========================================================================
     '  LOGO HELPERS
     ' =========================================================================
-    ' paint.png next to the executable or a few folders up. Loaded via a copy
-    ' so the file is never locked. Nothing if absent.
+    ' The Paint Center logo (BrandLogo, embedded in the exe). A private copy,
+    ' because DrawLogo disposes it. Nothing if it cannot load.
     Private Function LoadLogoImage() As Image
         Try
-            Dim dir As String = Application.StartupPath
-            For i As Integer = 0 To 6
-                If String.IsNullOrEmpty(dir) Then Exit For
-                Dim p As String = IO.Path.Combine(dir, "paint.png")
-                If IO.File.Exists(p) Then
-                    Using fs As New IO.FileStream(p, IO.FileMode.Open, IO.FileAccess.Read)
-                        Using src As Image = Image.FromStream(fs)
-                            Return New Bitmap(src)
-                        End Using
-                    End Using
-                End If
-                dir = IO.Path.GetDirectoryName(dir)
-            Next
+            Dim src As Image = BrandLogo.Image(128)
+            If src IsNot Nothing Then Return New Bitmap(src)
         Catch
         End Try
         Return Nothing

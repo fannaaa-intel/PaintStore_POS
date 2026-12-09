@@ -25,6 +25,8 @@ Namespace My
             Catch ex As Exception
                 ErrorLog.Write("Startup", ex)
             End Try
+            ' Paint Center icon on every window's title bar and taskbar button.
+            BrandLogo.ApplyAsDefaultFormIcon()
         End Sub
 
         Private _lastShownText As String = ""

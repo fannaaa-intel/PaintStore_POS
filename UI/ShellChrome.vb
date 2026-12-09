@@ -139,8 +139,6 @@ Public Class SidebarNav
     Private _collapsed As Boolean
     Private _tipFor As Object
 
-    Private Shared _logo As Image
-    Private Shared _logoTried As Boolean
 
     Public Event CollapsedChanged As EventHandler
 
@@ -424,18 +422,6 @@ Public Class SidebarNav
     End Sub
 
     ' ── Paint ────────────────────────────────────────────────────────────────
-    Private Shared Function Logo() As Image
-        If Not _logoTried Then
-            _logoTried = True
-            Try
-                If IO.File.Exists("paint.png") Then _logo = Image.FromFile("paint.png")
-            Catch
-                _logo = Nothing
-            End Try
-        End If
-        Return _logo
-    End Function
-
     Private Shared Function WithAlpha(c As Color, a As Double) As Color
         Return Color.FromArgb(CInt(Math.Max(0, Math.Min(255, a * 255))), c)
     End Function
@@ -544,23 +530,11 @@ Public Class SidebarNav
         End Using
     End Sub
 
+    ' The Paint Center logo (BrandLogo); "PC" on a chip if it cannot load.
     Private Sub DrawLogo(g As Graphics, r As Rectangle)
-        Dim img = Logo()
-        Using path As New GraphicsPath()
-            path.AddEllipse(r)
-            Using br As New SolidBrush(Theme.Brand100)
-                g.FillPath(br, path)
-            End Using
-            If img IsNot Nothing Then
-                Dim st = g.Save()
-                g.SetClip(path)
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic
-                g.DrawImage(img, r)
-                g.Restore(st)
-            Else
-                TextRenderer.DrawText(g, "RP", Theme.Bold(9), r, Theme.Brand800, Surface.TextCenter)
-            End If
-        End Using
+        If BrandLogo.Draw(g, r) Then Return
+        Surface.Fill(g, r, Theme.RadiusMd, Theme.Brand100)
+        TextRenderer.DrawText(g, "PC", Theme.Bold(9), r, Theme.Brand800, Surface.TextCenter)
     End Sub
 
     Private Sub DrawItem(g As Graphics, it As NavEntry, open As Double)

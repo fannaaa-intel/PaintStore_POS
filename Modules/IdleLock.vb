@@ -154,8 +154,10 @@ Public Module IdleLock
                 ' Store name, then the time and date, top left. The clock ticks
                 ' so the locked till still looks alive from across the counter.
                 Dim now As DateTime = DateTime.Now
+                Dim nameX As Integer = clockRect.X
+                If BrandLogo.Draw(g, New Rectangle(clockRect.X, clockRect.Y, 24, 24)) Then nameX += 32
                 TextRenderer.DrawText(g, storeName, Theme.Semibold(11.0F),
-                    New Rectangle(clockRect.X, clockRect.Y, clockRect.Width, 24), Theme.SidebarText,
+                    New Rectangle(nameX, clockRect.Y, clockRect.Right - nameX, 24), Theme.SidebarText,
                     Surface.TextLeft Or TextFormatFlags.NoPrefix)
                 TextRenderer.DrawText(g, now.ToString("h:mm tt"), clockFont,
                     New Rectangle(clockRect.X - 3, clockRect.Y + 26, clockRect.Width, 52), Theme.White, Surface.TextLeft)

@@ -14,6 +14,7 @@
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <ApplicationIcon>PaintCenter.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -289,6 +290,7 @@
     <Compile Include="Modules\PasswordOtp.vb" />
     <Compile Include="Modules\DocNumber.vb" />
     <Compile Include="Modules\ImageCache.vb" />
+    <Compile Include="Modules\BrandLogo.vb" />
     <Compile Include="Modules\SupplierLogo.vb" />
     <Compile Include="Modules\SupplierPaymentModal.vb" />
     <Compile Include="Modules\PurchaseRequestModal.vb" />
@@ -447,6 +449,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Dashboard\POS\POS_STAFF.resx">
       <DependentUpon>POS_STAFF.vb</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="PaintCenter.ico">
+      <LogicalName>PaintCenter.ico</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="My Project\Resources.resx">
       <Generator>VbMyResourcesResXFileCodeGenerator</Generator>

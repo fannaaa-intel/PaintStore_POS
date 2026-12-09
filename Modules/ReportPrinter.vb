@@ -314,7 +314,19 @@ Public Class ReportPrinter
             ' Company name — centered, bold, formal letterhead style
             Dim fCompany As Font = Theme.GetFont(ReportFont, 18, FontStyle.Bold)
             Dim szCompany = g.MeasureString(_company, fCompany)
-            DrawInk(g, _company, fCompany, Ink, centerX - szCompany.Width / 2, y)
+            ' Logo to the left of the name; the pair is centred together.
+            Const LOGO As Integer = 30, LOGO_GAP As Integer = 8
+            Dim logoImg As Image = BrandLogo.Image(64)
+            Dim blockW As Single = szCompany.Width + If(logoImg IsNot Nothing, LOGO + LOGO_GAP, 0)
+            Dim nameX As Single = centerX - blockW / 2
+            If logoImg IsNot Nothing Then
+                Dim oldMode = g.InterpolationMode
+                g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                g.DrawImage(logoImg, New RectangleF(nameX, y + (szCompany.Height - LOGO) / 2.0F, LOGO, LOGO))
+                g.InterpolationMode = oldMode
+                nameX += LOGO + LOGO_GAP
+            End If
+            DrawInk(g, _company, fCompany, Ink, nameX, y)
             y += 36
 
             ' Report title — centered
@@ -598,7 +610,6 @@ Public Class ReportPrinter
             Me.MinimizeBox = False
             Me.MaximizeBox = True
             Me.BackColor = Theme.N50
-            Me.ShowIcon = False  ' suppress the default multi-color WinForms icon in the OS title bar
 
             ' Header band in the dialog style: icon chip, H2 title, divider.
             Dim isPdfAction As Boolean = (action = PreviewAction.SavePdf)
