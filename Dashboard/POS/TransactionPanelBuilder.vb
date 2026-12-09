@@ -325,8 +325,8 @@ Public Class TransactionPanelBuilder
                                    Math.Max(0, pad - inset), pad),
             .Margin = New Padding(0)}
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                         ' catalog + cart
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ButtonLgH + Theme.S2))    ' payment
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))     ' actions
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosPayH + Theme.S2))      ' payment
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosActionH + Theme.S2))   ' actions
         outer.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         host.Controls.Add(outer)
 
@@ -1040,7 +1040,7 @@ Public Class TransactionPanelBuilder
     Private Shared Function MakePayBtn(dbName As String, leftMargin As Integer) As Button
         Dim isFirst As Boolean = (_payButtons.Count = 0)
         Dim btn As New AppButton With {
-            .Text = dbName, .ButtonSize = AppButtonSize.Lg,
+            .Text = dbName, .ButtonSize = AppButtonSize.PosPay,
             .Kind = If(isFirst, ButtonVariant.Primary, ButtonVariant.Secondary),
             .KeyHint = If(isFirst, "F9", ""),
             .Dock = DockStyle.Fill, .Margin = New Padding(leftMargin, 0, 0, 0)}
@@ -1189,7 +1189,7 @@ Public Class TransactionPanelBuilder
     Private Shared Function MakeActionBtn(text As String, kind As ButtonVariant, glyph As String, key As String,
                                           leftMargin As Integer, tip As String) As AppButton
         Dim btn As New AppButton With {
-            .Text = text, .Kind = kind, .Glyph = glyph, .KeyHint = key,
+            .Text = text, .Kind = kind, .Glyph = glyph, .KeyHint = key, .ButtonSize = AppButtonSize.PosAction,
             .Dock = DockStyle.Fill, .Margin = New Padding(leftMargin, 0, 0, 0)}
         Tips.Set(btn, tip)
         Return btn

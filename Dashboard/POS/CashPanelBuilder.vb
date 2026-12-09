@@ -100,8 +100,8 @@ Public Class CashPanelBuilder
         }
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))   ' info strip
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                       ' count + reconcile
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ButtonLgH + Theme.S3))  ' cash in / out / drop
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))   ' reset / print / close
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosPayH + Theme.S3))   ' cash in / out / drop
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosActionH + Theme.S2)) ' reset / print / close
         outer.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         host.Controls.Add(outer)
 
@@ -1229,11 +1229,11 @@ Public Class CashPanelBuilder
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
-        Dim btnIn = MakeBarBtn("Cash In", ButtonVariant.Secondary, Icons.Add, 0, AppButtonSize.Lg,
+        Dim btnIn = MakeBarBtn("Cash In", ButtonVariant.Secondary, Icons.Add, 0, AppButtonSize.PosPay,
                                "Record cash put into the drawer (change fund, top-up)")
-        Dim btnOut = MakeBarBtn("Cash Out", ButtonVariant.Secondary, Icons.Minus, Theme.S2, AppButtonSize.Lg,
+        Dim btnOut = MakeBarBtn("Cash Out", ButtonVariant.Secondary, Icons.Minus, Theme.S2, AppButtonSize.PosPay,
                                 "Record cash paid out of the drawer")
-        Dim btnDrop = MakeBarBtn("Drop to Safe", ButtonVariant.Secondary, Icons.Lock, Theme.S2, AppButtonSize.Lg,
+        Dim btnDrop = MakeBarBtn("Drop to Safe", ButtonVariant.Secondary, Icons.Lock, Theme.S2, AppButtonSize.PosPay,
                                  "Record cash moved from the drawer to the safe")
 
         AddHandler btnIn.Click, Sub() CashMovement("PayIn", "Cash In", "Reason / source of cash")
@@ -1273,7 +1273,7 @@ Public Class CashPanelBuilder
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
         ' RESET COUNT — zero all denominations and re-save to DB
-        Dim btnReset = MakeBarBtn("Reset Count", ButtonVariant.DangerGhost, Icons.Sync, 0, AppButtonSize.Md,
+        Dim btnReset = MakeBarBtn("Reset Count", ButtonVariant.DangerGhost, Icons.Sync, 0, AppButtonSize.PosAction,
                                   "Set every denomination count back to zero")
         AddHandler btnReset.Click,
             Sub()
@@ -1292,12 +1292,12 @@ Public Class CashPanelBuilder
 
         layout.Controls.Add(btnReset, 0, 0)
 
-        Dim btnPrint = MakeBarBtn("Print Count", ButtonVariant.Secondary, Icons.Print, Theme.S2, AppButtonSize.Md,
+        Dim btnPrint = MakeBarBtn("Print Count", ButtonVariant.Secondary, Icons.Print, Theme.S2, AppButtonSize.PosAction,
                                   "Preview and print the denomination count and reconciliation")
         AddHandler btnPrint.Click, Sub() PrintCount()
         layout.Controls.Add(btnPrint, 1, 0)
 
-        Dim btnClose = MakeBarBtn("Close Drawer", ButtonVariant.Primary, Icons.Lock, Theme.S2, AppButtonSize.Md,
+        Dim btnClose = MakeBarBtn("Close Drawer", ButtonVariant.Primary, Icons.Lock, Theme.S2, AppButtonSize.PosAction,
                                   "Record the count and close this shift")
         AddHandler btnClose.Click, Sub() CloseDrawer()
         layout.Controls.Add(btnClose, 2, 0)

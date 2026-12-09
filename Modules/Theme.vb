@@ -289,6 +289,11 @@ Public NotInheritable Class Theme
     Public Shared ReadOnly ControlH As Integer = Dense(36, 32)      ' inputs, Md buttons
     Public Shared ReadOnly ButtonSmH As Integer = Dense(32, 28)
     Public Shared ReadOnly ButtonLgH As Integer = Dense(52, 46)     ' POS pay buttons
+    ' POS-only touch targets (Transaction, Returns, Cash Drawer). Cashiers tap
+    ' these all day, so they are taller than anything else in the app; the
+    ' rest of the screens keep ControlH / ButtonLgH.
+    Public Shared ReadOnly PosPayH As Integer = Dense(68, 62)       ' Cash / Card / E-Wallet / Cheque
+    Public Shared ReadOnly PosActionH As Integer = Dense(52, 48)    ' Void / Discount / Hold / ...
     Public Shared ReadOnly IconButton As Integer = 32
     Public Shared ReadOnly RowH As Integer = Dense(44, 36)          ' standard table row
     Public Shared ReadOnly RowHTall As Integer = Dense(56, 46)      ' row with thumbnail / two lines

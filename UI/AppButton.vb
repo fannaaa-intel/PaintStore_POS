@@ -15,6 +15,8 @@ Public Enum AppButtonSize
     Sm
     Md
     Lg
+    PosPay      ' POS payment row: Theme.PosPayH, 12 pt
+    PosAction   ' POS action row: Theme.PosActionH, 11 pt
 End Enum
 
 ' =============================================================================
@@ -104,9 +106,15 @@ Public Class AppButton
             Select Case value
                 Case AppButtonSize.Sm : Height = Theme.ButtonSmH
                 Case AppButtonSize.Lg : Height = Theme.ButtonLgH
+                Case AppButtonSize.PosPay : Height = Theme.PosPayH
+                Case AppButtonSize.PosAction : Height = Theme.PosActionH
                 Case Else : Height = Theme.ControlH
             End Select
-            Font = If(value = AppButtonSize.Lg, Theme.Semibold(11.0F), Theme.FontBodyStrong)
+            Select Case value
+                Case AppButtonSize.PosPay : Font = Theme.Semibold(12.0F)
+                Case AppButtonSize.Lg, AppButtonSize.PosAction : Font = Theme.Semibold(11.0F)
+                Case Else : Font = Theme.FontBodyStrong
+            End Select
             Invalidate()
         End Set
     End Property
@@ -197,7 +205,7 @@ Public Class AppButton
 
     Public Function PreferredWidth() As Integer
         Dim w As Integer = Theme.S4 * 2
-        If _glyph <> "" Then w += 16 + If(Text <> "", Theme.S2, 0)
+        If _glyph <> "" Then w += If(IsPos(), 22, 16) + If(Text <> "", Theme.S2, 0)
         If Text <> "" Then w += Surface.TextWidth(Text, Font)
         If _keyHint <> "" Then w += KeyCapWidth() + Theme.S2
         Return Math.Max(If(Text = "", Height, 88), w)
@@ -336,11 +344,11 @@ Public Class AppButton
         ' Key cap on the right.
         If _keyHint <> "" AndAlso Not _loading Then
             Dim kw As Integer = KeyCapWidth()
-            Dim kh As Integer = Math.Min(18, shape.Height - 8)
+            Dim kh As Integer = Math.Min(If(IsPos(), 24, 18), shape.Height - 8)
             Dim kr As New Rectangle(content.Right - kw, shape.Y + (shape.Height - kh) \ 2, kw, kh)
-            Dim capClr As Color = Theme.Alpha(textClr, 153)   ' 60%
+            Dim capClr As Color = Theme.Alpha(textClr, If(IsPos(), 191, 153))   ' 75% / 60%
             Surface.Stroke(g, kr, Theme.RadiusSm - 2, capClr)
-            Surface.TextAlpha(g, _keyHint, Theme.FontTiny, New RectangleF(kr.X, kr.Y, kr.Width, kr.Height),
+            Surface.TextAlpha(g, _keyHint, KeyCapFont(), New RectangleF(kr.X, kr.Y, kr.Width, kr.Height),
                               capClr, StringAlignment.Center)
             content.Width -= kw + Theme.S2
         End If
@@ -361,7 +369,7 @@ Public Class AppButton
 
         ' Icon + label, centred together.
         Dim hasText As Boolean = Not String.IsNullOrEmpty(Text)
-        Dim iconPx As Integer = If(_size = AppButtonSize.Lg, 20, 16)
+        Dim iconPx As Integer = If(_size = AppButtonSize.PosPay, 22, If(_size = AppButtonSize.Lg OrElse _size = AppButtonSize.PosAction, 20, 16))
         Dim tw As Integer = If(hasText, TextRenderer.MeasureText(g, Text, Font, Drawing.Size.Empty, Surface.TextMeasure).Width, 0)
         Dim gap As Integer = If(_glyph <> "" AndAlso hasText, Theme.S2, 0)
         Dim iw As Integer = If(_glyph <> "", iconPx, 0)
@@ -378,7 +386,16 @@ Public Class AppButton
     End Sub
 
     Private Function KeyCapWidth() As Integer
-        Return Surface.TextWidth(_keyHint, Theme.FontTiny) + 6
+        Return Surface.TextWidth(_keyHint, KeyCapFont()) + If(IsPos(), 12, 6)
+    End Function
+
+    ' POS sizes get a larger, semibold key cap so the F-key reads from arm's length.
+    Private Function IsPos() As Boolean
+        Return _size = AppButtonSize.PosPay OrElse _size = AppButtonSize.PosAction
+    End Function
+
+    Private Function KeyCapFont() As Font
+        Return If(IsPos(), Theme.Semibold(9.0F), Theme.FontTiny)
     End Function
 
     Protected Overrides Sub OnTextChanged(e As EventArgs)

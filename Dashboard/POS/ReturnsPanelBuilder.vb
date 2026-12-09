@@ -110,8 +110,8 @@ Public Class ReturnsPanelBuilder
         }
         outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))   ' info strip
         outer.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                       ' items + summary
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ButtonLgH + Theme.S3))  ' refund method
-        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + Theme.S2))   ' actions
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosPayH + Theme.S3))   ' refund method
+        outer.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.PosActionH + Theme.S2)) ' actions
         outer.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         host.Controls.Add(outer)
 
@@ -774,7 +774,7 @@ Public Class ReturnsPanelBuilder
     Private Shared Function MakePayBtn(text As String, glyph As String, leftMargin As Integer,
                                        methodName As String) As AppButton
         Dim btn As New AppButton With {
-            .Text = text, .Glyph = glyph, .Kind = ButtonVariant.Secondary, .ButtonSize = AppButtonSize.Lg,
+            .Text = text, .Glyph = glyph, .Kind = ButtonVariant.Secondary, .ButtonSize = AppButtonSize.PosPay,
             .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
         }
         Tips.Set(btn, "Refund by " & MethodDisplay(methodName))
@@ -844,7 +844,7 @@ Public Class ReturnsPanelBuilder
     Private Shared Function MakeBarBtn(text As String, kind As ButtonVariant, glyph As String,
                                        leftMargin As Integer, tip As String) As AppButton
         Dim btn As New AppButton With {
-            .Text = text, .Kind = kind, .Glyph = glyph,
+            .Text = text, .Kind = kind, .Glyph = glyph, .ButtonSize = AppButtonSize.PosAction,
             .Dock = DockStyle.Fill, .Margin = New Padding(leftMargin, 0, 0, 0)
         }
         Tips.Set(btn, tip)
