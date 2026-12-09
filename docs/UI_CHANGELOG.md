@@ -372,3 +372,8 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Rebuilt on DialogShell: danger-tone lock header, AppTextBox fields (password with reveal), footer buttons, scrim. Esc cancels, Enter approves.
 - The Approve button is disabled while the credentials are checked. Same checks, messages and activity-log entries as before.
 - No longer uses PaymentMethodModal.MakeField/MakeButton/RoundedPath.
+
+## Shared: Low-stock login notice (Dec 9 2026)
+- `LowStockAlert.ShowLoginNotice` is now a DialogShell (warning tone): up to six items, lowest stock first, each with a status badge ("Out" in red, "N left" in amber), then "and N more" and the buttons **Later** / **Open Low Stock Alerts**.
+- Same count, same restock rule (`NeedsRestockSql`), same result (True opens Low Stock Alerts). The item query is read-only and only logs on error.
+- Verified with the empty list and with sample rows through the gallery harness.
