@@ -1098,8 +1098,9 @@ Public Class AdminProcurementOverviewPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim t1 As Integer = (height \ 2) - 17
-                Dim t2 As Integer = (height \ 2) + 2
+                ' Stacked by real heights so the first line never covers the second.
+                Dim t1 As Integer = (height - (lblNo.PreferredHeight + lblBy.PreferredHeight - 2)) \ 2
+                Dim t2 As Integer = t1 + lblNo.PreferredHeight - 2
                 lblNo.Left = 24 : lblNo.Top = t1
                 lblBy.Left = 24 : lblBy.Top = t2
                 TextFit.Clamp(lblSupplier, CInt(w * 0.2) - 12)
@@ -1178,8 +1179,9 @@ Public Class AdminProcurementOverviewPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim t1 As Integer = (height \ 2) - 17
-                Dim t2 As Integer = (height \ 2) + 2
+                ' Stacked by real heights so the first line never covers the second.
+                Dim t1 As Integer = (height - (lblProduct.PreferredHeight + lblNote.PreferredHeight - 2)) \ 2
+                Dim t2 As Integer = t1 + lblProduct.PreferredHeight - 2
                 lblProduct.Left = 24 : lblProduct.Top = t1
                 lblNote.Left = 24 : lblNote.Top = t2
                 lblNote.Width = Math.Max(60, CInt(w * 0.32) - 44)
@@ -1237,8 +1239,9 @@ Public Class AdminProcurementOverviewPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim t1 As Integer = (height \ 2) - 17
-                Dim t2 As Integer = (height \ 2) + 2
+                ' Stacked by real heights so the first line never covers the second.
+                Dim t1 As Integer = (height - (lblNo.PreferredHeight + lblBy.PreferredHeight - 2)) \ 2
+                Dim t2 As Integer = t1 + lblNo.PreferredHeight - 2
                 lblNo.Left = 24 : lblNo.Top = t1
                 lblBy.Left = 24 : lblBy.Top = t2
                 TextFit.Clamp(lblSupplier, CInt(w * 0.2) - 12)

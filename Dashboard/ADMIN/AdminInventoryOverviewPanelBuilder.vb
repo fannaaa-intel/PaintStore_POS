@@ -774,8 +774,11 @@ Public Class AdminInventoryOverviewPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim top1 As Integer = (height \ 2) - 17
-                Dim top2 As Integer = (height \ 2) + 2
+                ' Stack the two lines by their real heights so the bold name
+                ' never covers the top of the SKU line below it.
+                Dim block As Integer = lblName.PreferredHeight + lblSku.PreferredHeight - 2
+                Dim top1 As Integer = (height - block) \ 2
+                Dim top2 As Integer = top1 + lblName.PreferredHeight - 2
 
                 lblName.Left = 24 : lblName.Top = top1
                 lblSku.Left = 24 : lblSku.Top = top2

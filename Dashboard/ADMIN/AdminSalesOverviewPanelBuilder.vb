@@ -819,8 +819,9 @@ Public Class AdminSalesOverviewPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim top1 As Integer = (height \ 2) - 18
-                Dim top2 As Integer = (height \ 2) + 2
+                ' Stacked by real heights so the first line never covers the second.
+                Dim top1 As Integer = (height - (lblNo.PreferredHeight + lblWhen.PreferredHeight - 2)) \ 2
+                Dim top2 As Integer = top1 + lblNo.PreferredHeight - 2
 
                 lblNo.Left = 24 : lblNo.Top = top1
                 lblWhen.Left = 24 : lblWhen.Top = top2

@@ -400,3 +400,6 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - **Financial Reports:** the six summary tiles are KpiCards through PageKit.SummaryCard.
 - **Procurement Overview:** the four tiles are KpiCards; filters still update the figures in place and each tab keeps its own captions.
 - No SQL or figure changes.
+
+## Fix: two-line rows on the Admin overviews (Dec 9 2026)
+- Inventory Overview (product + SKU), Procurement Overview (PO / request / quotation + sub-line) and Sales Overview (sale + time): the two lines are stacked by their real text heights, so the bold first line no longer covers the top of the second.
