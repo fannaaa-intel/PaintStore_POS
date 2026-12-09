@@ -501,7 +501,7 @@ Public Module ReceiptPrinter
     ' The store logo (BrandLogo) above the name, as a thermal printer prints
     ' a logo bitmap. Returns the height used (0 if it cannot load).
     Private Function DrawLogo(g As Graphics, x0 As Single, y As Single, w As Single, draw As Boolean) As Single
-        Const SIZE As Integer = 30
+        Const SIZE As Integer = 60   ' 0.6in (~15mm) on the 2.8in roll
         Dim img As Image = LoadLogoImage()
         If img Is Nothing Then Return 0
         Try
