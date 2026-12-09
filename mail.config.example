@@ -6,6 +6,6 @@
 -->
 <appSettings>
   <add key="MailFrom" value="your.store@gmail.com" />
-  <add key="MailFromName" value="Paint Store POS" />
+  <add key="MailFromName" value="Paint Center" />
   <add key="MailAppPassword" value="xxxx xxxx xxxx xxxx" />
 </appSettings>

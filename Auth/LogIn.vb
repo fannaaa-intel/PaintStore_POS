@@ -157,8 +157,8 @@ Public Class LogIn
         curY += 56
 
         ' Same name the receipts print (Admin > Store Settings; default
-        ' "Rainbow Paint Center").
-        Dim storeName As String = "Rainbow Paint Center"
+        ' "Paint Center").
+        Dim storeName As String = StoreSettings.DEF_NAME
         Try
             storeName = StoreSettings.StoreName
         Catch

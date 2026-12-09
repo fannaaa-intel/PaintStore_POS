@@ -123,7 +123,7 @@ Public Module IdleLock
 
         ' Same look as the log-in screen: the dark brand backdrop with muted
         ' paint strokes, the store name and a live clock, and a white card.
-        Dim storeName As String = "Rainbow Paint Center"
+        Dim storeName As String = StoreSettings.DEF_NAME
         Try
             storeName = StoreSettings.StoreName
         Catch

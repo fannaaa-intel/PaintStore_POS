@@ -142,7 +142,7 @@ Public Module ReportExport
                   String.Join(" ", pageIds.Select(Function(p) p & " 0 R")) & "] >>" & vbLf & "endobj" & vbLf)
 
         beginObj(3)
-        writeText("<< /Title (" & PdfString(title) & ") /Producer (Paint Store POS) /CreationDate (D:" &
+        writeText("<< /Title (" & PdfString(title) & ") /Producer (Paint Center) /CreationDate (D:" &
                   DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) & ") >>" & vbLf &
                   "endobj" & vbLf)
 

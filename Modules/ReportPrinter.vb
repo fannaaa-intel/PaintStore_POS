@@ -79,7 +79,7 @@ Public Class ReportPrinter
             If Not String.IsNullOrWhiteSpace(n) Then Return n
         Catch
         End Try
-        Return "PAINT STORE"
+        Return StoreSettings.DEF_NAME
     End Function
 
     ' ── ROW BUILDERS ─────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ Public Class ReportPrinter
     End Enum
 
     Public Shared Sub Preview(doc As ReportDoc,
-                               Optional companyName As String = "PAINT STORE",
+                               Optional companyName As String = StoreSettings.DEF_NAME,
                                Optional preparedBy As String = "",
                                Optional action As PreviewAction = PreviewAction.Print)
         EnsureSignatures(doc)

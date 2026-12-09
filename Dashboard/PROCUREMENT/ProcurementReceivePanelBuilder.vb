@@ -1193,7 +1193,7 @@ Public Class ProcurementReceivePanelBuilder
             "Goods Receipt — " & poNo,
             lines,
             receiptNo:=poNo,
-            storeName:="PAINT STORE",
+            storeName:=StoreSettings.StoreName,
             storeTagline:="Goods Receipt Confirmation")
     End Sub
 

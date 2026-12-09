@@ -82,7 +82,7 @@ Public Class AdminStoreSettingsPanelBuilder
     Private Shared Sub LoadSettingsRow()
         _settingsFailed = False
         ' Defaults mirror StoreSettings' fallbacks.
-        _sName = "Rainbow Paint Center"
+        _sName = StoreSettings.DEF_NAME
         _sTagline = "Sales Receipt"
         _sAddress = "" : _sContact = "" : _sTin = ""
         _sVatRate = 12D
@@ -99,11 +99,10 @@ Public Class AdminStoreSettingsPanelBuilder
                     Using rdr = cmd.ExecuteReader()
                         If rdr.Read() Then
                             _sName = SafeStr(rdr("store_name"))
-                            ' The old seed value is shown as the store's real
+                            ' An older saved name is shown as the store's real
                             ' name, the same name the receipts print.
-                            If _sName.Trim() = "" OrElse
-                               String.Equals(_sName.Trim(), "PAINT STORE POS", StringComparison.OrdinalIgnoreCase) Then
-                                _sName = "Rainbow Paint Center"
+                            If StoreSettings.IsLegacyName(_sName) Then
+                                _sName = StoreSettings.DEF_NAME
                             End If
                             _sTagline = SafeStr(rdr("store_tagline"))
                             _sAddress = SafeStr(rdr("store_address"))

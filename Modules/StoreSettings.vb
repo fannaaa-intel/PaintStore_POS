@@ -6,8 +6,8 @@
 '  The POS sale path reads VAT configuration from here on every recalculation,
 '  so the row is loaded once and cached. Call Reload() after saving settings.
 '
-'  The store is Rainbow Paint Center: that is the default name, and the old
-'  "PAINT STORE POS" seed value in store_settings is read as it too.
+'  The store is Paint Center: that is the default name, and the older saved
+'  names ("PAINT STORE POS", "Rainbow Paint Center") are read as it too.
 '
 '  IMPORTANT: the VAT defaults below are exactly the values the POS had
 '  hardcoded before this module existed (tagline
@@ -17,11 +17,19 @@
 ' =============================================================================
 Public Module StoreSettings
 
-    Private Const DEF_NAME As String = "Rainbow Paint Center"
-    ' What the settings row was seeded with before the store had a name of
-    ' its own. Read as the real name so every laptop still carrying the seed
-    ' prints "Rainbow Paint Center"; any other saved name is used as-is.
-    Private Const LEGACY_PLACEHOLDER As String = "PAINT STORE POS"
+    Public Const DEF_NAME As String = "Paint Center"
+
+    ' Names the settings row may still carry from before the store was named
+    ' Paint Center (Dec 2026): the original "PAINT STORE POS" seed and the
+    ' interim "Rainbow Paint Center". Both are read as Paint Center, so a
+    ' laptop that has not run migrations.sql section 28 still prints the right
+    ' name; any other saved name is used as-is.
+    Public Function IsLegacyName(name As String) As Boolean
+        Dim n As String = If(name, "").Trim()
+        Return n = "" OrElse
+               String.Equals(n, "PAINT STORE POS", StringComparison.OrdinalIgnoreCase) OrElse
+               String.Equals(n, "Rainbow Paint Center", StringComparison.OrdinalIgnoreCase)
+    End Function
     Private Const DEF_TAGLINE As String = "Sales Receipt"
     Private Const DEF_VAT_INCLUSIVE As Boolean = True
     Private ReadOnly DEF_VAT_RATE As Decimal = 12D
@@ -273,7 +281,7 @@ Public Module StoreSettings
                     Using rdr = cmd.ExecuteReader()
                         If rdr.Read() Then
                             _storeName = TextOr(rdr("store_name"), DEF_NAME)
-                            If String.Equals(_storeName.Trim(), LEGACY_PLACEHOLDER, StringComparison.OrdinalIgnoreCase) Then
+                            If IsLegacyName(_storeName) Then
                                 _storeName = DEF_NAME
                             End If
                             _storeTagline = TextOr(rdr("store_tagline"), DEF_TAGLINE)

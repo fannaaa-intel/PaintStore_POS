@@ -32,7 +32,7 @@ Public Module Mailer
     Private ReadOnly Property FromName As String
         Get
             Dim n As String = If(ConfigurationManager.AppSettings("MailFromName"), "").Trim()
-            Return If(n = "", "Paint Store POS", n)
+            Return If(n = "", "Paint Center", n)
         End Get
     End Property
 

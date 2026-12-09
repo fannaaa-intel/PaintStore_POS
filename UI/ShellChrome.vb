@@ -458,13 +458,17 @@ Public Class SidebarNav
             Dim textX As Integer = logoRect.Right + 10
             Dim textW As Integer = ToggleRect.Left - textX - 4
             If textW > 20 Then
-                ' The store name on two lines; the role is already in the
+                ' The store name (Store Settings; default "Paint Center") on
+                ' one line, centred on the logo; the role is already in the
                 ' top bar's breadcrumb and under the avatar.
                 Dim a As Double = (open - 0.5) * 2
-                Surface.TextAlpha(g, "Rainbow Paint", Theme.SemiboldBold(10),
-                    New RectangleF(textX, logoRect.Top - 3, textW, 19), WithAlpha(Theme.White, a))
-                Surface.TextAlpha(g, "Center", Theme.Semibold(9),
-                    New RectangleF(textX, logoRect.Top + 16, textW, 17), WithAlpha(Theme.SidebarMuted, a))
+                Dim brandName As String = StoreSettings.DEF_NAME
+                Try
+                    brandName = StoreSettings.StoreName
+                Catch
+                End Try
+                Surface.TextAlpha(g, brandName, Theme.SemiboldBold(10),
+                    New RectangleF(textX, logoRect.Top + (logoRect.Height - 19) / 2.0F, textW, 19), WithAlpha(Theme.White, a))
             End If
         End If
         Dim tr = ToggleRect

@@ -20,7 +20,7 @@ Imports System.Windows.Forms
 ' =============================================================================
 Public Module AppModal
 
-    Private Const DefaultCaption As String = "Rainbow Paint Center"
+    Private Const DefaultCaption As String = "Paint Center"
 
     Private ReadOnly Property CardW As Integer
         Get
