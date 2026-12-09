@@ -42,7 +42,9 @@ Public Module SchemaCheck
         (22, "purchase_requests.review_note"),
         (23, "purchase_requests.purpose"),
         (23, "supplier_payments.invoice_date"),
-        (24, "sales.exempt_id_no")
+        (24, "sales.exempt_id_no"),
+        (25, "sales.discount_pct"),
+        (26, "returns.refund_reference")
     }
 
     ' Section numbers of migrations.sql not yet applied, in order. Empty when

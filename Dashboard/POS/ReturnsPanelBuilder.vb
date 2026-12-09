@@ -24,31 +24,32 @@ Public Class ReturnsPanelBuilder
     ' ── LIVE STATE ─────────────────────────────────────────────────────────────
     Private Shared _items As List(Of ReturnItem)
     Private Shared _lblItems As Label
-    Private Shared _lblSubtotal As Label
-    Private Shared _lblFee As Label
+    Private Shared _lblMethod As Label
     Private Shared _lblTotal As Label
-    Private Shared _restockPct As Decimal = 0D
+    ' Live list of the lines being returned, painted in the summary card.
+    Private Shared _summaryList As BufferedPanel
     ' DB-session refs
     Private Shared _mainContainer As Panel
     Private Shared _saleId As Integer = 0
     Private Shared _saleNo As String = ""
     Private Shared _rowsHost As CardTableBody
     Private Shared _lblLoaded As Label
-    Private Shared _selectedRefundMethod As String = "Cash"
+    ' Stored refund_method value ("Cash" / "EWallet"), or "" until a receipt
+    ' is looked up and its payment method pre-selects one.
+    Private Shared _selectedRefundMethod As String = ""
     Private Shared ReadOnly ReturnReasons() As String = {
         "Defective / damaged", "Wrong colour mixed", "Customer changed mind",
         "Wrong item given", "Expired stock", "Other"}
     Private Shared _reasonIdx As Integer = 0
-    Private Shared _activeMethodBtn As AppButton
+    Private Shared _btnCash As AppButton
+    Private Shared _btnWallet As AppButton
     Private Shared _receiptBox As AppTextBox
     ' Snapshot of the most recent processed refund, for PRINT SLIP.
     Private Shared _lastRtnNo As String = ""
     Private Shared _lastRtnSaleNo As String = ""
     Private Shared _lastRtnMethod As String = ""
+    Private Shared _lastRtnRef As String = ""
     Private Shared _lastRtnReason As String = ""
-    Private Shared _lastRtnFeePct As Decimal = 0
-    Private Shared _lastRtnSubtotal As Decimal = 0
-    Private Shared _lastRtnFee As Decimal = 0
     Private Shared _lastRtnTotal As Decimal = 0
     Private Shared _lastRtnAt As DateTime = DateTime.MinValue
     Private Shared _lastRtnLines As New List(Of (name As String, qty As Integer, amt As Decimal))
@@ -62,16 +63,14 @@ Public Class ReturnsPanelBuilder
     Public Shared Sub ResetForNewSession()
         _saleId = 0
         _saleNo = ""
-        _selectedRefundMethod = "Cash"
+        _selectedRefundMethod = ""
         _items = New List(Of ReturnItem)
 
         _lastRtnNo = ""
         _lastRtnSaleNo = ""
         _lastRtnMethod = ""
+        _lastRtnRef = ""
         _lastRtnReason = ""
-        _lastRtnFeePct = 0
-        _lastRtnSubtotal = 0
-        _lastRtnFee = 0
         _lastRtnTotal = 0
         _lastRtnAt = DateTime.MinValue
         _lastRtnLines.Clear()
@@ -84,8 +83,9 @@ Public Class ReturnsPanelBuilder
         _mainContainer = mainContainer
         _saleId = 0
         _saleNo = ""
-        _selectedRefundMethod = "Cash"
-        _activeMethodBtn = Nothing
+        _selectedRefundMethod = ""
+        _btnCash = Nothing
+        _btnWallet = Nothing
 
         ' ScreenHost, not Controls.Clear(): this screen rebuilds itself after
         ' every refund and Cancel, and Clear() alone leaked the old one.
@@ -502,21 +502,21 @@ Public Class ReturnsPanelBuilder
         head.Dock = DockStyle.Fill
 
         ' Stats panel
+        ' There is no restocking fee any more (Dec 2026): the refund is what
+        ' the customer paid for the units coming back, so the old fee field and
+        ' "Refund subtotal" line (always equal to the total) are gone.
         Dim stats As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 9, .Margin = New Padding(0),
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 6, .Margin = New Padding(0),
             .BackColor = Theme.Clear, .Padding = New Padding(Theme.S4, Theme.S3, Theme.S4, Theme.S1)
         }
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 52.0F))
         stats.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 48.0F))
         stats.RowStyles.Add(New RowStyle(SizeType.Absolute, 20))                   ' row 0 — reason label
         stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + 8))   ' row 1 — reason select
-        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, 20))                   ' row 2 — fee % label
-        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.ControlH + 4))   ' row 3 — fee % stepper
+        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.Dense(32, 28)))  ' row 2 — refund method
+        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.Dense(32, 28)))  ' row 3 — items count
         stats.RowStyles.Add(New RowStyle(SizeType.Absolute, 12))                   ' row 4 — divider
-        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.Dense(36, 32)))  ' row 5 — items
-        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.Dense(36, 32)))  ' row 6 — subtotal
-        stats.RowStyles.Add(New RowStyle(SizeType.Absolute, Theme.Dense(36, 32)))  ' row 7 — fee amount
-        stats.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                ' row 8 — free space
+        stats.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))                ' row 5 — returned lines
 
         ' Reason — the picked index is kept in a shared field so ProcessRefund
         ' can read it.
@@ -555,29 +555,20 @@ Public Class ReturnsPanelBuilder
                 Return v
             End Function
 
-        ' ── Restocking fee % stepper ──────────────────────────────────────
-        Dim lblFeePct = DialogShell.FieldLabel("Restocking fee (%)", 0, 0)
-        lblFeePct.Dock = DockStyle.Fill
-        lblFeePct.AutoSize = False
-        lblFeePct.Margin = New Padding(0)
-        Dim nudFee As New AppNumeric With {
-            .Minimum = 0, .Maximum = 50, .DecimalPlaces = 0, .Value = 0,
-            .Width = 132, .Margin = New Padding(0), .Anchor = AnchorStyles.Left Or AnchorStyles.Top
+        _lblMethod = AddStat(2, "Refund method")
+        _lblItems = AddStat(3, "Items to return")
+
+        ' ── Returned lines: product, qty and refund, repainted by Recalc ──
+        _summaryList = New BufferedPanel With {
+            .Dock = DockStyle.Fill, .BackColor = Theme.N0, .Margin = New Padding(0), .AutoScroll = True
         }
-        AddHandler nudFee.ValueChanged,
-            Sub()
-                _restockPct = nudFee.Value
-                Recalc()
-            End Sub
-
-        stats.SetColumnSpan(lblFeePct, 2)
-        stats.Controls.Add(lblFeePct, 0, 2)
-        stats.SetColumnSpan(nudFee, 2)
-        stats.Controls.Add(nudFee, 0, 3)
-
-        _lblItems = AddStat(5, "Items to return")
-        _lblSubtotal = AddStat(6, "Refund subtotal")
-        _lblFee = AddStat(7, "Restocking fee")
+        Dim lst As BufferedPanel = _summaryList
+        AddHandler lst.Paint, AddressOf PaintSummaryList
+        AddHandler lst.Resize, Sub() lst.Invalidate()
+        AddHandler lst.Scroll, Sub() lst.Invalidate()
+        AddHandler lst.MouseWheel, Sub() lst.Invalidate()
+        stats.SetColumnSpan(_summaryList, 2)
+        stats.Controls.Add(_summaryList, 0, 5)
 
         Dim div As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Margin = New Padding(0)}
         AddHandler div.Paint,
@@ -634,18 +625,14 @@ Public Class ReturnsPanelBuilder
     ' =========================================================================
     '  REFUND MATH  (single source of truth)
     ' =========================================================================
-    '  The restocking fee is quoted to the customer in whole pesos, but each
-    '  return_items row stores centavos. Computing the two independently made
-    '  returns.total_refund disagree with SUM(return_items.refund_amount) - the
-    '  refund handed over did not match its own itemised record.
+    '  The refund is what the customer paid for the units coming back. There
+    '  is no restocking fee (removed Dec 2026; returns.restocking_fee_pct is
+    '  still written, as 0, so old fee refunds keep reading back).
     '
-    '  So: the fee is rounded ONCE here, and the per-line refunds are derived
-    '  from that same figure, with the rounding remainder folded into the last
-    '  line. SUM(lines) = total_refund exactly, by construction.
-
-    Private Shared Function RestockFee(subtotal As Decimal) As Decimal
-        Return Decimal.Round(subtotal * (_restockPct / 100D), 0)
-    End Function
+    '  The total can still be trimmed by a few centavos (ProcessRefund caps it
+    '  at what is left to refund on the sale), so the per-line refunds are
+    '  derived from that one total with the rounding remainder folded into the
+    '  last line. SUM(lines) = total_refund exactly, by construction.
 
     ' What the selected units were paid for, to the centavo. UnitPrice is the
     ' unrounded paid price, so the sum is rounded here, once - every total on
@@ -661,14 +648,14 @@ Public Class ReturnsPanelBuilder
     End Function
 
     ' Per-line refund amounts, in the order of the list passed in, guaranteed to
-    ' sum to target (normally subtotal - RestockFee(subtotal)).
+    ' sum to target (normally the subtotal itself).
     Private Shared Function LineRefunds(sel As List(Of ReturnItem),
                                         Optional targetOverride As Decimal? = Nothing) As List(Of Decimal)
         Dim result As New List(Of Decimal)
         If sel Is Nothing OrElse sel.Count = 0 Then Return result
 
         Dim subtotal As Decimal = RefundSubtotal(sel)
-        Dim target As Decimal = If(targetOverride.HasValue, targetOverride.Value, subtotal - RestockFee(subtotal))
+        Dim target As Decimal = If(targetOverride.HasValue, targetOverride.Value, subtotal)
 
         If subtotal <= 0D Then
             For Each it In sel : result.Add(0D) : Next
@@ -697,14 +684,63 @@ Public Class ReturnsPanelBuilder
     Private Shared Sub Recalc()
         If _items Is Nothing Then Return
         Dim qty As Integer = _items.Sum(Function(i) i.SelectedQty)
-        Dim subtotal As Decimal = RefundSubtotal(_items)
-        Dim fee As Decimal = RestockFee(subtotal)
-        Dim total As Decimal = subtotal - fee
+        Dim total As Decimal = RefundSubtotal(_items)
 
         If _lblItems IsNot Nothing Then _lblItems.Text = qty.ToString()
-        If _lblSubtotal IsNot Nothing Then _lblSubtotal.Text = Fmt.Peso(subtotal)
-        If _lblFee IsNot Nothing Then _lblFee.Text = Fmt.Peso(fee)
+        If _lblMethod IsNot Nothing Then
+            _lblMethod.Text = If(_selectedRefundMethod = "", "—", MethodDisplay(_selectedRefundMethod))
+            _lblMethod.ForeColor = If(_selectedRefundMethod = "", Theme.N500, Theme.Brand800)
+        End If
         If _lblTotal IsNot Nothing Then _lblTotal.Text = Fmt.Peso(total)
+        If _summaryList IsNot Nothing Then
+            Dim lineCount As Integer = _items.Where(Function(i) i.SelectedQty > 0).Count()
+            _summaryList.AutoScrollMinSize = New Size(0, lineCount * SummaryLineH)
+            _summaryList.Invalidate()
+        End If
+    End Sub
+
+    ' ── Returned-lines list in the summary card ───────────────────────────────
+    ' Painted rather than built from controls: it is redrawn on every tick and
+    ' quantity change, and painting leaves nothing behind to dispose.
+    Private Shared ReadOnly SummaryLineH As Integer = Theme.Dense(40, 36)
+
+    Private Shared Sub PaintSummaryList(sender As Object, e As PaintEventArgs)
+        Dim p = CType(sender, Panel)
+        Dim g = e.Graphics
+        g.Clear(p.BackColor)
+        Dim sel = If(_items, New List(Of ReturnItem)).Where(Function(i) i.SelectedQty > 0).ToList()
+
+        If sel.Count = 0 Then
+            TextRenderer.DrawText(g, "No items ticked yet. Tick an item on the left to add it here.",
+                                  Theme.FontSmall, New Rectangle(0, 4, p.ClientSize.Width, 40), Theme.N500,
+                                  TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.WordBreak)
+            Return
+        End If
+
+        Dim y As Integer = p.AutoScrollPosition.Y
+        Dim w As Integer = p.ClientSize.Width
+        Dim amtW As Integer = 96
+        Dim half As Integer = SummaryLineH \ 2
+        For Each it In sel
+            If y + SummaryLineH >= 0 AndAlso y <= p.ClientSize.Height Then
+                ' Line 1: product name, refund amount on the right.
+                TextRenderer.DrawText(g, it.Name, Theme.FontBodyStrong,
+                                      New Rectangle(0, y + 2, w - amtW - 4, half), Theme.N900,
+                                      TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or
+                                      TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+                TextRenderer.DrawText(g, Fmt.Peso(LinePaid(it)), Theme.FontBodyStrong,
+                                      New Rectangle(w - amtW, y + 2, amtW, half), Theme.N900,
+                                      TextFormatFlags.Right Or TextFormatFlags.VerticalCenter)
+                ' Line 2: quantity at the paid unit price.
+                TextRenderer.DrawText(g, "Qty " & it.SelectedQty & " × " & Fmt.Peso(it.UnitPrice),
+                                      Theme.FontSmall, New Rectangle(0, y + half - 1, w, half - 2), Theme.N600,
+                                      TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
+                Using pen As New Pen(Theme.N100)
+                    g.DrawLine(pen, 0, y + SummaryLineH - 1, w, y + SummaryLineH - 1)
+                End Using
+            End If
+            y += SummaryLineH
+        Next
     End Sub
 
     ' =========================================================================
@@ -726,15 +762,15 @@ Public Class ReturnsPanelBuilder
     Private Shared Function BuildMethodBar() As Control
         Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .Padding = New Padding(0, Theme.S3, 0, 0)}
         Dim layout As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1,
+            .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1,
             .BackColor = Theme.Clear, .Margin = New Padding(0), .Padding = New Padding(0)
         }
-        ' Three methods: Store Credit was removed because nothing tracked a
-        ' credit balance, so a "store credit" refund gave the customer nothing
-        ' they could ever spend. The enum value stays in the database so old
-        ' refunds recorded that way still read back.
-        For i = 0 To 2
-            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F / 3))
+        ' Two methods. Store Credit was removed because nothing tracked a
+        ' credit balance, and Card Reversal (Dec 2026) because the store takes
+        ' no cards. Both enum values stay in the database so old refunds
+        ' recorded that way still read back.
+        For i = 0 To 1
+            layout.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 50.0F))
         Next
         layout.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
 
@@ -747,45 +783,70 @@ Public Class ReturnsPanelBuilder
         ' accountant's reports (which match on the method text) could not
         ' classify them. Only "Cash" ever round-tripped, because it happens to
         ' be spelled the same either way.
-        Dim btnCash = MakePayBtn("Cash", Icons.Calculator, 0, "Cash")
-        Dim btnCard = MakePayBtn("Card Reversal", Icons.Card, Theme.S2, "CardReversal")
-        Dim btnWallet = MakePayBtn("E-Wallet", Icons.Phone, Theme.S2, "EWallet")
+        _btnCash = MakePayBtn("Cash", Icons.Calculator, 0, "Cash")
+        _btnWallet = MakePayBtn("E-Wallet", Icons.Phone, Theme.S2, "EWallet")
 
-        ' Default highlight CASH
-        _activeMethodBtn = btnCash
-        btnCash.Kind = ButtonVariant.Primary
+        ' Nothing is selected until a receipt is looked up; LookupReceipt then
+        ' pre-selects the method the sale was paid with.
+        SelectMethod(_selectedRefundMethod)
 
-        layout.Controls.Add(btnCash, 0, 0)
-        layout.Controls.Add(btnCard, 1, 0)
-        layout.Controls.Add(btnWallet, 2, 0)
+        layout.Controls.Add(_btnCash, 0, 0)
+        layout.Controls.Add(_btnWallet, 1, 0)
 
         host.Controls.Add(layout)
         Return host
     End Function
 
     ''' <summary>
-    ''' One refund-method choice. The chosen method is the Primary button; the
-    ''' other two are Secondary, so the selection reads at a glance.
+    ''' One refund-method choice. The method name and its normal icon ride on
+    ''' Tag so SelectMethod can restore the icon when it is deselected.
     ''' </summary>
     Private Shared Function MakePayBtn(text As String, glyph As String, leftMargin As Integer,
                                        methodName As String) As AppButton
         Dim btn As New AppButton With {
             .Text = text, .Glyph = glyph, .Kind = ButtonVariant.Secondary, .ButtonSize = AppButtonSize.PosPay,
-            .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill
+            .Margin = New Padding(leftMargin, 0, 0, 0), .Dock = DockStyle.Fill,
+            .Tag = (methodName, glyph)
         }
         Tips.Set(btn, "Refund by " & MethodDisplay(methodName))
-
-        AddHandler btn.Click,
-            Sub()
-                _selectedRefundMethod = methodName
-                ' De-select old
-                If _activeMethodBtn IsNot Nothing Then _activeMethodBtn.Kind = ButtonVariant.Secondary
-                ' Highlight new
-                btn.Kind = ButtonVariant.Primary
-                _activeMethodBtn = btn
-            End Sub
-
+        AddHandler btn.Click, Sub() SelectMethod(methodName)
         Return btn
+    End Function
+
+    ''' <summary>
+    ''' Makes methodName ("Cash", "EWallet", or "" for none) the refund method.
+    ''' The chosen button turns solid brand with a check mark in place of its
+    ''' icon; the other stays outlined. The summary card repeats the choice.
+    ''' </summary>
+    Private Shared Sub SelectMethod(methodName As String)
+        _selectedRefundMethod = If(methodName, "")
+        For Each b In {_btnCash, _btnWallet}
+            If b Is Nothing Then Continue For
+            Dim info = CType(b.Tag, (method As String, glyph As String))
+            Dim isSel As Boolean = (info.method = _selectedRefundMethod)
+            b.Kind = If(isSel, ButtonVariant.Primary, ButtonVariant.Secondary)
+            b.Glyph = If(isSel, Icons.Check, info.glyph)
+            b.AccessibleName = b.Text & If(isSel, " (selected)", "")
+        Next
+        Recalc()
+    End Sub
+
+    ''' <summary>
+    ''' The refund method that matches how a sale was paid: e-wallet sales are
+    ''' refunded to the e-wallet; cash and cheque sales (a cheque is never
+    ''' "reversed" at the counter) are refunded in cash.
+    ''' </summary>
+    Private Shared Function RefundMethodForSale(methodType As String, methodName As String) As String
+        Dim t As String = If(methodType, "").Trim()
+        If t <> "" Then
+            Return If(t.Equals("Reference", StringComparison.OrdinalIgnoreCase), "EWallet", "Cash")
+        End If
+        ' Un-migrated database (no payment_methods.type): judge by the name.
+        Dim n As String = If(methodName, "").Trim().ToLowerInvariant()
+        If n = "" Then Return "Cash"
+        If n.Contains("cash") AndAlso Not n.Contains("gcash") Then Return "Cash"
+        If n.Contains("cheque") OrElse n.Contains("check") Then Return "Cash"
+        Return "EWallet"
     End Function
 
     ' =========================================================================
@@ -865,14 +926,21 @@ Public Class ReturnsPanelBuilder
         Dim newItems As New List(Of ReturnItem)
         Dim foundSaleId As Integer = 0
         Dim foundSaleNo As String = ""
+        Dim saleMethodType As String = ""
+        Dim saleMethodName As String = ""
 
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                ' payment_methods.type arrived with a migration; without it the
+                ' method is judged by its name (RefundMethodForSale).
+                Dim hasType As Boolean = SupplierPayments.ColumnExists(conn, "payment_methods", "type")
                 Using cmd As New MySqlCommand(
                     "SELECT s.sale_id, s.sale_no, s.sale_datetime, " &
-                    "si.sale_item_id, si.product_id, si.qty, si.unit_price, " &
+                    "si.sale_item_id, si.product_id, si.qty, si.unit_price, si.line_total, " &
                     "s.total AS sale_total, " &
+                    "pm.name AS method_name, " &
+                    If(hasType, "pm.type", "NULL") & " AS method_type, " &
                     "(SELECT SUM(si2.line_total) FROM sale_items si2 " &
                     "  WHERE si2.sale_id = s.sale_id) AS lines_total, " &
                     "(si.qty - COALESCE(r.returned_qty, 0)) AS returnable_qty, " &
@@ -880,6 +948,7 @@ Public Class ReturnsPanelBuilder
                     "FROM sales s " &
                     "JOIN sale_items si ON s.sale_id=si.sale_id " &
                     "JOIN products p ON si.product_id=p.product_id " &
+                    "LEFT JOIN payment_methods pm ON pm.method_id = s.method_id " &
                     "LEFT JOIN (SELECT sale_item_id, SUM(qty_returned) AS returned_qty " &
                     "           FROM return_items GROUP BY sale_item_id) r " &
                     "       ON r.sale_item_id = si.sale_item_id " &
@@ -892,6 +961,8 @@ Public Class ReturnsPanelBuilder
                             If foundSaleId = 0 Then
                                 foundSaleId = CInt(rdr("sale_id"))
                                 foundSaleNo = rdr("sale_no").ToString()
+                                saleMethodName = If(IsDBNull(rdr("method_name")), "", rdr("method_name").ToString())
+                                saleMethodType = If(IsDBNull(rdr("method_type")), "", rdr("method_type").ToString())
                             End If
                             Dim colorHex As String = If(IsDBNull(rdr("color_hex")), "", rdr("color_hex").ToString().Trim())
                             Dim swatch As Color = Theme.N350
@@ -900,9 +971,16 @@ Public Class ReturnsPanelBuilder
                             Catch : End Try
 
                             ' What was actually PAID per unit, not the shelf
-                            ' price - see StoreSettings.PaidUnitPrice.
+                            ' price - see StoreSettings.PaidUnitPrice. The line's
+                            ' own total / qty is the base, so a price changed on
+                            ' that line is honoured; the sale-level discount
+                            ' (promo, Senior/PWD) then comes from total / lines.
+                            Dim lineQty As Integer = CInt(rdr("qty"))
+                            Dim lineBase As Decimal = If(lineQty > 0 AndAlso Not IsDBNull(rdr("line_total")),
+                                                         CDec(rdr("line_total")) / lineQty,
+                                                         CDec(rdr("unit_price")))
                             Dim paidUnit As Decimal = StoreSettings.PaidUnitPrice(
-                                CDec(rdr("unit_price")),
+                                lineBase,
                                 CDec(rdr("sale_total")),
                                 If(IsDBNull(rdr("lines_total")), 0D, CDec(rdr("lines_total"))))
 
@@ -935,10 +1013,14 @@ Public Class ReturnsPanelBuilder
                 "Check the number on the receipt. Voided and fully refunded sales cannot be returned.", Icons.Search))
             If _lblLoaded IsNot Nothing Then _lblLoaded.Text = ""
             If _receiptBox IsNot Nothing Then _receiptBox.ErrorText = "No completed sale with that number."
+            SelectMethod("")
         Else
             _saleId = foundSaleId
             _saleNo = foundSaleNo
             _items = newItems
+            ' Refund the way the customer paid (cheque sales -> Cash); the
+            ' cashier can still pick the other method.
+            SelectMethod(RefundMethodForSale(saleMethodType, saleMethodName))
 
             For Each it In _items
                 _rowsHost.Controls.Add(BuildReturnRow(it))
@@ -949,7 +1031,10 @@ Public Class ReturnsPanelBuilder
             Next
 
             If _lblLoaded IsNot Nothing Then
-                _lblLoaded.Text = "Loaded #" & _saleNo & "  ·  " & newItems.Count & " item(s)"
+                ' Say how the sale was paid, so the pre-selected refund method
+                ' is explained rather than a guess the cashier has to trust.
+                _lblLoaded.Text = "Loaded #" & _saleNo & "  ·  " & newItems.Count & " item(s)" &
+                    If(saleMethodName = "", "", "  ·  paid by " & saleMethodName)
             End If
         End If
 
@@ -991,24 +1076,36 @@ Public Class ReturnsPanelBuilder
 
         Dim selectedItems = _items.Where(Function(i) i.SelectedQty > 0).ToList()
         If selectedItems.Count = 0 Then
-            AppModal.Show("Select at least one item to return.", "Nothing Selected",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
+            AppModal.Show("No items are ticked for return." & vbCrLf & vbCrLf &
+                          "Tick each item the customer is bringing back and set its quantity, then press Process Refund again.",
+                          "Nothing Selected", MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
         End If
 
-        Dim subtotal As Decimal = RefundSubtotal(selectedItems)
-        Dim fee As Decimal = RestockFee(subtotal)
-        Dim totalRefund As Decimal = subtotal - fee
+        If _selectedRefundMethod <> "Cash" AndAlso _selectedRefundMethod <> "EWallet" Then
+            AppModal.Show("No refund method is selected." & vbCrLf & vbCrLf &
+                          "Choose Cash or E-Wallet below the item list, then press Process Refund again.",
+                          "Choose a Refund Method", MessageBoxButtons.OK, MessageBoxIcon.Warning) : Return
+        End If
+
+        Dim totalRefund As Decimal = RefundSubtotal(selectedItems)
         Dim reason As String = If(_reasonIdx >= 0 AndAlso _reasonIdx < ReturnReasons.Length,
                                    ReturnReasons(_reasonIdx), "Other")
+
+        ' An e-wallet refund is a transfer the cashier sends from the store's
+        ' wallet; its reference number is what proves it was sent.
+        Dim walletRef As String = ""
+        If _selectedRefundMethod = "EWallet" Then
+            walletRef = AskWalletReference(totalRefund)
+            If walletRef Is Nothing Then Return
+        End If
 
         ' Confirm
         Dim msg As String =
             $"Refund Summary:{vbCrLf}" &
             $"  Receipt:   #{_saleNo}{vbCrLf}" &
-            $"  Items:      {selectedItems.Count}{vbCrLf}" &
-            $"  Subtotal:  {Fmt.Peso(subtotal)}{vbCrLf}" &
-            $"  Fee:        {Fmt.Peso(fee)}{vbCrLf}" &
+            $"  Items:      {selectedItems.Sum(Function(i) i.SelectedQty)} unit(s), {selectedItems.Count} line(s){vbCrLf}" &
             $"  Method:    {MethodDisplay(_selectedRefundMethod)}{vbCrLf}" &
+            If(walletRef = "", "", $"  Reference: {walletRef}{vbCrLf}") &
             $"  TOTAL:     {Fmt.Peso(totalRefund)}{vbCrLf}{vbCrLf}" &
             "Process this refund?"
 
@@ -1030,195 +1127,42 @@ Public Class ReturnsPanelBuilder
         Dim committed As Boolean = False
 
         Try
-            Using conn = Db.GetConnection()
-                conn.Open()
-                Dim tx = conn.BeginTransaction()
-                Try
-                    ' 0. Re-check what is still returnable, with the sale row locked.
-                    '    The list on screen was read before the confirmation dialog,
-                    '    so a refund raised on another till in between would let the
-                    '    same units be refunded twice and restocked twice.
-                    Using cmd As New MySqlCommand(
-                        "SELECT status FROM sales WHERE sale_id = @sid FOR UPDATE", conn, tx)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        Dim st = cmd.ExecuteScalar()
-                        If st Is Nothing OrElse IsDBNull(st) Then
-                            Throw New Exception("That sale no longer exists.")
-                        End If
-                        Dim liveStatus As String = st.ToString()
-                        If liveStatus <> "Completed" AndAlso liveStatus <> "Partially Refunded" Then
-                            Throw New Exception("Sale #" & _saleNo & " is now marked '" & liveStatus &
-                                                "' and can no longer be refunded.")
-                        End If
-                    End Using
+            Dim lineAmounts As List(Of Decimal) =
+                CommitRefund(_saleId, _saleNo, selectedItems, _selectedRefundMethod, walletRef,
+                             reason, returnNo, totalRefund)
+            committed = True
 
-                    For Each chk In selectedItems
-                        Dim stillReturnable As Integer
-                        Using cmd As New MySqlCommand(
-                            "SELECT si.qty - COALESCE(SUM(ri.qty_returned), 0) " &
-                            "FROM sale_items si " &
-                            "LEFT JOIN return_items ri ON ri.sale_item_id = si.sale_item_id " &
-                            "WHERE si.sale_item_id = @siid GROUP BY si.sale_item_id, si.qty", conn, tx)
-                            cmd.Parameters.AddWithValue("@siid", chk.SaleItemId)
-                            Dim o = cmd.ExecuteScalar()
-                            stillReturnable = If(o Is Nothing OrElse IsDBNull(o), 0, Convert.ToInt32(o))
-                        End Using
-                        If chk.SelectedQty > stillReturnable Then
-                            Throw New Exception(
-                                chk.Name & " has already been refunded elsewhere." & vbCrLf &
-                                "Requested " & chk.SelectedQty & ", only " & stillReturnable &
-                                " still returnable. Re-scan the receipt and try again.")
-                        End If
-                    Next
+            ' Refunds move cash out of the drawer; without this the log
+            ' showed the sale but never the money going back.
+            Dim logLine As String =
+                returnNo & " against " & _saleNo & " — " &
+                ChrW(8369) & totalRefund.ToString("N2") &
+                " via " & MethodDisplay(_selectedRefundMethod) &
+                If(walletRef = "", "", " ref " & walletRef) &
+                If(reason = "", "", " (" & reason & ")") &
+                " | Approved by: " & approval.AdminName & " | Note: " & approval.Reason
+            If logLine.Length > 255 Then logLine = logLine.Substring(0, 255)
+            ActivityLog.Record("SALE_REFUND", "sale", CInt(_saleId), logLine)
 
-                    ' Never pay out more than the sale took in. Per-unit paid
-                    ' prices are exact, but each refund rounds to the centavo, so
-                    ' several partial refunds of one sale can drift a few centavos
-                    ' over. That drift is trimmed; anything bigger means the
-                    ' figures are wrong and the refund is refused.
-                    Dim remaining As Decimal
-                    Using cmd As New MySqlCommand(
-                        "SELECT s.total - COALESCE((SELECT SUM(r.total_refund) FROM returns r " &
-                        "                           WHERE r.sale_id = s.sale_id), 0) " &
-                        "FROM sales s WHERE s.sale_id = @sid", conn, tx)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        remaining = Convert.ToDecimal(cmd.ExecuteScalar())
-                    End Using
-                    If totalRefund > remaining Then
-                        If totalRefund - remaining > 0.05D Then
-                            Throw New Exception(
-                                "This refund (" & ChrW(8369) & totalRefund.ToString("N2") & ") is more than is left " &
-                                "to refund on sale #" & _saleNo & " (" & ChrW(8369) & Math.Max(0D, remaining).ToString("N2") & ")." &
-                                vbCrLf & "Re-scan the receipt and try again.")
-                        End If
-                        totalRefund = Math.Max(0D, remaining)
-                    End If
+            ' Snapshot for PRINT SLIP before the screen resets.
+            _lastRtnNo = returnNo
+            _lastRtnSaleNo = _saleNo
+            _lastRtnMethod = _selectedRefundMethod
+            _lastRtnRef = walletRef
+            _lastRtnReason = reason
+            _lastRtnTotal = totalRefund
+            _lastRtnAt = DateTime.Now
+            _lastRtnLines.Clear()
+            For snapIdx = 0 To selectedItems.Count - 1
+                _lastRtnLines.Add((selectedItems(snapIdx).Name,
+                                   selectedItems(snapIdx).SelectedQty,
+                                   lineAmounts(snapIdx)))
+            Next
 
-                    ' 1. INSERT into returns
-                    Dim returnId As Integer
-                    Using cmd As New MySqlCommand(
-                        "INSERT INTO returns (return_no, sale_id, processed_by, return_datetime, " &
-                        "reason, refund_method, restocking_fee_pct, total_refund) " &
-                        "VALUES (@rno, @sid, @uid, NOW(), @reason, @method, @feePct, @total)", conn, tx)
-                        cmd.Parameters.AddWithValue("@rno", returnNo)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                        cmd.Parameters.AddWithValue("@reason", reason)
-                        cmd.Parameters.AddWithValue("@method", _selectedRefundMethod)
-                        cmd.Parameters.AddWithValue("@feePct", _restockPct)
-                        cmd.Parameters.AddWithValue("@total", totalRefund)
-                        cmd.ExecuteNonQuery()
-                    End Using
-
-                    ' Get the new return_id
-                    Using cmd As New MySqlCommand("SELECT LAST_INSERT_ID()", conn, tx)
-                        returnId = CInt(cmd.ExecuteScalar())
-                    End Using
-
-                    ' 2. For each selected item: INSERT return_items + restore stock
-                    Dim lineAmounts = LineRefunds(selectedItems, totalRefund)
-                    For itemIdx = 0 To selectedItems.Count - 1
-                        Dim it = selectedItems(itemIdx)
-                        Dim refundAmt As Decimal = lineAmounts(itemIdx)
-
-                        Using cmd As New MySqlCommand(
-                            "INSERT INTO return_items (return_id, sale_item_id, qty_returned, refund_amount) " &
-                            "VALUES (@rid, @siid, @qty, @amt)", conn, tx)
-                            cmd.Parameters.AddWithValue("@rid", returnId)
-                            cmd.Parameters.AddWithValue("@siid", it.SaleItemId)
-                            cmd.Parameters.AddWithValue("@qty", it.SelectedQty)
-                            cmd.Parameters.AddWithValue("@amt", refundAmt)
-                            cmd.ExecuteNonQuery()
-                        End Using
-
-                        ' Restore stock
-                        Using cmd As New MySqlCommand(
-                            "UPDATE products SET stock_qty=stock_qty+@qty WHERE product_id=@pid", conn, tx)
-                            cmd.Parameters.AddWithValue("@qty", it.SelectedQty)
-                            cmd.Parameters.AddWithValue("@pid", it.ProductId)
-                            cmd.ExecuteNonQuery()
-                        End Using
-
-                        ' Log the stock movement for the audit trail (mirrors Sale / Void)
-                        Using cmd As New MySqlCommand(
-                            "INSERT INTO stock_movements (product_id, user_id, movement_type, qty_change, reference_type, reference_id, note, created_at) " &
-                            "VALUES (@pid, @uid, 'Adjustment', @qc, 'return', @rid, 'Return of sale', NOW())", conn, tx)
-                            cmd.Parameters.AddWithValue("@pid", it.ProductId)
-                            cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                            cmd.Parameters.AddWithValue("@qc", it.SelectedQty)
-                            cmd.Parameters.AddWithValue("@rid", returnId)
-                            cmd.ExecuteNonQuery()
-                        End Using
-                    Next
-
-                    ' Mark the sale Refunded (all units returned) or Partially Refunded.
-                    ' The just-inserted return_items rows are visible in this same transaction.
-                    Dim soldQty As Integer = 0
-                    Using cmd As New MySqlCommand(
-                        "SELECT COALESCE(SUM(qty),0) FROM sale_items WHERE sale_id=@sid", conn, tx)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        soldQty = CInt(cmd.ExecuteScalar())
-                    End Using
-                    Dim returnedQty As Integer = 0
-                    Using cmd As New MySqlCommand(
-                        "SELECT COALESCE(SUM(ri.qty_returned),0) FROM return_items ri " &
-                        "JOIN sale_items si ON ri.sale_item_id=si.sale_item_id " &
-                        "WHERE si.sale_id=@sid", conn, tx)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        returnedQty = CInt(cmd.ExecuteScalar())
-                    End Using
-                    Dim newStatus As String = If(returnedQty >= soldQty, "Refunded", "Partially Refunded")
-                    Using cmd As New MySqlCommand(
-                        "UPDATE sales SET status=@st WHERE sale_id=@sid", conn, tx)
-                        cmd.Parameters.AddWithValue("@st", newStatus)
-                        cmd.Parameters.AddWithValue("@sid", _saleId)
-                        cmd.ExecuteNonQuery()
-                    End Using
-
-                    tx.Commit()
-                    committed = True
-
-                    ' Refunds move cash out of the drawer; without this the log
-                    ' showed the sale but never the money going back.
-                    Dim logLine As String =
-                        returnNo & " against " & _saleNo & " — " &
-                        ChrW(8369) & totalRefund.ToString("N2") &
-                        " via " & MethodDisplay(_selectedRefundMethod) &
-                        If(reason = "", "", " (" & reason & ")") &
-                        " | Approved by: " & approval.AdminName & " | Note: " & approval.Reason
-                    If logLine.Length > 255 Then logLine = logLine.Substring(0, 255)
-                    ActivityLog.Record("SALE_REFUND", "sale", CInt(_saleId), logLine)
-
-                    ' Snapshot for PRINT SLIP before the screen resets.
-                    _lastRtnNo = returnNo
-                    _lastRtnSaleNo = _saleNo
-                    _lastRtnMethod = _selectedRefundMethod
-                    _lastRtnReason = reason
-                    _lastRtnFeePct = _restockPct
-                    _lastRtnSubtotal = subtotal
-                    _lastRtnFee = fee
-                    _lastRtnTotal = totalRefund
-                    _lastRtnAt = DateTime.Now
-                    _lastRtnLines.Clear()
-                    For snapIdx = 0 To selectedItems.Count - 1
-                        _lastRtnLines.Add((selectedItems(snapIdx).Name,
-                                           selectedItems(snapIdx).SelectedQty,
-                                           lineAmounts(snapIdx)))
-                    Next
-
-                    ' Reset the screen, then confirm with a toast (a modal here only
-                    ' added a click between refunds).
-                    LoadReturns(_mainContainer)
-                    Toast.Success(_mainContainer, "Refund " & returnNo & " processed. " & Fmt.Peso(totalRefund) & " refunded.")
-
-                Catch exInner As Exception
-                    ' Only roll back work that is still open. Once the commit has
-                    ' landed the refund is final, and rolling back here would throw
-                    ' over it and report a successful refund as a failure.
-                    If Not committed Then tx.Rollback()
-                    Throw
-                End Try
-            End Using
+            ' Reset the screen, then confirm with a toast (a modal here only
+            ' added a click between refunds).
+            LoadReturns(_mainContainer)
+            Toast.Success(_mainContainer, "Refund " & returnNo & " processed. " & Fmt.Peso(totalRefund) & " refunded.")
 
         Catch ex As Exception
             If committed Then
@@ -1238,6 +1182,225 @@ Public Class ReturnsPanelBuilder
     End Sub
 
     ' =========================================================================
+    '  DB — SAVE A REFUND  (one InnoDB transaction; no UI)
+    ' =========================================================================
+    ''' <summary>
+    ''' Saves an approved refund: re-checks what is still returnable with the
+    ''' sale locked, writes returns + return_items, restores stock and sets the
+    ''' sale's status. Throws (after rolling back) when anything fails.
+    ''' </summary>
+    ''' <param name="method">Stored refund_method: "Cash" or "EWallet".</param>
+    ''' <param name="walletRef">Digits-only e-wallet reference, or "" for Cash.</param>
+    ''' <param name="totalRefund">In: the refund. Out: the same, or trimmed by
+    ''' a few centavos to what is left to refund on the sale.</param>
+    ''' <returns>The per-line refund amounts, in the order of selectedItems.</returns>
+    ''' <remarks>
+    ''' Kept free of dialogs so the money path can be tested on its own. The
+    ''' caller does the confirmation, Admin approval and activity log.
+    ''' </remarks>
+    Friend Shared Function CommitRefund(saleId As Integer, saleNo As String,
+                                        selectedItems As List(Of ReturnItem),
+                                        method As String, walletRef As String,
+                                        reason As String, returnNo As String,
+                                        ByRef totalRefund As Decimal) As List(Of Decimal)
+        Dim committed As Boolean = False
+        Using conn = Db.GetConnection()
+            conn.Open()
+            ' returns.refund_reference arrived with migration 26; an older
+            ' database saves the refund without it (the reference is still in
+            ' the activity log).
+            Dim hasRefCol As Boolean = SupplierPayments.ColumnExists(conn, "returns", "refund_reference")
+            Dim tx = conn.BeginTransaction()
+            Try
+                ' 0. Re-check what is still returnable, with the sale row locked.
+                '    The list on screen was read before the confirmation dialog,
+                '    so a refund raised on another till in between would let the
+                '    same units be refunded twice and restocked twice.
+                Using cmd As New MySqlCommand(
+                    "SELECT status FROM sales WHERE sale_id = @sid FOR UPDATE", conn, tx)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    Dim st = cmd.ExecuteScalar()
+                    If st Is Nothing OrElse IsDBNull(st) Then
+                        Throw New Exception("That sale no longer exists.")
+                    End If
+                    Dim liveStatus As String = st.ToString()
+                    If liveStatus <> "Completed" AndAlso liveStatus <> "Partially Refunded" Then
+                        Throw New Exception("Sale #" & saleNo & " is now marked '" & liveStatus &
+                                            "' and can no longer be refunded.")
+                    End If
+                End Using
+
+                For Each chk In selectedItems
+                    If chk.SelectedQty < 1 Then
+                        Throw New Exception(chk.Name & ": the return quantity must be at least 1.")
+                    End If
+                    Dim stillReturnable As Integer
+                    Using cmd As New MySqlCommand(
+                        "SELECT si.qty - COALESCE(SUM(ri.qty_returned), 0) " &
+                        "FROM sale_items si " &
+                        "LEFT JOIN return_items ri ON ri.sale_item_id = si.sale_item_id " &
+                        "WHERE si.sale_item_id = @siid GROUP BY si.sale_item_id, si.qty", conn, tx)
+                        cmd.Parameters.AddWithValue("@siid", chk.SaleItemId)
+                        Dim o = cmd.ExecuteScalar()
+                        stillReturnable = If(o Is Nothing OrElse IsDBNull(o), 0, Convert.ToInt32(o))
+                    End Using
+                    If chk.SelectedQty > stillReturnable Then
+                        Throw New Exception(
+                            chk.Name & " has already been refunded elsewhere." & vbCrLf &
+                            "Requested " & chk.SelectedQty & ", only " & stillReturnable &
+                            " still returnable. Re-scan the receipt and try again.")
+                    End If
+                Next
+
+                ' Never pay out more than the sale took in. Per-unit paid
+                ' prices are exact, but each refund rounds to the centavo, so
+                ' several partial refunds of one sale can drift a few centavos
+                ' over. That drift is trimmed; anything bigger means the
+                ' figures are wrong and the refund is refused.
+                Dim remaining As Decimal
+                Using cmd As New MySqlCommand(
+                    "SELECT s.total - COALESCE((SELECT SUM(r.total_refund) FROM returns r " &
+                    "                           WHERE r.sale_id = s.sale_id), 0) " &
+                    "FROM sales s WHERE s.sale_id = @sid", conn, tx)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    remaining = Convert.ToDecimal(cmd.ExecuteScalar())
+                End Using
+                If totalRefund > remaining Then
+                    If totalRefund - remaining > 0.05D Then
+                        Throw New Exception(
+                            "This refund (" & ChrW(8369) & totalRefund.ToString("N2") & ") is more than is left " &
+                            "to refund on sale #" & saleNo & " (" & ChrW(8369) & Math.Max(0D, remaining).ToString("N2") & ")." &
+                            vbCrLf & "Re-scan the receipt and try again.")
+                    End If
+                    totalRefund = Math.Max(0D, remaining)
+                End If
+
+                ' 1. INSERT into returns
+                Dim returnId As Integer
+                ' restocking_fee_pct is always 0 now; refund_reference holds the
+                ' e-wallet transfer number and is NULL for cash.
+                Using cmd As New MySqlCommand(
+                    "INSERT INTO returns (return_no, sale_id, processed_by, return_datetime, " &
+                    "reason, refund_method, " & If(hasRefCol, "refund_reference, ", "") &
+                    "restocking_fee_pct, total_refund) " &
+                    "VALUES (@rno, @sid, @uid, NOW(), @reason, @method, " & If(hasRefCol, "@ref, ", "") &
+                    "0, @total)", conn, tx)
+                    cmd.Parameters.AddWithValue("@rno", returnNo)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
+                    cmd.Parameters.AddWithValue("@reason", reason)
+                    cmd.Parameters.AddWithValue("@method", method)
+                    If hasRefCol Then
+                        cmd.Parameters.AddWithValue("@ref",
+                            If(method = "EWallet" AndAlso Not String.IsNullOrEmpty(walletRef),
+                               CObj(walletRef), DBNull.Value))
+                    End If
+                    cmd.Parameters.AddWithValue("@total", totalRefund)
+                    cmd.ExecuteNonQuery()
+                End Using
+
+                ' Get the new return_id
+                Using cmd As New MySqlCommand("SELECT LAST_INSERT_ID()", conn, tx)
+                    returnId = CInt(cmd.ExecuteScalar())
+                End Using
+
+                ' 2. For each selected item: INSERT return_items + restore stock
+                Dim lineAmounts = LineRefunds(selectedItems, totalRefund)
+                For itemIdx = 0 To selectedItems.Count - 1
+                    Dim it = selectedItems(itemIdx)
+                    Dim refundAmt As Decimal = lineAmounts(itemIdx)
+
+                    Using cmd As New MySqlCommand(
+                        "INSERT INTO return_items (return_id, sale_item_id, qty_returned, refund_amount) " &
+                        "VALUES (@rid, @siid, @qty, @amt)", conn, tx)
+                        cmd.Parameters.AddWithValue("@rid", returnId)
+                        cmd.Parameters.AddWithValue("@siid", it.SaleItemId)
+                        cmd.Parameters.AddWithValue("@qty", it.SelectedQty)
+                        cmd.Parameters.AddWithValue("@amt", refundAmt)
+                        cmd.ExecuteNonQuery()
+                    End Using
+
+                    ' Restore stock
+                    Using cmd As New MySqlCommand(
+                        "UPDATE products SET stock_qty=stock_qty+@qty WHERE product_id=@pid", conn, tx)
+                        cmd.Parameters.AddWithValue("@qty", it.SelectedQty)
+                        cmd.Parameters.AddWithValue("@pid", it.ProductId)
+                        cmd.ExecuteNonQuery()
+                    End Using
+
+                    ' Log the stock movement for the audit trail (mirrors Sale / Void)
+                    Using cmd As New MySqlCommand(
+                        "INSERT INTO stock_movements (product_id, user_id, movement_type, qty_change, reference_type, reference_id, note, created_at) " &
+                        "VALUES (@pid, @uid, 'Adjustment', @qc, 'return', @rid, 'Return of sale', NOW())", conn, tx)
+                        cmd.Parameters.AddWithValue("@pid", it.ProductId)
+                        cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
+                        cmd.Parameters.AddWithValue("@qc", it.SelectedQty)
+                        cmd.Parameters.AddWithValue("@rid", returnId)
+                        cmd.ExecuteNonQuery()
+                    End Using
+                Next
+
+                ' Mark the sale Refunded (all units returned) or Partially Refunded.
+                ' The just-inserted return_items rows are visible in this same transaction.
+                Dim soldQty As Integer = 0
+                Using cmd As New MySqlCommand(
+                    "SELECT COALESCE(SUM(qty),0) FROM sale_items WHERE sale_id=@sid", conn, tx)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    soldQty = CInt(cmd.ExecuteScalar())
+                End Using
+                Dim returnedQty As Integer = 0
+                Using cmd As New MySqlCommand(
+                    "SELECT COALESCE(SUM(ri.qty_returned),0) FROM return_items ri " &
+                    "JOIN sale_items si ON ri.sale_item_id=si.sale_item_id " &
+                    "WHERE si.sale_id=@sid", conn, tx)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    returnedQty = CInt(cmd.ExecuteScalar())
+                End Using
+                Dim newStatus As String = If(returnedQty >= soldQty, "Refunded", "Partially Refunded")
+                Using cmd As New MySqlCommand(
+                    "UPDATE sales SET status=@st WHERE sale_id=@sid", conn, tx)
+                    cmd.Parameters.AddWithValue("@st", newStatus)
+                    cmd.Parameters.AddWithValue("@sid", saleId)
+                    cmd.ExecuteNonQuery()
+                End Using
+
+                tx.Commit()
+                committed = True
+                Return lineAmounts
+
+            Catch
+                ' Only roll back work that is still open. Once the commit has
+                ' landed the refund is final, and rolling back here would throw
+                ' over it and report a successful refund as a failure.
+                If Not committed Then tx.Rollback()
+                Throw
+            End Try
+        End Using
+    End Function
+
+    ' Asks for the e-wallet transfer's reference number: digits only, the same
+    ' 6-20 digits a sale's E-Wallet payment takes. Spaces and dashes copied
+    ' from a phone screen are dropped. Returns Nothing if the cashier cancels.
+    Private Shared Function AskWalletReference(amount As Decimal) As String
+        Dim lead As String = "Send " & Fmt.Peso(amount) & " to the customer's e-wallet, then enter the " &
+                             "transfer's reference number (digits only, " &
+                             PaymentPromptModal.RefMinDigits & "–" & PaymentPromptModal.RefMaxDigits & ")."
+        Dim message As String = lead
+        Dim typed As String = ""
+        Do
+            Dim raw As String = AppModal.Prompt(message, "E-Wallet Refund Reference", typed,
+                                                "e.g. 1234567890", "Continue",
+                                                "Enter the reference number.")
+            If raw Is Nothing Then Return Nothing
+            typed = raw.Trim()
+            Dim cleaned As String = typed.Replace(" ", "").Replace("-", "")
+            If PaymentPromptModal.IsValidDigitRef(cleaned) Then Return cleaned
+            message = lead & vbCrLf & vbCrLf & "“" & typed & "” is not valid: use digits only, " &
+                      PaymentPromptModal.RefMinDigits & " to " & PaymentPromptModal.RefMaxDigits & " of them."
+        Loop
+    End Function
+
+    ' =========================================================================
     '  PRINT SLIP — reprint the last processed refund, or preview the current
     '  selection if no refund has been processed yet this session.
     ' =========================================================================
@@ -1251,8 +1414,8 @@ Public Class ReturnsPanelBuilder
             Dim slip As New ReceiptDocs.RefundSlip With {
                 .ReturnNo = _lastRtnNo, .SaleNo = _lastRtnSaleNo, .At = _lastRtnAt,
                 .ProcessedBy = Session.CurrentFullName, .Reason = _lastRtnReason,
-                .Method = _lastRtnMethod, .FeePct = _lastRtnFeePct,
-                .Subtotal = _lastRtnSubtotal, .Fee = _lastRtnFee, .Total = _lastRtnTotal}
+                .Method = _lastRtnMethod, .Reference = _lastRtnRef,
+                .Subtotal = _lastRtnTotal, .Total = _lastRtnTotal}
             For Each it In _lastRtnLines
                 slip.Lines.Add((it.name, it.qty, it.amt))
             Next
@@ -1260,22 +1423,19 @@ Public Class ReturnsPanelBuilder
         ElseIf _saleId > 0 AndAlso _items IsNot Nothing AndAlso _items.Any(Function(i) i.SelectedQty > 0) Then
             ' Draft preview of the current selection (not yet processed).
             Dim sel = _items.Where(Function(i) i.SelectedQty > 0).ToList()
-            Dim subtotal As Decimal = RefundSubtotal(sel)
-            Dim fee As Decimal = RestockFee(subtotal)
+            Dim total As Decimal = RefundSubtotal(sel)
             lines.Add(New ReceiptPrinter.RLine("** DRAFT — NOT PROCESSED **", , ReceiptPrinter.LineStyle.Muted))
             lines.Add(New ReceiptPrinter.RLine("Orig. Receipt:", _saleNo))
-            lines.Add(New ReceiptPrinter.RLine("Method:", MethodDisplay(_selectedRefundMethod)))
+            lines.Add(New ReceiptPrinter.RLine("Method:",
+                If(_selectedRefundMethod = "", "(not chosen)", MethodDisplay(_selectedRefundMethod))))
             lines.Add(ReceiptPrinter.Divider())
             For Each it In sel
                 lines.Add(New ReceiptPrinter.RLine(it.Name, "", ReceiptPrinter.LineStyle.Bold))
                 lines.Add(New ReceiptPrinter.RLine("  qty " & it.SelectedQty.ToString(),
                                                    "₱ " & LinePaid(it).ToString("N2")))
             Next
-            lines.Add(ReceiptPrinter.Divider())
-            lines.Add(New ReceiptPrinter.RLine("Subtotal", "₱ " & subtotal.ToString("N2")))
-            If fee > 0 Then lines.Add(New ReceiptPrinter.RLine("Restocking fee", "− ₱ " & fee.ToString("N2")))
             lines.Add(ReceiptPrinter.DoubleDivider())
-            lines.Add(ReceiptPrinter.Total("REFUND", "₱ " & (subtotal - fee).ToString("N2")))
+            lines.Add(ReceiptPrinter.Total("REFUND", "₱ " & total.ToString("N2")))
             lines.Add(ReceiptPrinter.DoubleDivider())
         Else
             AppModal.Show("Process a refund or select items first.",
