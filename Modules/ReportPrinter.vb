@@ -148,17 +148,11 @@ Public Class ReportPrinter
     Private Shared ReadOnly RuleLight As Color = Theme.PrintRuleLight   ' minor separators
     Private Shared ReadOnly ReportFont As String = "Times New Roman"
 
-    ' ── BRAND PALETTE — used only for the Preview window chrome (title bar,
-    '    Print button), so it matches the Paint Store app's mint theme. ─────
-    Private Shared ReadOnly BrandDark As Color = Theme.Dark  ' title bar / button (rest state)
-    Private Shared ReadOnly BrandDeep As Color = Theme.Deep  ' button hover
-    Private Shared ReadOnly BrandPrimary As Color = Theme.Primary  ' button pressed
-
     ' ── ENTRY POINT ──────────────────────────────────────────────────────
     ' NOTE on the "Print" button: it reuses this same PrintDocument/OnPrintPage
     ' drawing routine that renders the on-screen preview, so the header and
     ' the grayscale palette are guaranteed to be identical between preview and
-    ' the physical printout. The dark title bar you see in the preview window
+    ' the physical printout. The header band you see in the preview window
     ' ("Income Statement") is WinForms chrome on the PreviewForm itself — it
     ' is never part of the drawn page and is not sent to the printer.
     ' What the preview window offers once the user has looked the report over.
@@ -606,23 +600,39 @@ Public Class ReportPrinter
             Me.BackColor = Theme.N50
             Me.ShowIcon = False  ' suppress the default multi-color WinForms icon in the OS title bar
 
+            ' Header band in the dialog style: icon chip, H2 title, divider.
+            Dim isPdfAction As Boolean = (action = PreviewAction.SavePdf)
             Dim titleBar As New Panel With {
-                .Dock = DockStyle.Top, .Height = 56, .BackColor = BrandDark
+                .Dock = DockStyle.Top, .Height = 60, .BackColor = Theme.N0
             }
             Dim lblTitle As New Label With {
-                .Text = title, .Font = Theme.SemiboldBold(13),
-                .ForeColor = Theme.White, .AutoSize = True,
-                .Location = New Point(20, 16), .BackColor = Theme.Clear,
+                .Text = title, .Font = Theme.FontH2,
+                .ForeColor = Theme.N900, .AutoSize = True,
+                .Location = New Point(20 + 36 + Theme.S3, 11), .BackColor = Theme.Clear,
                 .UseMnemonic = False
             }
-            titleBar.Controls.Add(lblTitle)
+            Dim lblKind As New Label With {
+                .Text = If(isPdfAction, "PDF preview", "Print preview"), .Font = Theme.FontSmall,
+                .ForeColor = Theme.N500, .AutoSize = True,
+                .Location = New Point(lblTitle.Left + 1, 33), .BackColor = Theme.Clear,
+                .UseMnemonic = False
+            }
+            AddHandler titleBar.Paint,
+                Sub(s, e)
+                    ModalFrame.DrawChip(e.Graphics, 20, (titleBar.Height - 36) \ 2, Tone.Brand,
+                                        If(isPdfAction, Icons.Document, Icons.Print), 36)
+                    Using pen As New Pen(Theme.N150)
+                        e.Graphics.DrawLine(pen, 0, titleBar.Height - 1, titleBar.Width, titleBar.Height - 1)
+                    End Using
+                End Sub
+            titleBar.Controls.AddRange({lblTitle, lblKind})
 
             Dim ppc As New PrintPreviewControl With {
                 .Dock = DockStyle.Fill,
                 .Document = doc,
                 .Zoom = 1.0,
                 .Columns = 1,
-                .BackColor = Theme.N200
+                .BackColor = Theme.N100
             }
             ' Fit the page to the window's width; the page scrolls vertically.
             AddHandler ppc.Resize,
@@ -632,30 +642,25 @@ Public Class ReportPrinter
                 End Sub
 
             Dim btnBar As New Panel With {
-                .Dock = DockStyle.Bottom, .Height = 64, .BackColor = Theme.White
+                .Dock = DockStyle.Bottom, .Height = 64, .BackColor = Theme.N25
             }
-            Dim btnClose As New Button With {
-                .Text = "Close", .Size = New Size(100, 36), .FlatStyle = FlatStyle.Flat,
-                .BackColor = Theme.N150, .ForeColor = InkMuted,
-                .Font = Theme.Regular(9.5F)
-            }
-            btnClose.FlatAppearance.BorderSize = 0
-            btnClose.FlatAppearance.MouseOverBackColor = Theme.N200
-            btnClose.FlatAppearance.MouseDownBackColor = Theme.N300
+            AddHandler btnBar.Paint,
+                Sub(s, e)
+                    Using pen As New Pen(Theme.N150)
+                        e.Graphics.DrawLine(pen, 0, 0, btnBar.Width, 0)
+                    End Using
+                End Sub
+            Dim btnClose As AppButton = AppButton.Create("Close", ButtonVariant.Secondary)
+            btnClose.SurfaceColor = Theme.N25
+            btnClose.Width = Math.Max(96, btnClose.PreferredWidth())
             AddHandler btnClose.Click, Sub() Me.Close()
 
             ' The one action this preview was opened for.
             Dim isPdf As Boolean = (action = PreviewAction.SavePdf)
-            Dim btnGo As New Button With {
-                .Text = If(isPdf, "Save as PDF", "Print"), .Size = New Size(140, 36),
-                .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-                .BackColor = BrandDark, .ForeColor = Theme.White,
-                .Font = Theme.Semibold(9.5F)
-            }
-            btnGo.FlatAppearance.BorderSize = 0
-            btnGo.FlatAppearance.MouseOverBackColor = BrandDeep
-            btnGo.FlatAppearance.MouseDownBackColor = BrandPrimary
-            btnClose.Cursor = Cursors.Hand
+            Dim btnGo As AppButton = AppButton.Create(If(isPdf, "Save as PDF", "Print"), ButtonVariant.Primary,
+                                                      If(isPdf, Icons.Download, Icons.Print))
+            btnGo.SurfaceColor = Theme.N25
+            btnGo.Width = Math.Max(120, btnGo.PreferredWidth())
             AddHandler btnGo.Click,
                 Sub()
                     If isPdf Then
@@ -693,7 +698,7 @@ Public Class ReportPrinter
             Dim lblHint As New Label With {
                 .Text = If(isPdf, "Check the report, then save it as a PDF file.",
                                   "Check the report, then send it to the printer."),
-                .Font = Theme.Regular(9.5F), .ForeColor = InkMuted,
+                .Font = Theme.FontBody, .ForeColor = Theme.N600,
                 .AutoSize = True, .BackColor = Theme.Clear
             }
 

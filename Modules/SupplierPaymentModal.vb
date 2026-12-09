@@ -1,5 +1,4 @@
 Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 Imports MySql.Data.MySqlClient
 
@@ -38,87 +37,37 @@ Imports MySql.Data.MySqlClient
 Public Module SupplierPaymentModal
 
     ' ── PALETTE (matches AppModal) ───────────────────────────────────────────
-    Private ReadOnly CardBg As Color = Theme.White
     Private ReadOnly TitleClr As Color = Theme.N900
     Private ReadOnly BodyClr As Color = Theme.N600
-    Private ReadOnly BorderClr As Color = Theme.N350
-    Private ReadOnly DividerClr As Color = Theme.N150
-    Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly MintDeep As Color = Theme.Deep
-    Private ReadOnly FieldBg As Color = Theme.PageBg
-    Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly FaintClr As Color = Theme.FaintText
-    Private ReadOnly WarnClr As Color = Theme.Warning
+    Private ReadOnly FaintClr As Color = Theme.N500
+    Private ReadOnly WarnClr As Color = Theme.WarningText
     Private ReadOnly DangerClr As Color = Theme.Danger
     Private ReadOnly OkClr As Color = Theme.Brand700
     Private ReadOnly Peso As String = ChrW(8369)
-
-    Private Const RADIUS As Integer = Theme.RadiusMd
 
     ' The store pays its suppliers in cash only (owner's decision, Sept 2026),
     ' so the method is fixed rather than picked. Older payments recorded under
     ' other methods keep their stored value; only new payments are Cash.
     Private Const PAY_METHOD As String = "Cash"
 
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
-
-    ' A rounded input that matches AppModal.Prompt's field exactly.
+    ' A framed input that matches AppTextBox (DialogShell.FieldHost).
     Private Function MakeField(inner As Control, x As Integer, y As Integer,
-                               w As Integer, Optional h As Integer = 40) As Panel
-        Dim host As New Panel With {
-            .Location = New Point(x, y), .Size = New Size(w, h), .BackColor = FieldBg
-        }
-        AddHandler host.Paint,
-            Sub(sender As Object, ev As PaintEventArgs)
-                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc As New Rectangle(0, 0, host.Width - 1, host.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
-                    Using b As New SolidBrush(FieldBg)
-                        ev.Graphics.FillPath(b, path)
-                    End Using
-                    Using pen As New Pen(If(inner.Focused, MintPrimary, FieldBorder), 1.2F)
-                        ev.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        AddHandler inner.GotFocus, Sub() host.Invalidate()
-        AddHandler inner.LostFocus, Sub() host.Invalidate()
-        host.Controls.Add(inner)
-        Return host
+                               w As Integer, Optional h As Integer = 0) As Panel
+        Return DialogShell.FieldHost(inner, x, y, w, h)
     End Function
 
+    ' Field caption in the dialog style (sentence case, Small Semibold N700).
     Private Function MakeCaption(text As String, x As Integer, y As Integer, w As Integer) As Label
-        Return New Label With {
-            .Text = text, .Font = Theme.Semibold(8.5F),
-            .ForeColor = FaintClr, .AutoSize = False,
-            .Location = New Point(x, y), .Size = New Size(w, 16),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
-        }
+        Return DialogShell.FieldLabel(SentenceCase(text), x, y, w)
     End Function
 
-    Private Function MakeButton(text As String, primary As Boolean,
-                                loc As Point, sz As Size) As Button
-        Dim b As New Button With {
-            .Text = text, .Location = loc, .Size = sz,
-            .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Font = Theme.Semibold(9.5F),
-            .BackColor = If(primary, MintDeep, Theme.FieldBg),
-            .ForeColor = If(primary, Theme.White, Theme.N700)
-        }
-        b.FlatAppearance.BorderSize = 0
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), Theme.RadiusSm)
-            b.Region = New Region(gp)
-        End Using
-        Return b
+    ' "PURCHASE ORDER  *" -> "Purchase order *"; words in parentheses keep their case rule.
+    Private Function SentenceCase(text As String) As String
+        Dim t As String = System.Text.RegularExpressions.Regex.Replace(text.Trim(), "\s{2,}", " ")
+        If t = "" Then Return t
+        t = t.ToLowerInvariant()
+        t = t.Replace("no.", "No.").Replace("po ", "PO ")
+        Return Char.ToUpperInvariant(t(0)) & t.Substring(1)
     End Function
 
     ' =========================================================================
@@ -177,39 +126,23 @@ Public Module SupplierPaymentModal
         End If
 
         Const CARD_W As Integer = 780
-        Const PAD As Integer = 24
-        Dim innerW As Integer = CARD_W - PAD * 2
+        Const PAD As Integer = 0
+        Dim innerW As Integer = CARD_W - ModalFrame.Pad * 2
         Dim colW As Integer = (innerW - 16) \ 2
         Dim col2X As Integer = PAD + colW + 16
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False,
-            .Width = CARD_W, .KeyPreview = True
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = "Record Payment", .Font = Theme.Semibold(13.0F),
-            .ForeColor = TitleClr, .AutoSize = False,
-            .Location = New Point(PAD, PAD), .Size = New Size(innerW, 24),
-            .BackColor = Theme.Clear
-        }
-        Dim lblBody As New Label With {
-            .Text = "Money paid to a supplier for a purchase order. " & PAY_METHOD &
-                    " only; the payment number is given when you save.",
-            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr,
-            .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 4),
-            .Size = New Size(innerW, 20), .BackColor = Theme.Clear
-        }
-        Dim y As Integer = lblBody.Bottom + 14
+        Dim dlg As New DialogShell("Record Payment", CARD_W, Tone.Brand, Icons.Bank,
+                                   "Money paid to a supplier for a purchase order. " & PAY_METHOD &
+                                   " only; the payment number is given when you save.")
+        Dim f As Form = dlg.Form
+        Dim y As Integer = 0
 
         ' ── Purchase order ───────────────────────────────────────────────────
         Dim capPo As Label = MakeCaption("PURCHASE ORDER  *", PAD, y, innerW)
         y += 18
         Dim cboPo As New ComboBox With {
             .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Regular(10.5F), .BackColor = FieldBg, .ForeColor = TitleClr,
+            .Font = Theme.FontBody, .BackColor = Theme.N0, .ForeColor = TitleClr,
             .Location = New Point(8, 7), .Width = innerW - 16, .IntegralHeight = False,
             .MaxDropDownItems = 12, .Enabled = (presetPoId = 0)
         }
@@ -225,7 +158,7 @@ Public Module SupplierPaymentModal
             Sub(sender As Object, ev As DrawItemEventArgs)
                 Dim isEdit As Boolean = (ev.State And DrawItemState.ComboBoxEdit) = DrawItemState.ComboBoxEdit
                 Dim hot As Boolean = Not isEdit AndAlso (ev.State And DrawItemState.Selected) = DrawItemState.Selected
-                Using bg As New SolidBrush(If(hot, Theme.RowHover, FieldBg))
+                Using bg As New SolidBrush(If(hot, Theme.RowHover, Theme.N0))
                     ev.Graphics.FillRectangle(bg, ev.Bounds)
                 End Using
                 Dim text As String = If(ev.Index >= 0, cboPo.Items(ev.Index).ToString(), "Choose a purchase order" & ChrW(8230))
@@ -233,29 +166,27 @@ Public Module SupplierPaymentModal
                     If(ev.Index >= 0, TitleClr, FaintClr),
                     TextFormatFlags.VerticalCenter Or TextFormatFlags.Left Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
             End Sub
-        Dim fldPo As Panel = MakeField(cboPo, PAD, y, innerW, 40)
-        y += 40 + 10
+        Dim fldPo As Panel = MakeField(cboPo, PAD, y, innerW)
+        y += Theme.ControlH + 10
 
         ' Order facts: total, paid so far, balance, status.
         Dim facts As New Panel With {
-            .Location = New Point(PAD, y), .Size = New Size(innerW, 52), .BackColor = Theme.TileBg
+            .Location = New Point(PAD, y), .Size = New Size(innerW, 52), .BackColor = Theme.N0
         }
         AddHandler facts.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), Theme.RadiusMd)
-                    Using b As New SolidBrush(Theme.TileBg)
-                        ev.Graphics.FillPath(b, path)
-                    End Using
-                End Using
+                Surface.HighQuality(ev.Graphics)
+                Dim rc As New Rectangle(0, 0, facts.Width - 1, facts.Height - 1)
+                Surface.Fill(ev.Graphics, rc, Theme.RadiusMd, Theme.N50)
+                Surface.Stroke(ev.Graphics, rc, Theme.RadiusMd, Theme.N150)
             End Sub
         Dim factCaps = {"PO TOTAL", "PAID SO FAR", "BALANCE", "STATUS NOW"}
         Dim factVals(3) As Label
         Dim factW As Integer = innerW \ 4
         For i As Integer = 0 To 3
             facts.Controls.Add(New Label With {
-                .Text = factCaps(i), .Font = Theme.Semibold(8.0F),
-                .ForeColor = FaintClr, .AutoSize = True,
+                .Text = factCaps(i), .Font = TableStyle.HeaderFont,
+                .ForeColor = Theme.N600, .AutoSize = True,
                 .Location = New Point(14 + i * factW, 8), .BackColor = Theme.Clear
             })
             factVals(i) = New Label With {
@@ -272,11 +203,11 @@ Public Module SupplierPaymentModal
         y += 18
         Dim itemsHost As New Panel With {
             .Location = New Point(PAD, y), .Size = New Size(innerW, 76),
-            .BackColor = CardBg, .AutoScroll = True
+            .BackColor = Theme.N0, .AutoScroll = True
         }
         AddHandler itemsHost.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                Using pen As New Pen(DividerClr, 1.0F)
+                Using pen As New Pen(Theme.N150, 1.0F)
                     ev.Graphics.DrawRectangle(pen, 0, 0, itemsHost.Width - 1, itemsHost.Height - 1)
                 End Using
             End Sub
@@ -287,66 +218,66 @@ Public Module SupplierPaymentModal
         Dim capInvDate As Label = MakeCaption("INVOICE DATE  *", col2X, y, colW)
         y += 18
         Dim txtInvoice As New TextBox With {
-            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 60,
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr, .MaxLength = 60,
             .Location = New Point(12, 11), .Width = colW - 24
         }
-        Dim fldInvoice As Panel = MakeField(txtInvoice, PAD, y, colW, 40)
+        Dim fldInvoice As Panel = MakeField(txtInvoice, PAD, y, colW)
         Dim dtInvoice As New DateTimePicker With {
-            .Font = Theme.Regular(10.5F), .Format = DateTimePickerFormat.Custom,
+            .Font = Theme.FontBody, .Format = DateTimePickerFormat.Custom,
             .CustomFormat = "MMM d, yyyy", .Location = New Point(10, 9),
             .Width = colW - 20, .Value = DateTime.Today, .MaxDate = DateTime.Today
         }
-        Dim fldInvDate As Panel = MakeField(dtInvoice, col2X, y, colW, 40)
-        y += 40 + 10
+        Dim fldInvDate As Panel = MakeField(dtInvoice, col2X, y, colW)
+        y += Theme.ControlH + 10
 
         ' ── Amount + date paid ───────────────────────────────────────────────
         Dim capAmount As Label = MakeCaption("AMOUNT PAID  *", PAD, y, colW)
         Dim capDate As Label = MakeCaption("PAYMENT DATE  *", col2X, y, colW)
         y += 18
         Dim txtAmount As New TextBox With {
-            .Font = Theme.Regular(11.0F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr,
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr,
             .Location = New Point(30, 10), .Width = colW - 42
         }
-        Dim fldAmount As Panel = MakeField(txtAmount, PAD, y, colW, 40)
+        Dim fldAmount As Panel = MakeField(txtAmount, PAD, y, colW)
         fldAmount.Controls.Add(New Label With {
-            .Text = Peso, .Font = Theme.Regular(11.0F), .ForeColor = FaintClr,
-            .AutoSize = True, .Location = New Point(12, 10), .BackColor = Theme.Clear
+            .Text = Peso, .Font = Theme.FontBody, .ForeColor = Theme.N500,
+            .AutoSize = True, .Location = New Point(12, (Theme.ControlH - 17) \ 2), .BackColor = Theme.Clear
         })
         ' Money can be handed over on Friday and typed in on Monday, so the date
         ' is editable rather than pinned to today. Future dates are refused.
         Dim dtPaid As New DateTimePicker With {
-            .Font = Theme.Regular(10.5F), .Format = DateTimePickerFormat.Custom,
+            .Font = Theme.FontBody, .Format = DateTimePickerFormat.Custom,
             .CustomFormat = "MMM d, yyyy", .Location = New Point(10, 9),
             .Width = colW - 20, .Value = DateTime.Today, .MaxDate = DateTime.Today
         }
-        Dim fldDate As Panel = MakeField(dtPaid, col2X, y, colW, 40)
-        y += 40 + 10
+        Dim fldDate As Panel = MakeField(dtPaid, col2X, y, colW)
+        y += Theme.ControlH + 10
 
         ' ── Reference + remarks ──────────────────────────────────────────────
         Dim capRef As Label = MakeCaption("REFERENCE NO.  (OPTIONAL)", PAD, y, colW)
         Dim capRemarks As Label = MakeCaption("REMARKS", col2X, y, colW - 60)
         Dim lblRemCount As New Label With {
-            .Text = "0/200", .Font = Theme.Regular(8.5F), .ForeColor = FaintClr,
+            .Text = "0/200", .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = False, .Size = New Size(60, 16), .TextAlign = ContentAlignment.MiddleRight,
             .Location = New Point(col2X + colW - 60, y), .BackColor = Theme.Clear
         }
         y += 18
         Dim txtRef As New TextBox With {
-            .Font = Theme.Regular(10.5F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 60,
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr, .MaxLength = 60,
             .Location = New Point(12, 11), .Width = colW - 24
         }
-        Dim fldRef As Panel = MakeField(txtRef, PAD, y, colW, 40)
+        Dim fldRef As Panel = MakeField(txtRef, PAD, y, colW)
         Dim txtRemarks As New TextBox With {
-            .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr, .MaxLength = 200,
-            .Location = New Point(12, 8), .Size = New Size(colW - 24, 24)
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr, .MaxLength = 200,
+            .Location = New Point(12, 8), .Width = colW - 24
         }
-        Dim fldRemarks As Panel = MakeField(txtRemarks, col2X, y, colW, 40)
+        Dim fldRemarks As Panel = MakeField(txtRemarks, col2X, y, colW)
         AddHandler txtRemarks.TextChanged, Sub() lblRemCount.Text = txtRemarks.TextLength & "/200"
-        y += 40 + 8
+        y += Theme.ControlH + 8
 
         ' Live result of this payment: what the order's status will become.
         Dim lblResult As New Label With {
@@ -358,11 +289,10 @@ Public Module SupplierPaymentModal
         y += 22
         ' A short payment is normally Partial. When the supplier has agreed to
         ' take less (discount, short delivery) this closes the order instead.
-        Dim chkFinal As New CheckBox With {
+        Dim chkFinal As New AppCheckBox With {
             .Text = "Final payment: the supplier accepted less, so mark this order as Paid",
-            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr, .AutoSize = True,
-            .Location = New Point(PAD, y), .BackColor = Theme.Clear, .Visible = False,
-            .Cursor = Cursors.Hand
+            .ForeColor = BodyClr, .Width = innerW,
+            .Location = New Point(PAD, y), .Visible = False
         }
         y += 26
 
@@ -429,8 +359,8 @@ Public Module SupplierPaymentModal
                 End Try
                 If items.Count = 0 Then
                     itemsHost.Controls.Add(New Label With {
-                        .Text = "No items on this order.", .Font = Theme.Regular(9.5F),
-                        .ForeColor = FaintClr, .AutoSize = True, .Location = New Point(12, 10),
+                        .Text = "No items on this order.", .Font = Theme.FontBody,
+                        .ForeColor = Theme.N500, .AutoSize = True, .Location = New Point(12, 10),
                         .BackColor = Theme.Clear
                     })
                 End If
@@ -477,17 +407,9 @@ Public Module SupplierPaymentModal
         AddHandler chkFinal.CheckedChanged, Sub() recompute()
 
         ' ── Buttons ──────────────────────────────────────────────────────────
-        Dim dividerY As Integer = y + 4
-        Dim btnRowTop As Integer = dividerY + 14
-        Const BTN_H As Integer = 38
-        Const BTN_W As Integer = 130
-        Const GAP As Integer = 8
-
         Dim saved As Boolean = False
-        Dim btnCancel As Button = MakeButton("Cancel", False,
-            New Point(CARD_W - PAD - BTN_W * 2 - GAP, btnRowTop), New Size(BTN_W, BTN_H))
-        Dim btnSave As Button = MakeButton("Save Payment", True,
-            New Point(CARD_W - PAD - BTN_W, btnRowTop), New Size(BTN_W, BTN_H))
+        Dim btnCancel As AppButton = dlg.AddButton("Cancel", ButtonVariant.Secondary, DialogResult.Cancel)
+        Dim btnSave As AppButton = dlg.AddButton("Save Payment", ButtonVariant.Primary)
 
         AddHandler btnCancel.Click,
             Sub()
@@ -546,47 +468,15 @@ Public Module SupplierPaymentModal
                 End If
             End Sub
 
-        f.Controls.AddRange({lblTitle, lblBody, capPo, fldPo, facts,
+        dlg.Body.Controls.AddRange({capPo, fldPo, facts,
                              capItems, itemsHost,
                              capInv, capInvDate, fldInvoice, fldInvDate,
                              capAmount, capDate, fldAmount, fldDate,
                              capRef, capRemarks, lblRemCount, fldRef, fldRemarks,
-                             lblResult, chkFinal,
-                             btnCancel, btnSave})
-
-        Dim cardH As Integer = btnRowTop + BTN_H + PAD
-        f.Height = cardH
-
-        Dim dividerYLocal As Integer = dividerY
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using br As New SolidBrush(CardBg)
-                    g.FillRectangle(br, card)
-                End Using
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerYLocal, f.Width - PAD, dividerYLocal)
-                End Using
-                Using path As GraphicsPath = RoundedPath(card, RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, cardH), RADIUS)
-            f.Region = New Region(gp)
-        End Using
-
-        AddHandler f.KeyDown,
-            Sub(s As Object, e As KeyEventArgs)
-                If e.KeyCode = Keys.Escape Then
-                    f.DialogResult = DialogResult.Cancel
-                    f.Close()
-                End If
-            End Sub
+                             lblResult, chkFinal})
+        dlg.Finish(y)
+        ' Enter in a field does not save a payment; Save is always a click.
+        f.AcceptButton = Nothing
 
         If choices.Count = 1 Then
             cboPo.SelectedIndex = 0

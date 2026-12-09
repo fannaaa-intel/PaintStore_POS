@@ -1,5 +1,4 @@
 Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 Imports MySql.Data.MySqlClient
 
@@ -21,15 +20,10 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 Public Module PoDetailsModal
 
-    Private ReadOnly CardBg As Color = Theme.White
     Private ReadOnly TitleClr As Color = Theme.N900
-    Private ReadOnly BorderClr As Color = Theme.N350
-    Private ReadOnly DividerClr As Color = Theme.N150
     Private ReadOnly Peso As String = ChrW(8369)
 
-    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const CARD_W As Integer = 820
-    Private Const PAD As Integer = 26
     Private Const MAX_TABLE_H As Integer = 300
 
     Private Class Header
@@ -78,48 +72,29 @@ Public Module PoDetailsModal
         End If
 
         Dim issues As List(Of DeliveryIssues.Issue) = DeliveryIssues.ForPo(poId)
-        Dim innerW As Integer = CARD_W - PAD * 2
         Dim acted As Boolean = False
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False,
-            .Width = CARD_W, .KeyPreview = True
-        }
+        Dim dlg As New DialogShell(hdr.PoNo, CARD_W, Tone.Brand, Icons.Document,
+                                   hdr.Supplier & If(hdr.CreatedBy = "", "", "   " & ChrW(8226) & "   prepared by " & hdr.CreatedBy))
+        Dim f As Form = dlg.Form
+        Dim innerW As Integer = dlg.BodyWidth
 
-        ' ── Title ───────────────────────────────────────────────────────────
-        Dim lblTitle As New Label With {
-            .Text = hdr.PoNo, .Font = Theme.Semibold(16.0F),
-            .ForeColor = Theme.Dark, .AutoSize = True,
-            .Location = New Point(PAD, PAD - 4), .BackColor = Theme.Clear
-        }
-        Dim lblSub As New Label With {
-            .Text = hdr.Supplier & If(hdr.CreatedBy = "", "", "   " & ChrW(8226) & "   prepared by " & hdr.CreatedBy),
-            .Font = Theme.Regular(10.0F), .ForeColor = Theme.SubText,
-            .AutoSize = True, .Location = New Point(PAD + 2, lblTitle.Bottom + 2),
-            .BackColor = Theme.Clear
-        }
-        f.Controls.AddRange({lblTitle, lblSub})
-
-        Dim stBadge As Label = MakeBadge(hdr.Status, StatusColors(hdr.Status))
-        stBadge.Location = New Point(CARD_W - PAD - stBadge.PreferredSize.Width, PAD)
+        Dim stBadge As New StatusBadge With {.Text = hdr.Status}
+        stBadge.Location = New Point(CARD_W - ModalFrame.Pad - stBadge.Width, ModalFrame.Pad + 7)
         f.Controls.Add(stBadge)
+        stBadge.BringToFront()
 
-        ' ── Facts strip ─────────────────────────────────────────────────────
-        Dim factsTop As Integer = lblSub.Bottom + 16
+        ' ── Facts tile ──────────────────────────────────────────────────────
         Dim facts As New Panel With {
-            .Location = New Point(PAD, factsTop), .Size = New Size(innerW, 64),
-            .BackColor = Theme.TileBg
+            .Location = New Point(0, 0), .Size = New Size(innerW, 64),
+            .BackColor = Theme.N0
         }
         AddHandler facts.Paint,
             Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), Theme.RadiusMd)
-                    Using br As New SolidBrush(Theme.TileBg)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
+                Surface.HighQuality(e.Graphics)
+                Dim rc As New Rectangle(0, 0, facts.Width - 1, facts.Height - 1)
+                Surface.Fill(e.Graphics, rc, Theme.RadiusMd, Theme.N50)
+                Surface.Stroke(e.Graphics, rc, Theme.RadiusMd, Theme.N150)
             End Sub
 
         Dim payText As String
@@ -140,13 +115,13 @@ Public Module PoDetailsModal
             ("ORDERED", hdr.OrderDate.ToString("MMM d, yyyy"), TitleClr),
             ("EXPECTED", If(hdr.ExpectedDate.HasValue, hdr.ExpectedDate.Value.ToString("MMM d, yyyy"), ChrW(8212)), TitleClr),
             ("PAYMENT", payText, payClr),
-            ("TOTAL COST", Peso & hdr.TotalCost.ToString("N2"), Theme.Dark)
+            ("TOTAL COST", Peso & hdr.TotalCost.ToString("N2"), Theme.N900)
         }
         Dim colW As Integer = innerW \ factList.Count
         For i As Integer = 0 To factList.Count - 1
             facts.Controls.Add(New Label With {
-                .Text = factList(i).cap, .Font = Theme.Semibold(8.0F),
-                .ForeColor = Theme.FaintText, .AutoSize = True,
+                .Text = factList(i).cap, .Font = TableStyle.HeaderFont,
+                .ForeColor = Theme.N600, .AutoSize = True,
                 .Location = New Point(16 + i * colW, 12), .BackColor = Theme.Clear
             })
             facts.Controls.Add(New Label With {
@@ -156,16 +131,11 @@ Public Module PoDetailsModal
                 .Location = New Point(16 + i * colW, 30), .BackColor = Theme.Clear
             })
         Next
-        f.Controls.Add(facts)
+        dlg.Body.Controls.Add(facts)
 
         ' ── Items table ─────────────────────────────────────────────────────
-        Dim capItems As New Label With {
-            .Text = "ITEMS BOUGHT  (" & lines.Count & ")",
-            .Font = Theme.Semibold(9.0F), .ForeColor = Theme.SubText,
-            .AutoSize = True, .Location = New Point(PAD, facts.Bottom + 18),
-            .BackColor = Theme.Clear
-        }
-        f.Controls.Add(capItems)
+        Dim capItems As Label = DialogShell.FieldLabel("Items bought  (" & lines.Count & ")", 0, facts.Bottom + Theme.S4)
+        dlg.Body.Controls.Add(capItems)
 
         ' Column x positions inside the table (relative to innerW).
         Dim xQty As Integer = CInt(innerW * 0.5)
@@ -174,25 +144,13 @@ Public Module PoDetailsModal
         Dim xTotal As Integer = innerW - 12
         Const NUM_W As Integer = 90
 
-        Dim head As New Panel With {
-            .Location = New Point(PAD, capItems.Bottom + 6), .Size = New Size(innerW, 30),
-            .BackColor = Theme.Clear
-        }
-        AddHandler head.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Using pen As New Pen(Theme.Border, 1)
-                    e.Graphics.DrawLine(pen, 0, head.Height - 1, head.Width, head.Height - 1)
-                End Using
-            End Sub
+        Dim head As New Panel With {.Location = New Point(0, capItems.Bottom + 6), .Size = New Size(innerW, Theme.HeaderRowH)}
+        TableStyle.StyleHeader(head)
         Dim addHead As Action(Of String, Integer, Boolean) =
             Sub(text As String, x As Integer, rightAlign As Boolean)
-                Dim l As New Label With {
-                    .Text = text, .Font = Theme.Semibold(8.5F),
-                    .ForeColor = Theme.FaintText, .AutoSize = False,
-                    .Size = New Size(If(rightAlign, NUM_W, 300), 18),
-                    .TextAlign = If(rightAlign, ContentAlignment.MiddleRight, ContentAlignment.MiddleLeft),
-                    .Location = New Point(If(rightAlign, x - NUM_W, x), 6), .BackColor = Theme.Clear
-                }
+                Dim l As Label = TableStyle.HeaderLabel(text, If(rightAlign, ContentAlignment.MiddleRight, ContentAlignment.MiddleLeft))
+                l.Size = New Size(If(rightAlign, NUM_W, 300), Theme.HeaderRowH)
+                l.Location = New Point(If(rightAlign, x - NUM_W, x), 0)
                 head.Controls.Add(l)
             End Sub
         addHead("PRODUCT", 12, False)
@@ -200,17 +158,17 @@ Public Module PoDetailsModal
         addHead("RECEIVED", xRcv + NUM_W \ 2, True)
         addHead("UNIT COST", xUnit + NUM_W \ 2 + 10, True)
         addHead("LINE TOTAL", xTotal, True)
-        f.Controls.Add(head)
+        dlg.Body.Controls.Add(head)
 
         Dim body As New Panel With {
-            .Location = New Point(PAD, head.Bottom), .Width = innerW,
-            .BackColor = CardBg, .AutoScroll = True
+            .Location = New Point(0, head.Bottom), .Width = innerW,
+            .BackColor = Theme.N0, .AutoScroll = True
         }
         Dim y As Integer = 0
         If lines.Count = 0 Then
             body.Controls.Add(New Label With {
-                .Text = "This purchase order has no items.", .Font = Theme.Regular(10.0F),
-                .ForeColor = Theme.FaintText, .AutoSize = True, .Location = New Point(12, 14),
+                .Text = "This purchase order has no items.", .Font = Theme.FontBody,
+                .ForeColor = Theme.N500, .AutoSize = True, .Location = New Point(12, 14),
                 .BackColor = Theme.Clear
             })
             y = 48
@@ -220,31 +178,25 @@ Public Module PoDetailsModal
                 Dim rowH As Integer = 50 + lnIssues.Count * 20
                 Dim row As New Panel With {
                     .Location = New Point(0, y), .Size = New Size(innerW - 18, rowH),
-                    .BackColor = CardBg
+                    .BackColor = Theme.N0
                 }
-                AddHandler row.Paint,
-                    Sub(s As Object, e As PaintEventArgs)
-                        Dim p = CType(s, Panel)
-                        Using pen As New Pen(Theme.RowDivider, 1)
-                            e.Graphics.DrawLine(pen, 0, p.Height - 1, p.Width, p.Height - 1)
-                        End Using
-                    End Sub
+                TableStyle.AttachDivider(row)
                 row.Controls.Add(New Label With {
-                    .Text = ln.Name, .Font = Theme.Semibold(10.5F),
-                    .ForeColor = Theme.Dark, .AutoSize = False, .AutoEllipsis = True,
+                    .Text = ln.Name, .Font = Theme.Semibold(10.0F),
+                    .ForeColor = Theme.N900, .AutoSize = False, .AutoEllipsis = True,
                     .Size = New Size(xQty - NUM_W \ 2 - 20, 20), .Location = New Point(12, 7),
                     .BackColor = Theme.Clear, .UseMnemonic = False
                 })
                 row.Controls.Add(New Label With {
-                    .Text = ln.Sku, .Font = Theme.Regular(8.5F),
-                    .ForeColor = Theme.FaintText, .AutoSize = True, .Location = New Point(12, 27),
-                    .BackColor = Theme.Clear
+                    .Text = ln.Sku, .Font = Theme.FontSmall,
+                    .ForeColor = Theme.N500, .AutoSize = True, .Location = New Point(12, 27),
+                    .BackColor = Theme.Clear, .UseMnemonic = False
                 })
                 Dim addNum As Action(Of String, Integer, Color, Boolean) =
                     Sub(text As String, rightEdge As Integer, clr As Color, bold As Boolean)
                         row.Controls.Add(New Label With {
                             .Text = text,
-                            .Font = Theme.GetFont(If(bold, "Segoe UI Semibold", "Segoe UI"), 10.0F),
+                            .Font = If(bold, Theme.Semibold(10.0F), Theme.FontBody),
                             .ForeColor = clr, .AutoSize = False, .Size = New Size(NUM_W, 20),
                             .TextAlign = ContentAlignment.MiddleRight,
                             .Location = New Point(rightEdge - NUM_W, 14), .BackColor = Theme.Clear
@@ -252,16 +204,16 @@ Public Module PoDetailsModal
                     End Sub
                 addNum(ln.Qty.ToString("N0"), xQty + NUM_W \ 2, TitleClr, False)
                 addNum(ln.Received.ToString("N0"), xRcv + NUM_W \ 2,
-                       If(ln.Received >= ln.Qty, Theme.Deep, If(ln.Received > 0, Theme.Warning, Theme.FaintText)), False)
-                addNum(Peso & ln.UnitCost.ToString("N2"), xUnit + NUM_W \ 2 + 10, Theme.SubText, False)
-                addNum(Peso & ln.LineCost.ToString("N2"), xTotal - 18, Theme.Dark, True)
+                       If(ln.Received >= ln.Qty, Theme.Brand700, If(ln.Received > 0, Theme.WarningText, Theme.N500)), False)
+                addNum(Peso & ln.UnitCost.ToString("N2"), xUnit + NUM_W \ 2 + 10, Theme.N600, False)
+                addNum(Peso & ln.LineCost.ToString("N2"), xTotal - 18, Theme.N900, True)
 
                 Dim iy As Integer = 46
                 For Each iss In lnIssues
                     row.Controls.Add(New Label With {
                         .Text = ChrW(9888) & "  " & iss.Summary,
-                        .Font = Theme.Regular(9.0F),
-                        .ForeColor = If(iss.Action = DeliveryIssues.ACTION_ACCEPT, Theme.Warning, Theme.Danger),
+                        .Font = Theme.FontSmall,
+                        .ForeColor = If(iss.Action = DeliveryIssues.ACTION_ACCEPT, Theme.WarningText, Theme.DangerText),
                         .AutoSize = False, .AutoEllipsis = True,
                         .Size = New Size(innerW - 60, 18), .Location = New Point(12, iy - 2),
                         .BackColor = Theme.Clear, .UseMnemonic = False
@@ -273,73 +225,42 @@ Public Module PoDetailsModal
             Next
         End If
         body.Height = Math.Min(MAX_TABLE_H, Math.Max(48, y + 2))
-        f.Controls.Add(body)
+        dlg.Body.Controls.Add(body)
 
         ' ── Total line ──────────────────────────────────────────────────────
         Dim lblTotal As New Label With {
             .Text = "TOTAL   " & Peso & hdr.TotalCost.ToString("N2"),
-            .Font = Theme.Bold(12.5F), .ForeColor = Theme.Dark,
+            .Font = Theme.Bold(12.0F), .ForeColor = Theme.N900,
             .AutoSize = False, .Size = New Size(innerW, 26),
             .TextAlign = ContentAlignment.MiddleRight,
-            .Location = New Point(PAD, body.Bottom + 10), .BackColor = Theme.Clear
+            .Location = New Point(0, body.Bottom + 10), .BackColor = Theme.Clear
         }
-        f.Controls.Add(lblTotal)
+        dlg.Body.Controls.Add(lblTotal)
 
         Dim nextY As Integer = lblTotal.Bottom + 6
         If Not String.IsNullOrWhiteSpace(footNote) Then
             Dim lblNote As New Label With {
-                .Text = footNote, .Font = Theme.Regular(9.5F), .ForeColor = Theme.SubText,
+                .Text = footNote, .Font = Theme.FontBody, .ForeColor = Theme.N600,
                 .AutoSize = False, .Size = New Size(innerW, 38),
-                .Location = New Point(PAD, nextY), .BackColor = Theme.Clear
+                .Location = New Point(0, nextY), .BackColor = Theme.Clear, .UseMnemonic = False
             }
-            f.Controls.Add(lblNote)
+            dlg.Body.Controls.Add(lblNote)
             nextY = lblNote.Bottom
         End If
 
         ' ── Buttons ─────────────────────────────────────────────────────────
-        Dim dividerY As Integer = nextY + 10
-        Dim btnY As Integer = dividerY + 14
-        Const BTN_H As Integer = 38
         Dim hasAction As Boolean = Not String.IsNullOrWhiteSpace(actionText)
-        Dim btnClose As Button = MakeButton("Close", False,
-            New Point(CARD_W - PAD - 110 - If(hasAction, 170 + 8, 0), btnY), New Size(110, BTN_H))
-        AddHandler btnClose.Click, Sub() f.Close()
-        f.Controls.Add(btnClose)
+        dlg.AddButton("Close", ButtonVariant.Secondary, DialogResult.Cancel)
         If hasAction Then
-            Dim btnAct As Button = MakeButton(actionText, True,
-                New Point(CARD_W - PAD - 170, btnY), New Size(170, BTN_H))
+            Dim btnAct As AppButton = dlg.AddButton(actionText, ButtonVariant.Primary)
             AddHandler btnAct.Click,
                 Sub()
                     acted = True
                     f.Close()
                 End Sub
-            f.Controls.Add(btnAct)
         End If
-
-        Dim cardH As Integer = btnY + BTN_H + PAD
-        f.Height = cardH
-        Dim dividerYLocal As Integer = dividerY
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(DividerClr, 1.0F)
-                    e.Graphics.DrawLine(pen, PAD, dividerYLocal, f.Width - PAD, dividerYLocal)
-                End Using
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, f.Width - 1, f.Height - 1), RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, cardH), RADIUS)
-            f.Region = New Region(gp)
-        End Using
-
-        f.CancelButton = btnClose
-        AddHandler f.KeyDown,
-            Sub(s As Object, e As KeyEventArgs)
-                If e.KeyCode = Keys.Escape Then f.Close()
-            End Sub
+        dlg.Finish(nextY)
+        f.AcceptButton = Nothing
 
         Try
             Dim owner As Form = Form.ActiveForm
@@ -466,91 +387,6 @@ Public Module PoDetailsModal
             ErrorLog.Write("PoDetailsModal.TableExists", swallowed)
             Return False
         End Try
-    End Function
-
-    ' =========================================================================
-    '  CHROME
-    ' =========================================================================
-    Private Function StatusColors(status As String) As (fore As Color, back As Color)
-        Select Case status
-            Case "Received" : Return (Theme.Forest, Theme.Brand100)
-            Case "Partially Received" : Return (Theme.WarningText, Theme.WarningBg)
-            Case "Ordered" : Return (Theme.Accent, Theme.InfoBg)
-            Case "Cancelled" : Return (Theme.DangerText, Theme.DangerBg)
-            Case Else : Return (Theme.SubText, Theme.N100)
-        End Select
-    End Function
-
-    Private Function MakeBadge(text As String, clr As (fore As Color, back As Color)) As Label
-        Dim b As New Label With {
-            .Text = text, .Font = Theme.Bold(9.0F),
-            .ForeColor = clr.fore, .BackColor = clr.back,
-            .AutoSize = True, .Padding = New Padding(12, 5, 12, 5)
-        }
-        AddHandler b.Resize,
-            Sub()
-                If b.Width < 12 OrElse b.Height < 12 Then Return
-                Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, b.Width, b.Height), Theme.RadiusMd)
-                    b.Region = New Region(gp)
-                End Using
-            End Sub
-        Return b
-    End Function
-
-    Private Function MakeButton(caption As String, isPrimary As Boolean,
-                                loc As Point, size As Size) As Button
-        Dim b As New Button With {
-            .Text = caption, .Size = size, .Location = loc,
-            .FlatStyle = FlatStyle.Flat, .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = If(isPrimary, Theme.Primary, Theme.N50),
-            .ForeColor = If(isPrimary, Theme.White, Theme.N700)
-        }
-        b.FlatAppearance.BorderSize = 0
-        Dim normalClr As Color = b.BackColor
-        Dim hoverClr As Color = If(isPrimary, Theme.Deep, Theme.N150)
-        AddHandler b.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(CardBg)
-                    g.FillBackground(bg, b.ClientRectangle)
-                End Using
-                Dim rect = b.ClientRectangle
-                rect.Width -= 1 : rect.Height -= 1
-                Using path As GraphicsPath = RoundedPath(rect, Theme.RadiusSm)
-                    Using br As New SolidBrush(b.BackColor)
-                        g.FillPath(br, path)
-                    End Using
-                    If Not isPrimary Then
-                        Using pen As New Pen(Theme.N300, 1.0F)
-                            g.DrawPath(pen, path)
-                        End Using
-                    End If
-                End Using
-                TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, b.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hoverClr)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normalClr)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
-    End Function
-
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
     End Function
 
 End Module

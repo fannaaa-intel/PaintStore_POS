@@ -1,5 +1,4 @@
 Imports System.Drawing
-Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 Imports MySql.Data.MySqlClient
 
@@ -41,25 +40,17 @@ Imports MySql.Data.MySqlClient
 Public Module PurchaseRequestModal
 
     ' ── PALETTE ──────────────────────────────────────────────────────────────
-    Private ReadOnly CardBg As Color = Theme.White
+    Private ReadOnly CardBg As Color = Theme.N0
     Private ReadOnly TitleClr As Color = Theme.N900
     Private ReadOnly BodyClr As Color = Theme.N600
-    Private ReadOnly BorderClr As Color = Theme.N350
-    Private ReadOnly DividerClr As Color = Theme.N150
-    Private ReadOnly MintPrimary As Color = Theme.Primary
-    Private ReadOnly MintDeep As Color = Theme.Deep
-    Private ReadOnly MintDark As Color = Theme.Dark
-    Private ReadOnly FieldBg As Color = Theme.PageBg
-    Private ReadOnly FieldBorder As Color = Theme.BorderMuted
-    Private ReadOnly FaintClr As Color = Theme.FaintText
+    Private ReadOnly FaintClr As Color = Theme.N500
     Private ReadOnly SubClr As Color = Theme.SubText
     Private ReadOnly RowDivider As Color = Theme.RowDivider
     Private ReadOnly RowHover As Color = Theme.RowHover
     Private ReadOnly DangerClr As Color = Theme.Danger
-    Private ReadOnly WarnClr As Color = Theme.Warning
+    Private ReadOnly WarnClr As Color = Theme.WarningText
     Private ReadOnly Peso As String = ChrW(8369)
 
-    Private Const RADIUS As Integer = Theme.RadiusMd
     Private Const MAX_RESULTS As Integer = 40
 
     ' ── MODELS ───────────────────────────────────────────────────────────────
@@ -109,64 +100,17 @@ Public Module PurchaseRequestModal
     ' ── STATE (per dialog; reset on open) ────────────────────────────────────
     Private _lines As New List(Of ReqLine)
 
-    Private Function RoundedPath(rect As Rectangle, radius As Integer) As GraphicsPath
-        Dim path As New GraphicsPath()
-        Dim d As Integer = radius * 2
-        path.AddArc(rect.X, rect.Y, d, d, 180, 90)
-        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
-        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
-        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
-        path.CloseFigure()
-        Return path
-    End Function
-
+    ' A framed input that matches AppTextBox (DialogShell.FieldHost).
     Private Function MakeField(inner As Control, x As Integer, y As Integer,
-                               w As Integer, Optional h As Integer = 40) As Panel
-        Dim host As New Panel With {
-            .Location = New Point(x, y), .Size = New Size(w, h), .BackColor = FieldBg
-        }
-        AddHandler host.Paint,
-            Sub(sender As Object, ev As PaintEventArgs)
-                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc As New Rectangle(0, 0, host.Width - 1, host.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
-                    Using b As New SolidBrush(FieldBg)
-                        ev.Graphics.FillPath(b, path)
-                    End Using
-                    Using pen As New Pen(If(inner.Focused, MintPrimary, FieldBorder), 1.2F)
-                        ev.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-        AddHandler inner.GotFocus, Sub() host.Invalidate()
-        AddHandler inner.LostFocus, Sub() host.Invalidate()
-        host.Controls.Add(inner)
-        Return host
+                               w As Integer, Optional h As Integer = 0) As Panel
+        Return DialogShell.FieldHost(inner, x, y, w, h)
     End Function
 
     Private Function MakeCaption(text As String, x As Integer, y As Integer, w As Integer) As Label
-        Return New Label With {
-            .Text = text, .Font = Theme.Semibold(8.5F),
-            .ForeColor = FaintClr, .AutoSize = False,
-            .Location = New Point(x, y), .Size = New Size(w, 16),
-            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
-        }
-    End Function
-
-    Private Function MakeButton(text As String, primary As Boolean,
-                                loc As Point, sz As Size) As Button
-        Dim b As New Button With {
-            .Text = text, .Location = loc, .Size = sz,
-            .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-            .Font = Theme.Semibold(9.5F),
-            .BackColor = If(primary, MintDeep, Theme.FieldBg),
-            .ForeColor = If(primary, Theme.White, Theme.N700)
-        }
-        b.FlatAppearance.BorderSize = 0
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, sz.Width, sz.Height), Theme.RadiusSm)
-            b.Region = New Region(gp)
-        End Using
-        Return b
+        Dim l As Label = TableStyle.HeaderLabel(text)
+        l.Location = New Point(x, y)
+        l.Size = New Size(w, 16)
+        Return l
     End Function
 
     ' =========================================================================
@@ -213,49 +157,30 @@ Public Module PurchaseRequestModal
         End If
 
         Const CARD_W As Integer = 760
-        Const CARD_H As Integer = 690
-        Const PAD As Integer = 24
-        Dim innerW As Integer = CARD_W - PAD * 2
+        Const PAD As Integer = 0
 
-        Dim f As New Form With {
-            .FormBorderStyle = FormBorderStyle.None,
-            .StartPosition = FormStartPosition.CenterParent,
-            .BackColor = CardBg, .ShowInTaskbar = False,
-            .Width = CARD_W, .Height = CARD_H, .KeyPreview = True
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = If(isEdit, "Edit Purchase Request  " & RequestReviewModal.RequestNo(editRequestId),
-                       "New Purchase Request"),
-            .Font = Theme.Semibold(13.0F),
-            .ForeColor = TitleClr, .AutoSize = False,
-            .Location = New Point(PAD, PAD), .Size = New Size(innerW, 24),
-            .BackColor = Theme.Clear
-        }
-        Dim lblBody As New Label With {
-            .Text = If(isEdit,
-                       "Change quantities, add or remove products. It stays waiting for the admin's approval.",
-                       "Search products, add what you need, and send the whole list " &
-                       "for approval as one request."),
-            .Font = Theme.Regular(9.5F), .ForeColor = BodyClr,
-            .AutoSize = False, .Location = New Point(PAD, lblTitle.Bottom + 4),
-            .Size = New Size(innerW, 20), .BackColor = Theme.Clear
-        }
+        Dim dlg As New DialogShell(If(isEdit, "Edit Purchase Request  " & RequestReviewModal.RequestNo(editRequestId),
+                                      "New Purchase Request"),
+                                   CARD_W, Tone.Brand, Icons.Checklist,
+                                   If(isEdit,
+                                      "Change quantities, add or remove products. It stays waiting for the admin's approval.",
+                                      "Search products, add what you need, and send the whole list " &
+                                      "for approval as one request."))
+        Dim f As Form = dlg.Form
+        Dim innerW As Integer = dlg.BodyWidth
 
         ' ── Request facts: number, date, who ─────────────────────────────────
         ' Filled in by the system, so shown as facts rather than fields.
         Dim facts As New Panel With {
-            .Location = New Point(PAD, lblBody.Bottom + 12), .Size = New Size(innerW, 52),
-            .BackColor = Theme.TileBg
+            .Location = New Point(0, 0), .Size = New Size(innerW, 52),
+            .BackColor = Theme.N0
         }
         AddHandler facts.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using path As GraphicsPath = RoundedPath(New Rectangle(0, 0, facts.Width - 1, facts.Height - 1), Theme.RadiusMd)
-                    Using b As New SolidBrush(Theme.TileBg)
-                        ev.Graphics.FillPath(b, path)
-                    End Using
-                End Using
+                Surface.HighQuality(ev.Graphics)
+                Dim rc As New Rectangle(0, 0, facts.Width - 1, facts.Height - 1)
+                Surface.Fill(ev.Graphics, rc, Theme.RadiusMd, Theme.N50)
+                Surface.Stroke(ev.Graphics, rc, Theme.RadiusMd, Theme.N150)
             End Sub
         Dim factList = {
             ("REQUEST NO.", If(isEdit, RequestReviewModal.RequestNo(editRequestId), "Assigned when sent")),
@@ -265,8 +190,8 @@ Public Module PurchaseRequestModal
         Dim factW As Integer = innerW \ factList.Length
         For i As Integer = 0 To factList.Length - 1
             facts.Controls.Add(New Label With {
-                .Text = factList(i).Item1, .Font = Theme.Semibold(8.0F),
-                .ForeColor = FaintClr, .AutoSize = True,
+                .Text = factList(i).Item1, .Font = TableStyle.HeaderFont,
+                .ForeColor = Theme.N600, .AutoSize = True,
                 .Location = New Point(14 + i * factW, 8), .BackColor = Theme.Clear
             })
             facts.Controls.Add(New Label With {
@@ -280,22 +205,22 @@ Public Module PurchaseRequestModal
         ' ── Purpose (required) ───────────────────────────────────────────────
         Const PURPOSE_MAX As Integer = 200
         Dim purposeY As Integer = facts.Bottom + 12
-        Dim capPurpose As Label = MakeCaption("PURPOSE  *", PAD, purposeY, innerW - 80)
+        Dim capPurpose As Label = DialogShell.FieldLabel("Purpose *", PAD, purposeY, innerW - 80)
         Dim lblPurposeCount As New Label With {
-            .Text = "0/" & PURPOSE_MAX, .Font = Theme.Regular(8.5F), .ForeColor = FaintClr,
+            .Text = "0/" & PURPOSE_MAX, .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = False, .Size = New Size(80, 16), .TextAlign = ContentAlignment.MiddleRight,
             .Location = New Point(PAD + innerW - 80, purposeY), .BackColor = Theme.Clear
         }
         Dim txtPurpose As New TextBox With {
-            .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr, .Multiline = True,
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr, .Multiline = True,
             .MaxLength = PURPOSE_MAX, .Location = New Point(12, 8), .Size = New Size(innerW - 24, 40)
         }
-        Dim fldPurpose As Panel = MakeField(txtPurpose, PAD, purposeY + 18, innerW, 54)
+        Dim fldPurpose As Panel = MakeField(txtPurpose, PAD, purposeY + 20, innerW, 54)
         Dim lblPurposeHint As New Label With {
             .Text = "Why is this needed?  e.g. Restock low items, or a customer's repaint order",
-            .Font = Theme.Regular(10.0F), .ForeColor = FaintClr, .AutoSize = True,
-            .Location = New Point(13, 9), .BackColor = Theme.Clear, .Cursor = Cursors.IBeam
+            .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True,
+            .Location = New Point(13, 9), .BackColor = Theme.N0, .Cursor = Cursors.IBeam
         }
         fldPurpose.Controls.Add(lblPurposeHint)
         lblPurposeHint.BringToFront()
@@ -310,49 +235,41 @@ Public Module PurchaseRequestModal
         ' ── Search field ─────────────────────────────────────────────────────
         Dim searchY As Integer = fldPurpose.Bottom + 14
         Dim txtSearch As New TextBox With {
-            .Font = Theme.Regular(11.0F), .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg, .ForeColor = TitleClr,
-            .Location = New Point(34, 11), .Width = innerW - 48
+            .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+            .BackColor = Theme.N0, .ForeColor = TitleClr,
+            .Location = New Point(36, 11), .Width = innerW - 48
         }
-        Dim fldSearch As Panel = MakeField(txtSearch, PAD, searchY, innerW, 42)
+        Dim fldSearch As Panel = MakeField(txtSearch, PAD, searchY, innerW)
 
         ' The magnifier that was missing. Drawn rather than loaded so it cannot
         ' go missing with a file, and sized to sit on the field's baseline.
         AddHandler fldSearch.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                Dim g = ev.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using pen As New Pen(If(txtSearch.Focused, MintPrimary, FaintClr), 1.8F)
-                    g.DrawEllipse(pen, 13, 14, 11, 11)
-                    g.DrawLine(pen, 23, 24, 27, 28)
-                End Using
+                Icons.Draw(ev.Graphics, Icons.Search, New Rectangle(10, 0, 20, fldSearch.Height),
+                           If(txtSearch.Focused, Theme.Brand600, Theme.N500), 14)
             End Sub
         AddHandler txtSearch.GotFocus, Sub() fldSearch.Invalidate()
         AddHandler txtSearch.LostFocus, Sub() fldSearch.Invalidate()
 
         Dim lblPlaceholder As New Label With {
-            .Text = "Search by product name or SKU", .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintClr, .AutoSize = True,
-            .Location = New Point(36, 12), .BackColor = Theme.Clear
+            .Text = "Search by product name or SKU", .Font = Theme.FontBody,
+            .ForeColor = Theme.N500, .AutoSize = True,
+            .Location = New Point(37, (Theme.ControlH - 17) \ 2), .BackColor = Theme.N0
         }
         fldSearch.Controls.Add(lblPlaceholder)
         lblPlaceholder.BringToFront()
 
         ' ── Results list ─────────────────────────────────────────────────────
-        Dim resultsY As Integer = searchY + 48
+        Dim resultsY As Integer = searchY + Theme.ControlH + 6
         Dim resultsHost As New Panel With {
             .Location = New Point(PAD, resultsY), .Size = New Size(innerW, 210),
             .BackColor = CardBg, .AutoScroll = True, .Visible = False
         }
         AddHandler resultsHost.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Surface.HighQuality(ev.Graphics)
                 Dim rc As New Rectangle(0, 0, resultsHost.Width - 1, resultsHost.Height - 1)
-                Using path As GraphicsPath = RoundedPath(rc, Theme.RadiusMd)
-                    Using pen As New Pen(FieldBorder, 1.2F)
-                        ev.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
+                Surface.Stroke(ev.Graphics, rc, Theme.RadiusMd, Theme.N300)
             End Sub
 
         ' ── Lines list ───────────────────────────────────────────────────────
@@ -374,13 +291,13 @@ Public Module PurchaseRequestModal
         }
         AddHandler linesHost.Paint,
             Sub(sender As Object, ev As PaintEventArgs)
-                Using pen As New Pen(DividerClr, 1.0F)
+                Using pen As New Pen(Theme.N150, 1.0F)
                     ev.Graphics.DrawLine(pen, 0, 0, linesHost.Width, 0)
                 End Using
             End Sub
 
         Dim lblTotals As New Label With {
-            .Text = "", .Font = Theme.Regular(9.5F),
+            .Text = "", .Font = Theme.FontBody,
             .ForeColor = SubClr, .AutoSize = False,
             .Location = New Point(PAD + 2, linesHost.Bottom + 10),
             .Size = New Size(innerW - 230, 22),
@@ -388,7 +305,7 @@ Public Module PurchaseRequestModal
         }
         Dim lblGrand As New Label With {
             .Text = "", .Font = Theme.Semibold(12.0F),
-            .ForeColor = MintDark, .AutoSize = False,
+            .ForeColor = TitleClr, .AutoSize = False,
             .Location = New Point(PAD + innerW - 228, linesHost.Bottom + 8),
             .Size = New Size(228, 24),
             .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
@@ -425,9 +342,9 @@ Public Module PurchaseRequestModal
 
                 Dim lblName As New Label With {
                     .Text = ln.Name, .Font = Theme.Semibold(10.0F),
-                    .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True,
+                    .ForeColor = TitleClr, .AutoSize = False, .AutoEllipsis = True,
                     .Location = New Point(8, 8), .Size = New Size(xQty - 16, 20),
-                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
+                    .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear, .UseMnemonic = False
                 }
 
                 ' Stock and reorder level travel with the line so the approver
@@ -438,7 +355,7 @@ Public Module PurchaseRequestModal
                     stockNote &= " / restock at " & ln.ReorderLevel
                 End If
                 Dim lblSku As New Label With {
-                    .Text = stockNote, .Font = Theme.Regular(8.5F),
+                    .Text = stockNote, .Font = Theme.FontSmall,
                     .ForeColor = If(ln.ReorderLevel > 0 AndAlso ln.StockQty <= ln.ReorderLevel,
                                     WarnClr, FaintClr),
                     .AutoSize = False, .AutoEllipsis = True, .Location = New Point(8, 28),
@@ -448,26 +365,26 @@ Public Module PurchaseRequestModal
 
                 Dim numQty As New NumericUpDown With {
                     .Minimum = 1, .Maximum = 999999, .Value = Math.Max(ln.Qty, 1),
-                    .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
-                    .BackColor = FieldBg, .ForeColor = TitleClr,
+                    .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+                    .BackColor = Theme.N0, .ForeColor = TitleClr,
                     .Location = New Point(8, 8), .Width = 74, .TextAlign = HorizontalAlignment.Center
                 }
-                Dim fldQty As Panel = MakeField(numQty, xQty, 9, 90, 38)
+                Dim fldQty As Panel = MakeField(numQty, xQty, (56 - Theme.ControlH) \ 2, 90)
 
                 ' Estimated cost of one unit. Starts from the product's cost
                 ' price; the requester can put in a better figure.
                 Dim numCost As New NumericUpDown With {
                     .Minimum = 0D, .Maximum = 9999999D, .DecimalPlaces = 2,
                     .ThousandsSeparator = True, .Value = Math.Min(Math.Max(ln.UnitPrice, 0D), 9999999D),
-                    .Font = Theme.Regular(10.0F), .BorderStyle = BorderStyle.None,
-                    .BackColor = FieldBg, .ForeColor = TitleClr,
+                    .Font = Theme.FontBody, .BorderStyle = BorderStyle.None,
+                    .BackColor = Theme.N0, .ForeColor = TitleClr,
                     .Location = New Point(8, 8), .Width = 100, .TextAlign = HorizontalAlignment.Right
                 }
-                Dim fldCost As Panel = MakeField(numCost, xCost, 9, 116, 38)
+                Dim fldCost As Panel = MakeField(numCost, xCost, (56 - Theme.ControlH) \ 2, 116)
 
                 Dim lblValue As New Label With {
                     .Text = Peso & ln.LineValue.ToString("N2"),
-                    .Font = Theme.Semibold(10.0F), .ForeColor = MintDark,
+                    .Font = Theme.Semibold(10.0F), .ForeColor = TitleClr,
                     .AutoSize = False, .Location = New Point(xTotal, 18),
                     .Size = New Size(104, 20),
                     .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
@@ -486,15 +403,8 @@ Public Module PurchaseRequestModal
                         refreshTotals()
                     End Sub
 
-                Dim lnkRemove As New Label With {
-                    .Text = ChrW(10005), .Font = Theme.Regular(11.0F),
-                    .ForeColor = FaintClr, .AutoSize = False,
-                    .Location = New Point(row.Width - 28, 18), .Size = New Size(22, 22),
-                    .TextAlign = ContentAlignment.MiddleCenter, .Cursor = Cursors.Hand,
-                    .BackColor = Theme.Clear
-                }
-                AddHandler lnkRemove.MouseEnter, Sub() lnkRemove.ForeColor = DangerClr
-                AddHandler lnkRemove.MouseLeave, Sub() lnkRemove.ForeColor = FaintClr
+                Dim lnkRemove As AppButton = AppButton.IconOnly(Icons.Close, "Remove from the list", ButtonVariant.DangerGhost, Nothing, 28)
+                lnkRemove.Location = New Point(row.Width - 32, (56 - 28) \ 2)
                 AddHandler lnkRemove.Click,
                     Sub()
                         _lines.Remove(ln)
@@ -517,14 +427,9 @@ Public Module PurchaseRequestModal
                 linesHost.Controls.Clear()
 
                 If _lines.Count = 0 Then
-                    Dim lblEmpty As New Label With {
-                        .Text = "No products added yet." & Environment.NewLine &
-                                "Use the search box above to find what you need.",
-                        .Font = Theme.Regular(10.0F), .ForeColor = FaintClr,
-                        .AutoSize = False, .Dock = DockStyle.Fill,
-                        .TextAlign = ContentAlignment.MiddleCenter,
-                        .BackColor = Theme.Clear
-                    }
+                    Dim lblEmpty As EmptyState = EmptyState.Create("No products added yet",
+                                                                   "Use the search box above to find what you need.", Icons.Box)
+                    lblEmpty.Dock = DockStyle.Fill
                     linesHost.Controls.Add(lblEmpty)
                 Else
                     For i As Integer = 0 To _lines.Count - 1
@@ -569,7 +474,7 @@ Public Module PurchaseRequestModal
                 If hits.Count = 0 Then
                     Dim lblNone As New Label With {
                         .Text = "No products match that search.",
-                        .Font = Theme.Regular(10.0F), .ForeColor = FaintClr,
+                        .Font = Theme.FontBody, .ForeColor = Theme.N500,
                         .AutoSize = False, .Location = New Point(14, 14),
                         .Size = New Size(resultsHost.Width - 28, 20),
                         .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
@@ -586,7 +491,7 @@ Public Module PurchaseRequestModal
 
                         Dim lblName As New Label With {
                             .Text = hit.Name, .Font = Theme.Semibold(10.0F),
-                            .ForeColor = MintDark, .AutoSize = False,
+                            .ForeColor = TitleClr, .AutoSize = False, .UseMnemonic = False,
                             .Location = New Point(12, 5), .Size = New Size(320, 19),
                             .TextAlign = ContentAlignment.MiddleLeft,
                             .BackColor = Theme.Clear
@@ -597,7 +502,7 @@ Public Module PurchaseRequestModal
                         If hit.IsLow Then meta &= "   " & ChrW(8226) & "   LOW"
 
                         Dim lblMeta As New Label With {
-                            .Text = meta, .Font = Theme.Regular(8.5F),
+                            .Text = meta, .Font = Theme.FontSmall, .UseMnemonic = False,
                             .ForeColor = If(hit.IsLow, WarnClr, FaintClr),
                             .AutoSize = False, .Location = New Point(12, 24),
                             .Size = New Size(360, 17),
@@ -615,7 +520,7 @@ Public Module PurchaseRequestModal
                         Dim lblAdd As New Label With {
                             .Text = If(already, "in list", "+ Add"),
                             .Font = Theme.Semibold(9.5F),
-                            .ForeColor = If(already, FaintClr, MintDeep),
+                            .ForeColor = If(already, Theme.N500, Theme.Brand700),
                             .AutoSize = False,
                             .Location = New Point(row.Width - 86, 13),
                             .Size = New Size(74, 20),
@@ -683,18 +588,12 @@ Public Module PurchaseRequestModal
         AddHandler f.Click, Sub() resultsHost.Visible = False
 
         ' ── Buttons ──────────────────────────────────────────────────────────
-        Const BTN_H As Integer = 38
-        Const BTN_W As Integer = 130
-        Const GAP As Integer = 8
-        Dim btnRowTop As Integer = CARD_H - PAD - BTN_H
-        Dim dividerY As Integer = btnRowTop - 16
-
         Dim submitted As Boolean = False
 
-        Dim btnCancel As Button = MakeButton("Cancel", False,
-            New Point(CARD_W - PAD - BTN_W * 2 - GAP, btnRowTop), New Size(BTN_W, BTN_H))
-        Dim btnSend As Button = MakeButton(If(isEdit, "Save Changes", "Send for Approval"), True,
-            New Point(CARD_W - PAD - BTN_W, btnRowTop), New Size(BTN_W, BTN_H))
+        ' Cancel keeps its own handler (it may ask before dropping a basket),
+        ' so it carries no DialogResult; Escape is handled in KeyDown below.
+        Dim btnCancel As AppButton = dlg.AddButton("Cancel", ButtonVariant.Secondary)
+        Dim btnSend As AppButton = dlg.AddButton(If(isEdit, "Save Changes", "Send for Approval"), ButtonVariant.Primary)
 
         AddHandler btnCancel.Click,
             Sub()
@@ -759,34 +658,15 @@ Public Module PurchaseRequestModal
                 End If
             End Sub
 
-        f.Controls.AddRange({lblTitle, lblBody, facts,
+        dlg.Body.Controls.AddRange({facts,
                              capPurpose, lblPurposeCount, fldPurpose, fldSearch,
                              capLines, capQty, capCost, capTotal, linesHost, lblTotals, lblGrand,
-                             btnCancel, btnSend, resultsHost})
+                             resultsHost})
         resultsHost.BringToFront()
-
-        Dim dividerYLocal As Integer = dividerY
-        AddHandler f.Paint,
-            Sub(s As Object, e As PaintEventArgs)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim card As New Rectangle(0, 0, f.Width - 1, f.Height - 1)
-                Using br As New SolidBrush(CardBg)
-                    g.FillRectangle(br, card)
-                End Using
-                Using pen As New Pen(DividerClr, 1.0F)
-                    g.DrawLine(pen, PAD, dividerYLocal, f.Width - PAD, dividerYLocal)
-                End Using
-                Using path As GraphicsPath = RoundedPath(card, RADIUS)
-                    Using pen As New Pen(BorderClr, 1.2F)
-                        g.DrawPath(pen, path)
-                    End Using
-                End Using
-            End Sub
-
-        Using gp As GraphicsPath = RoundedPath(New Rectangle(0, 0, CARD_W, CARD_H), RADIUS)
-            f.Region = New Region(gp)
-        End Using
+        AddHandler dlg.Body.Click, Sub() resultsHost.Visible = False
+        dlg.Finish(lblGrand.Bottom)
+        ' Enter in the search box must not send the request.
+        f.AcceptButton = Nothing
 
         AddHandler f.KeyDown,
             Sub(s As Object, e As KeyEventArgs)

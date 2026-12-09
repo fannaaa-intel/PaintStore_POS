@@ -377,3 +377,14 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - `LowStockAlert.ShowLoginNotice` is now a DialogShell (warning tone): up to six items, lowest stock first, each with a status badge ("Out" in red, "N left" in amber), then "and N more" and the buttons **Later** / **Open Low Stock Alerts**.
 - Same count, same restock rule (`NeedsRestockSql`), same result (True opens Low Stock Alerts). The item query is read-only and only logs on error.
 - Verified with the empty list and with sample rows through the gallery harness.
+
+## Shared: Procurement and Inventory dialogs on DialogShell (Dec 9 2026)
+- **Review Purchase Request:** icon chip header with the request number, requester and date; status badge at the top right; table header band; reason field is an AppTextBox. Buttons: Cancel / **Reject** (red, danger) / Approve. Enter no longer approves; a decision is always a click. Read-only and rejected views keep the decision line.
+- **My Purchase Requests:** DialogShell frame; rows use status badges ("Waiting for approval" pulses); **Edit** is a ghost button and **Remove** a red danger-ghost button; the empty list is an EmptyState picture.
+- **Confirm goods receipt / Confirm stock-in:** AppTextBox fields with helper lines, AppRadio condition choices, AppCheckBox certification, password field with reveal. Fix: when problem lines pre-fill the remarks, only "discrepancy" shows as ticked (both radios used to look ticked).
+- **Record Payment:** DialogShell frame; the PO list, dates and text fields sit in AppTextBox-style frames (`DialogShell.FieldHost`, new); sentence-case captions; facts tile and item list restyled; AppCheckBox for "Final payment".
+- **PO details:** header with PO number, supplier and status badge; facts tile; table header band; footer buttons.
+- **New / Edit Purchase Request:** DialogShell frame; framed purpose, search (search icon) and qty/cost fields; the per-line remove is a red icon button; the empty basket is an EmptyState. Cancel still asks before dropping a filled basket.
+- **Report preview window:** white header band with an icon chip and "Print preview" / "PDF preview", grey page area, footer with AppButtons (**Print** / **Save as PDF** with icons). The printed and PDF page is drawn by the same unchanged routine.
+- No SQL, permission, message or printout changes.
+- Verified in the gallery harness: each dialog shot with real data from the test database and with sample rows for states the database lacks (pending request, rejected request, pending rows).

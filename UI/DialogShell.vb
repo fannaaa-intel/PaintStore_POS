@@ -162,4 +162,34 @@ Public Class DialogShell
         End If
         Return l
     End Function
+
+    ''' <summary>
+    ''' A field frame like AppTextBox's (N0 fill, N400 border, Brand600 when the
+    ''' inner control has focus) for a ComboBox, DateTimePicker or plain TextBox a
+    ''' dialog keeps. The inner control is centred vertically; its X is kept.
+    ''' </summary>
+    Public Shared Function FieldHost(inner As Control, x As Integer, y As Integer, w As Integer,
+                                     Optional h As Integer = 0) As Panel
+        If h <= 0 Then h = Theme.ControlH
+        Dim host As New Panel With {.Location = New Point(x, y), .Size = New Size(w, h), .BackColor = Theme.N0}
+        If TypeOf inner Is TextBox OrElse TypeOf inner Is ComboBox Then inner.BackColor = Theme.N0
+        inner.ForeColor = Theme.N900
+        AddHandler host.Paint,
+            Sub(sender As Object, ev As PaintEventArgs)
+                Dim g = ev.Graphics
+                g.Clear(Motion.BackOf(If(host.Parent, CType(host, Control))))
+                Surface.HighQuality(g)
+                Dim rc As New Rectangle(0, 0, host.Width - 1, host.Height - 1)
+                Dim focused As Boolean = inner.ContainsFocus
+                Surface.Fill(g, rc, Theme.RadiusMd, If(inner.Enabled, Theme.N0, Theme.DisabledFill))
+                Surface.Stroke(g, rc, Theme.RadiusMd, If(focused, Theme.Brand600, Theme.N400), If(focused, 1.5F, 1.0F))
+            End Sub
+        AddHandler inner.GotFocus, Sub() host.Invalidate()
+        AddHandler inner.LostFocus, Sub() host.Invalidate()
+        AddHandler inner.Enter, Sub() host.Invalidate()
+        AddHandler inner.Leave, Sub() host.Invalidate()
+        host.Controls.Add(inner)
+        inner.Top = Math.Max(1, (h - inner.Height) \ 2)
+        Return host
+    End Function
 End Class
