@@ -351,7 +351,7 @@ Public Class AdminSuppliersPanelBuilder
 
         ' ── Search box ───────────────────────────────────────────────────────
         Dim searchWrap As New Panel With {
-            .Size = New Size(250, 34),
+            .Size = New Size(290, 34),
             .BackColor = CardBg,
             .Cursor = Cursors.IBeam,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
@@ -382,7 +382,7 @@ Public Class AdminSuppliersPanelBuilder
             .ForeColor = SubText,
             .Text = SEARCH_PLACEHOLDER,
             .Location = New Point(34, 9),
-            .Width = 204
+            .Width = 244
         }
         AddHandler txtSearch.Enter,
             Sub()

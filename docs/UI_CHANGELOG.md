@@ -451,3 +451,14 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
   clock with the date (repainted when the minute changes), and the card has a shadow and a footer band behind
   "Not you? Admin sign-out" and **Unlock**. Unlock and Admin sign-out work exactly as before.
 - No SQL, permission or message changes.
+
+## Pre-merge review (Dec 9 2026)
+- Reviewed main..ui-modernization (AppButton POS sizes, sign-in bitmap caching and disposal, DialogShell conversions in
+  User Management and Categories, idle-lock clock timer): no correctness bugs found.
+- **Fix:** Admin → Suppliers search box widened (250 → 290 px) so its hint "Search by name, company or contact…" is no
+  longer cut off at 1366×768. Same search behaviour.
+- `paint.png` stays: the sidebar logo (`UI/ShellChrome.vb`) and the thermal receipt logo (`ReceiptPrinter.vb`) still load
+  it; only the sign-in stopped using it.
+- Checks: test-checks.sh 35 passed / 0 failed; build 0 errors / 0 warnings; harness qa (all three clickable Admin
+  Dashboard tiles open their page, Request Review ignores Enter), auth and gallery runs clean; all 41 role screens
+  shot at 1366×768 content size with nothing cut off.
