@@ -388,3 +388,9 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - **Report preview window:** white header band with an icon chip and "Print preview" / "PDF preview", grey page area, footer with AppButtons (**Print** / **Save as PDF** with icons). The printed and PDF page is drawn by the same unchanged routine.
 - No SQL, permission, message or printout changes.
 - Verified in the gallery harness: each dialog shot with real data from the test database and with sample rows for states the database lacks (pending request, rejected request, pending rows).
+
+## Settings (Dec 9 2026)
+- All Settings buttons are AppButtons (Primary / Secondary).
+- Destructive actions are red danger buttons: **Restore** (folder and each backup row), **Delete Forever** (Recycle Bin), **Reject** (Payment Requests) and **Request Removal** (Payment Methods).
+- The "Restore the database" and "Delete forever" questions are now the red danger confirmation (Cancel / Restore, Cancel / Delete forever) instead of a Yes/No box. Same wording; Restore still asks you to type RESTORE afterwards.
+- Tabs, cards and texts unchanged. No SQL or permission changes.

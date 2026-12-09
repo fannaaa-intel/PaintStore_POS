@@ -33,7 +33,6 @@ Public Class SettingsPanelBuilder
     Private Shared ReadOnly SubText As Color = Theme.SubText
     Private Shared ReadOnly FaintText As Color = Theme.FaintText
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
-    Private Shared ReadOnly AccentRed As Color = Theme.Danger
 
     Private Const SIDE_PAD As Integer = 24
 
@@ -471,8 +470,7 @@ Public Class SettingsPanelBuilder
                     waiting.Enabled = False
                     btns = {waiting}
                 Else
-                    Dim b As Button = MakeButton("Request Removal", False, 150)
-                    b.ForeColor = AccentRed
+                    Dim b As Button = MakeButton("Request Removal", False, 150, danger:=True)
                     AddHandler b.Click, Sub() RequestRemoval(meth)
                     btns = {b}
                 End If
@@ -564,8 +562,7 @@ Public Class SettingsPanelBuilder
         For Each r In pending
             Dim req As PaymentRequests.Request = r
             Dim btnOk As Button = MakeButton("Approve", True, 100)
-            Dim btnNo As Button = MakeButton("Reject", False, 90)
-            btnNo.ForeColor = AccentRed
+            Dim btnNo As Button = MakeButton("Reject", False, 90, danger:=True)
             AddHandler btnOk.Click, Sub() ApproveRequest(req)
             AddHandler btnNo.Click, Sub() RejectRequest(req)
             Dim detail As String = "Asked by " & req.RequestedBy & "  -  " & req.RequestedAt.ToString("MMM d, yyyy  h:mm tt")
@@ -656,7 +653,7 @@ Public Class SettingsPanelBuilder
         ' decision, Sept 2026; button names from the Nov 2026 revision).
         Dim btnNow As Button = MakeButton("Back Up", True, 120)
         Dim btnFolder As Button = MakeButton("Change Folder", False, 130)
-        Dim btnFile As Button = MakeButton("Restore", False, 110)
+        Dim btnFile As Button = MakeButton("Restore", False, 110, danger:=True)
         btnFolder.Visible = canRestore
         btnFile.Visible = canRestore
         card.Controls.AddRange({lblInfo, lblFolder, btnNow, btnFolder, btnFile})
@@ -709,7 +706,7 @@ Public Class SettingsPanelBuilder
             Dim f As FileInfo = fi
             Dim actions As Button() = {}
             If canRestore Then
-                Dim btn As Button = MakeButton("Restore", False, 90)
+                Dim btn As Button = MakeButton("Restore", False, 90, danger:=True)
                 AddHandler btn.Click, Sub() DoRestore(f.FullName)
                 actions = {btn}
             End If
@@ -727,11 +724,11 @@ Public Class SettingsPanelBuilder
                           MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
-        If AppModal.Show("Restore the database from:" & vbCrLf & Path.GetFileName(file) & vbCrLf & vbCrLf &
-                         "ALL current data (sales, stock, users...) will be replaced by this backup. " &
-                         "Anything recorded after it was made will be lost." & vbCrLf & vbCrLf &
-                         "A safety copy of the current data is made first. Continue?",
-                         "Restore Database", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
+        If Not AppModal.Confirm("Restore the database from:" & vbCrLf & Path.GetFileName(file) & vbCrLf & vbCrLf &
+                                "ALL current data (sales, stock, users...) will be replaced by this backup. " &
+                                "Anything recorded after it was made will be lost." & vbCrLf & vbCrLf &
+                                "A safety copy of the current data is made first. Continue?",
+                                "Restore Database", "Restore", True, "Cancel") Then
             Return
         End If
         Dim typed As String = AppModal.Prompt("Type RESTORE to confirm.", "Restore Database", "")
@@ -793,8 +790,7 @@ Public Class SettingsPanelBuilder
         For Each it In items
             Dim entry As Archive.Entry = it
             Dim btnRestore As Button = MakeButton("Restore", True, 90)
-            Dim btnPurge As Button = MakeButton("Delete Forever", False, 120)
-            btnPurge.ForeColor = AccentRed
+            Dim btnPurge As Button = MakeButton("Delete Forever", False, 120, danger:=True)
             AddHandler btnRestore.Click,
                 Sub()
                     Dim err As String = Archive.Restore(entry.ArchiveId)
@@ -809,10 +805,9 @@ Public Class SettingsPanelBuilder
                 End Sub
             AddHandler btnPurge.Click,
                 Sub()
-                    If AppModal.Show("Delete """ & entry.Label & """ forever?" & vbCrLf & vbCrLf &
-                                     "It can no longer be restored after this.",
-                                     "Delete Forever", MessageBoxButtons.YesNo,
-                                     MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
+                    If Not AppModal.Confirm("Delete """ & entry.Label & """ forever?" & vbCrLf & vbCrLf &
+                                            "It can no longer be restored after this.",
+                                            "Delete Forever", "Delete forever", True, "Cancel") Then Return
                     Dim err As String = Archive.Purge(entry.ArchiveId)
                     If err <> "" Then AppModal.Show(err, "Delete Forever", MessageBoxButtons.OK, MessageBoxIcon.Error)
                     ShowTab(SettingsTab.RecycleBin)
@@ -1096,25 +1091,14 @@ Public Class SettingsPanelBuilder
         Return p
     End Function
 
-    Private Shared Function MakeButton(text As String, primary As Boolean, width As Integer) As Button
-        Dim b As New Button With {
-            .Text = text, .Size = New Size(width, 36), .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F), .Cursor = Cursors.Hand,
-            .BackColor = If(primary, MintPrimary, Theme.N200),
-            .ForeColor = If(primary, Theme.White, MintDark)}
-        b.FlatAppearance.BorderSize = 0
-        Dim normal As Color = b.BackColor
-        Dim hover As Color = If(primary, MintDark, Theme.Brand100)
-        AddHandler b.Paint, AddressOf PaintPill
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hover)
-                                     If primary Then b.ForeColor = Theme.White
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normal)
-                                     b.Invalidate()
-                                 End Sub
+    ' Design-system buttons: Primary, Secondary, or DangerGhost for actions that
+    ' destroy or replace data (Restore, Delete Forever, Reject, Request Removal).
+    Private Shared Function MakeButton(text As String, primary As Boolean, width As Integer,
+                                       Optional danger As Boolean = False) As AppButton
+        Dim kind As ButtonVariant = If(danger, ButtonVariant.DangerGhost,
+                                       If(primary, ButtonVariant.Primary, ButtonVariant.Secondary))
+        Dim b As AppButton = AppButton.Create(text, kind)
+        b.Width = Math.Max(width, b.PreferredWidth())
         Return b
     End Function
 
