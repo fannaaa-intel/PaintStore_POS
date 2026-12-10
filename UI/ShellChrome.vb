@@ -11,6 +11,9 @@ Imports System.Windows.Forms
 '  - Top bar: "Area › Screen" breadcrumb, live clock, low-stock bell, avatar
 '    with name and role, and a log-out icon.
 '  - Ctrl+1..9 opens the first nine menu items.
+'  - On a BorderlessWindow (no Windows frame) the top bar also carries the
+'    window buttons ─ ☐ ✕ at its right end, and the top bar and the sidebar's
+'    brand row act as the title bar: drag to move, double-click to maximize.
 '
 '  The designer's nav Buttons are KEPT (their Click handlers do the work and
 '  the designer still opens). They are hidden; the sidebar presses them with
@@ -84,6 +87,16 @@ Public NotInheritable Class ShellChrome
 
         form.KeyPreview = True
         AddHandler form.KeyDown, AddressOf OnFormKeyDown
+
+        ' Borderless dashboard: ask before exiting, keep the screens usable
+        ' when restored, and switch ☐ / ❐ however the state changed (button,
+        ' double-click, snap, Win+Up, taskbar).
+        Dim bw = TryCast(form, BorderlessWindow)
+        If bw IsNot Nothing Then
+            bw.ConfirmExit = True
+            If bw.MinimumSize.IsEmpty Then bw.MinimumSize = New Size(1024, 640)
+            AddHandler bw.WindowStateChanged, Sub() _TopBar.Invalidate()
+        End If
     End Sub
 
     ''' <summary>Highlights the menu item for btn and shows its caption in the top bar.</summary>
@@ -402,6 +415,16 @@ Public Class SidebarNav
             End Sub, owner:=Me, key:="hover:" & it.Caption)
     End Sub
 
+    ' The brand row (logo + store name) is part of the title bar on a
+    ' borderless window: drag moves it, double-click maximizes.
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        If e.Button <> MouseButtons.Left OrElse e.Y >= BrandH OrElse ToggleRect.Contains(e.Location) Then Return
+        Dim bw = TryCast(FindForm(), BorderlessWindow)
+        If bw Is Nothing Then Return
+        If e.Clicks >= 2 Then bw.ToggleMaximize() Else bw.BeginDrag()
+    End Sub
+
     Protected Overrides Sub OnMouseClick(e As MouseEventArgs)
         MyBase.OnMouseClick(e)
         If e.Button <> MouseButtons.Left Then Return
@@ -613,7 +636,8 @@ Public Class SidebarNav
 End Class
 
 ' =============================================================================
-'  ShellTopBar — breadcrumb, clock, bell, avatar, log out.
+'  ShellTopBar — breadcrumb, clock, bell, avatar, log out, and (on a
+'  BorderlessWindow) the window buttons ─ ☐ ✕.
 ' =============================================================================
 Public Class ShellTopBar
     Inherits Control
@@ -628,6 +652,7 @@ Public Class ShellTopBar
     Private _bellShown As Double = 0       ' animated figure
     Private _shake As Double = 0           ' 0..1 progress of the one shake
     Private _hoverKey As String
+    Private _pressedKey As String
     Private _lastClock As String = ""
 
     Public Sub New(area As String, logout As Button, bellTarget As Button)
@@ -692,14 +717,51 @@ Public Class ShellTopBar
 
     ' ── Layout, right to left ────────────────────────────────────────────────
     Private Const IconBox As Integer = 34
+    Private Const WinBtnW As Integer = 44       ' window buttons, as in Chua Hardware
+    Private Const WinBtnH As Integer = 40
+    Private Const WinRightPad As Integer = 8
+
+    ''' <summary>The form, when it draws its own frame (then the window buttons show).</summary>
+    Private ReadOnly Property Window As BorderlessWindow
+        Get
+            Return TryCast(FindForm(), BorderlessWindow)
+        End Get
+    End Property
+
+    Private Function WinButtonRect(index As Integer) As Rectangle
+        ' 0 = close (far right), 1 = maximize, 2 = minimize.
+        If Window Is Nothing Then Return Rectangle.Empty
+        Dim slot As Integer = index
+        If index = 2 AndAlso Not Window.Resizable Then slot = 1
+        If index = 1 AndAlso Not Window.Resizable Then Return Rectangle.Empty
+        Return New Rectangle(Width - WinRightPad - WinBtnW * (slot + 1), (Height - WinBtnH) \ 2, WinBtnW, WinBtnH)
+    End Function
+
+    Private Function CloseRect() As Rectangle
+        Return WinButtonRect(0)
+    End Function
+
+    Private Function MaxRect() As Rectangle
+        Return WinButtonRect(1)
+    End Function
+
+    Private Function MinRect() As Rectangle
+        Return WinButtonRect(2)
+    End Function
+
+    ' Right edge of the bar's own content: left of the divider before ─ ☐ ✕.
+    Private Function ContentRight() As Integer
+        If Window Is Nothing Then Return Width - 20
+        Return MinRect().Left - 17
+    End Function
 
     Private Function LogoutRect() As Rectangle
         If _logout Is Nothing Then Return Rectangle.Empty
-        Return New Rectangle(Width - 20 - IconBox, (Height - IconBox) \ 2, IconBox, IconBox)
+        Return New Rectangle(ContentRight() - IconBox, (Height - IconBox) \ 2, IconBox, IconBox)
     End Function
 
     Private Function UserRect() As Rectangle
-        Dim right As Integer = If(_logout Is Nothing, Width - 20, LogoutRect().Left - 10)
+        Dim right As Integer = If(_logout Is Nothing, ContentRight(), LogoutRect().Left - 10)
         Dim w As Integer = 36 + 8 + Math.Max(Surface.TextWidth(UserName(), Theme.Semibold(9.5F)),
                                              Surface.TextWidth(UserRole(), Theme.Regular(8.5F)))
         w = Math.Min(w, 220)
@@ -732,6 +794,9 @@ Public Class ShellTopBar
 
     ' ── Mouse ────────────────────────────────────────────────────────────────
     Private Function HitKey(p As Point) As String
+        If CloseRect().Contains(p) Then Return "close"
+        If MaxRect().Contains(p) Then Return "max"
+        If MinRect().Contains(p) Then Return "min"
         If LogoutRect().Contains(p) Then Return "logout"
         If BellRect().Contains(p) Then Return "bell"
         Return Nothing
@@ -742,8 +807,11 @@ Public Class ShellTopBar
         Dim k = HitKey(e.Location)
         If k = _hoverKey Then Return
         _hoverKey = k
-        Cursor = If(k Is Nothing, Cursors.Default, Cursors.Hand)
+        Cursor = If(k Is Nothing OrElse k = "min" OrElse k = "max" OrElse k = "close", Cursors.Default, Cursors.Hand)
         Select Case k
+            Case "min" : _tip.SetToolTip(Me, "Minimize")
+            Case "max" : _tip.SetToolTip(Me, If(Window IsNot Nothing AndAlso Window.WindowState = FormWindowState.Maximized, "Restore Down", "Maximize"))
+            Case "close" : _tip.SetToolTip(Me, "Close")
             Case "logout" : _tip.SetToolTip(Me, "Log out")
             Case "bell"
                 _tip.SetToolTip(Me, If(_bellCount = 0, "No items need restocking",
@@ -756,6 +824,30 @@ Public Class ShellTopBar
     Protected Overrides Sub OnMouseLeave(e As EventArgs)
         MyBase.OnMouseLeave(e)
         _hoverKey = Nothing
+        _pressedKey = Nothing
+        Invalidate()
+    End Sub
+
+    ' Empty space on the bar is the title bar: drag moves the window (with
+    ' Aero Snap), double-click maximizes / restores.
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        If e.Button <> MouseButtons.Left Then Return
+        Dim k = HitKey(e.Location)
+        If k IsNot Nothing Then
+            _pressedKey = k
+            Invalidate()
+            Return
+        End If
+        Dim w = Window
+        If w Is Nothing Then Return
+        If e.Clicks >= 2 Then w.ToggleMaximize() Else w.BeginDrag()
+    End Sub
+
+    Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
+        MyBase.OnMouseUp(e)
+        If _pressedKey Is Nothing Then Return
+        _pressedKey = Nothing
         Invalidate()
     End Sub
 
@@ -765,6 +857,9 @@ Public Class ShellTopBar
         Select Case HitKey(e.Location)
             Case "logout" : ScreenHost.Press(_logout)
             Case "bell" : ScreenHost.Press(_bellTarget)
+            Case "min" : Window?.MinimizeWindow()
+            Case "max" : Window?.ToggleMaximize()
+            Case "close" : Window?.Close()
         End Select
     End Sub
 
@@ -842,6 +937,40 @@ Public Class ShellTopBar
             If _hoverKey = "logout" Then Surface.Fill(g, lr, Theme.RadiusMd, Theme.DangerBg)
             Icons.Draw(g, Icons.SignOut, lr, If(_hoverKey = "logout", Theme.DangerText, Theme.N600), 16)
         End If
+
+        DrawWindowButtons(g)
+    End Sub
+
+    ' ─ ☐ ✕ : gray hover on minimize / maximize, Windows red with a white
+    ' glyph on close. The maximize glyph follows the real window state.
+    Private Sub DrawWindowButtons(g As Graphics)
+        Dim w = Window
+        If w Is Nothing Then Return
+        Dim mr = MinRect()
+        Using pen As New Pen(Theme.N200)
+            Dim dx As Integer = mr.Left - 9
+            g.DrawLine(pen, dx, (Height - 24) \ 2, dx, (Height + 24) \ 2)
+        End Using
+        DrawWinButton(g, "min", mr, Icons.WindowMinimize)
+        If w.Resizable Then
+            DrawWinButton(g, "max", MaxRect(),
+                          If(w.WindowState = FormWindowState.Maximized, Icons.WindowRestore, Icons.WindowMaximize))
+        End If
+        DrawWinButton(g, "close", CloseRect(), Icons.WindowClose)
+    End Sub
+
+    Private Sub DrawWinButton(g As Graphics, key As String, r As Rectangle, glyph As String)
+        Dim hot As Boolean = _hoverKey = key
+        Dim down As Boolean = hot AndAlso _pressedKey = key
+        Dim ink As Color = Theme.N700
+        If key = "close" AndAlso hot Then
+            Surface.Fill(g, r, Theme.RadiusSm, If(down, Theme.WindowClosePressed, Theme.WindowCloseHover))
+            ink = Theme.White
+        ElseIf hot Then
+            Surface.Fill(g, r, Theme.RadiusSm, If(down, Theme.N150, Theme.N100))
+            ink = Theme.N900
+        End If
+        Icons.Draw(g, glyph, r, ink, 10)
     End Sub
 
     Protected Overrides Sub Dispose(disposing As Boolean)

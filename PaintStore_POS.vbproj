@@ -323,6 +323,8 @@
     <Compile Include="Modules\StoreSettings.vb" />
     <Compile Include="Modules\Theme.vb" />
     <Compile Include="UI\ShellChrome.vb" />
+    <Compile Include="UI\BorderlessWindow.vb" />
+    <Compile Include="Modules\NativeMethods.vb" />
     <Compile Include="UI\Inputs.vb" />
     <Compile Include="UI\TableStyle.vb" />
     <Compile Include="UI\ModalFrame.vb" />

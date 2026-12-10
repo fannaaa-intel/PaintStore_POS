@@ -78,6 +78,12 @@ Public NotInheritable Class Icons
     Public Shared ReadOnly Power As String = ChrW(&HE7E8)
     Public Shared ReadOnly Cancel As String = ChrW(&HE8BB)
     Public Shared ReadOnly Tag As String = ChrW(&HE8EC)      ' discount
+    ' Window buttons (ChromeMinimize / ChromeMaximize / ChromeRestore / ChromeClose):
+    ' the glyphs Windows itself uses, in both Segoe Fluent Icons and MDL2 Assets.
+    Public Shared ReadOnly WindowMinimize As String = ChrW(&HE921)
+    Public Shared ReadOnly WindowMaximize As String = ChrW(&HE922)
+    Public Shared ReadOnly WindowRestore As String = ChrW(&HE923)
+    Public Shared ReadOnly WindowClose As String = ChrW(&HE8BB)
     Public Shared ReadOnly Pause As String = ChrW(&HE769)    ' hold a sale
 
     ' ── The font ─────────────────────────────────────────────────────────────

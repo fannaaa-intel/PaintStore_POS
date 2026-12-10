@@ -138,6 +138,11 @@ Public NotInheritable Class Theme
     Public Shared ReadOnly FocusRing As Color = Brand600
     Public Shared ReadOnly FocusGlow As Color = Color.FromArgb(51, Brand500)
 
+    ' ── Window buttons (BorderlessWindow / ShellTopBar) ──────────────────────
+    ' The Windows close-button red, so ✕ behaves like every other window.
+    Public Shared ReadOnly WindowCloseHover As Color = Hex(&HE81123)
+    Public Shared ReadOnly WindowClosePressed As Color = Hex(&HB20F1F)
+
     ' ── Interaction states ──────────────────────────────────────────────────
     Public Shared ReadOnly DisabledText As Color = N400
     Public Shared ReadOnly DisabledFill As Color = N100
