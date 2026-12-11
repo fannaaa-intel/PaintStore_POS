@@ -172,7 +172,7 @@ Public Class InventoryItemListPanelBuilder
         ' band paints after the card, it covered the frame and left it looking
         ' pale above and beside the column header. 2 clears the stroke entirely.
         Dim listCard As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg,
+            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg,
             .Padding = New Padding(CARD_INNER_INSET), .Margin = New Padding(0)
         }
         ' Same renderer the KPI/stat cards use, so the table card's border, corner

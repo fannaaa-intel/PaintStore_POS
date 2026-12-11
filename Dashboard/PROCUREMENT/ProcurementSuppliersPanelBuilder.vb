@@ -1229,11 +1229,11 @@ Public Class ProcurementSuppliersPanelBuilder
         ' ── PO history card ───────────────────────────────────────────────────
         Dim histHeight As Integer = 68 + Math.Max(1, history.Count) * 62 + 12
         Dim histCard As New BufferedPanel With {
-            .Height = histHeight, .BackColor = CardBg, .Dock = DockStyle.Top
+            .Height = histHeight, .BackColor = Theme.PageBg, .Dock = DockStyle.Top
         }
         AddHandler histCard.Paint,
              Sub(s, e)
-                 PanelRenderer.Draw(CType(s, Panel), e, False)
+                 PanelRenderer.Draw(CType(s, Panel), e, True)
              End Sub
 
         ' Header: title + count badge
@@ -1313,11 +1313,11 @@ Public Class ProcurementSuppliersPanelBuilder
         ' ── Products chips card ──────────────────────────────────────────────────
         Dim chipsCardH As Integer = If(products.Count = 0, 100, 54 + Math.Min(3, CInt(Math.Ceiling(products.Count / 4.0))) * 38 + 16)
         Dim chipsCard As New BufferedPanel With {
-            .Height = chipsCardH, .BackColor = CardBg, .Dock = DockStyle.Top
+            .Height = chipsCardH, .BackColor = Theme.PageBg, .Dock = DockStyle.Top
         }
         AddHandler chipsCard.Paint,
              Sub(s, e)
-                 PanelRenderer.Draw(CType(s, Panel), e, False)
+                 PanelRenderer.Draw(CType(s, Panel), e, True)
              End Sub
 
         ' Header: title + count badge

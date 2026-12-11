@@ -91,7 +91,7 @@ Public Class ProcurementIssuesPanelBuilder
         ' ── Table card ──────────────────────────────────────────────────────
         Dim wrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg}
         Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Theme.White, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
+            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         _scrollHost = New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True}

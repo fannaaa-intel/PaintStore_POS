@@ -557,7 +557,7 @@ Public Class InventoryReportsPanelBuilder
         Dim lines = doc.Rows.Where(Function(r) r.Kind = ReportPrinter.RowKind.TableRow OrElse
                                                r.Kind = ReportPrinter.RowKind.TableTotal).ToList()
 
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2)}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Padding = New Padding(2)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         ' Heading: report title left, period / as-of right.

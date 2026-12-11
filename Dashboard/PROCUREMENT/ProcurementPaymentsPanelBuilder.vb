@@ -280,7 +280,7 @@ Public Class ProcurementPaymentsPanelBuilder
 
         Dim tableWrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = MintBg}
         Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
+            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 

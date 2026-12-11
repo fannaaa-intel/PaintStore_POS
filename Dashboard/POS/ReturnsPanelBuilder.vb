@@ -184,7 +184,7 @@ Public Class ReturnsPanelBuilder
 
     Private Shared Function BuildItemsCard() As Control
         Dim card As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Theme.N0, .Margin = New Padding(0, 0, Theme.S2, 0)
+            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Margin = New Padding(0, 0, Theme.S2, 0)
         }
         AddHandler card.Paint,
             Sub(s As Object, e As PaintEventArgs) PanelRenderer.Draw(CType(s, Panel), e, True)
@@ -485,7 +485,7 @@ Public Class ReturnsPanelBuilder
     '  RIGHT — REFUND SUMMARY CARD
     ' =========================================================================
     Private Shared Function BuildSummaryCard() As Control
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.N0, .Margin = New Padding(Theme.S2, 0, 0, 0)}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Margin = New Padding(Theme.S2, 0, 0, 0)}
         AddHandler card.Paint,
             Sub(s As Object, e As PaintEventArgs) PanelRenderer.Draw(CType(s, Panel), e, True)
 
