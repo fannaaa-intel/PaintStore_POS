@@ -58,6 +58,7 @@ Public Class AdminFinancialReportsPanelBuilder
     ' ── STATE ─────────────────────────────────────────────────────────────────
     Private Const SIDE_PAD As Integer = 24
     Private Const BREAK_ROW_H As Integer = 46
+    Private Const EMPTY_NOTE_H As Integer = 60
     Private Const CARD_HDR_H As Integer = 56
     Private Const PAD_BOTTOM As Integer = 14
     Private Const DAY_CARD_MAX As Integer = 420
@@ -436,10 +437,12 @@ Public Class AdminFinancialReportsPanelBuilder
     ' =========================================================================
     Private Shared Function BuildByMethodCard() As Panel
         Dim rows As Integer = Math.Max(1, _methods.Count)
-        Dim cardH As Integer = CARD_HDR_H + 4 + rows * BREAK_ROW_H + PAD_BOTTOM + 2
+        ' Empty: room for the 60px EmptyNote (one 46px row left a scrollbar).
+        Dim bodyH As Integer = If(_methods.Count = 0, EMPTY_NOTE_H, rows * BREAK_ROW_H)
+        Dim cardH As Integer = CARD_HDR_H + 4 + bodyH + PAD_BOTTOM + 2 + PanelRenderer.ContentInset * 2
 
         Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg}
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As Panel = CardHeader("Sales by Payment Method",
@@ -488,12 +491,14 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Function BuildByDayCard() As Panel
         Dim rows As Integer = Math.Max(1, _days.Count)
-        Dim cardH As Integer = CARD_HDR_H + 4 + rows * BREAK_ROW_H + PAD_BOTTOM + 2
+        ' Empty: room for the 60px EmptyNote (one 46px row left a scrollbar).
+        Dim bodyH As Integer = If(_days.Count = 0, EMPTY_NOTE_H, rows * BREAK_ROW_H)
+        Dim cardH As Integer = CARD_HDR_H + 4 + bodyH + PAD_BOTTOM + 2 + PanelRenderer.ContentInset * 2
         ' Long ranges would otherwise push the rest of the page off-screen.
         If cardH > DAY_CARD_MAX Then cardH = DAY_CARD_MAX
 
         Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg}
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As Panel = CardHeader("Sales by Day", "newest first")
@@ -546,7 +551,7 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Function BuildOutflowCard() As Panel
         Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = 168, .BackColor = MintBg}
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As Panel = CardHeader("Purchases Received",
@@ -599,22 +604,26 @@ Public Class AdminFinancialReportsPanelBuilder
         Dim header As New Panel With {
             .Dock = DockStyle.Top, .Height = CARD_HDR_H, .BackColor = Theme.Clear
         }
-        header.Controls.Add(New Label With {
+        Dim lblTitle As New Label With {
             .Text = title,
             .Font = Theme.Semibold(13),
             .ForeColor = MintDark,
             .AutoSize = True,
-            .Location = New Point(24, 12),
+            .Location = New Point(24, 8),
             .BackColor = Theme.Clear
-        })
-        header.Controls.Add(New Label With {
+        }
+        ' Placed under the title's measured height: at a fixed y=34 the taller
+        ' title label overlapped it and cut off the tops of its letters.
+        Dim lblSub As New Label With {
             .Text = subtitle,
             .Font = Theme.Regular(9),
             .ForeColor = FaintText,
             .AutoSize = True,
-            .Location = New Point(24, 34),
+            .Location = New Point(24, 8 + lblTitle.PreferredHeight),
             .BackColor = Theme.Clear
-        })
+        }
+        header.Controls.Add(lblTitle)
+        header.Controls.Add(lblSub)
         AddHandler header.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -690,7 +699,7 @@ Public Class AdminFinancialReportsPanelBuilder
 
     Private Shared Function EmptyNote(message As String) As Panel
         Dim p As New Panel With {
-            .Height = 60, .Dock = DockStyle.Top, .BackColor = Theme.Clear
+            .Height = EMPTY_NOTE_H, .Dock = DockStyle.Top, .BackColor = Theme.Clear
         }
         p.Controls.Add(New Label With {
             .Text = message,

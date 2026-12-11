@@ -231,7 +231,7 @@ Public Class AdminStoreSettingsPanelBuilder
             .Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg
         }
 
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         card.Controls.Add(New Label With {
@@ -421,7 +421,7 @@ Public Class AdminStoreSettingsPanelBuilder
             .Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg
         }
 
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {

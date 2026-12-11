@@ -174,16 +174,16 @@ Public Class AdminCategoriesPanelBuilder
         }
 
         ' Height follows the row count, capped at the viewport.
-        Dim contentH As Integer = If(_rows.Count = 0, 90, _rows.Count * ROW_H)
-        Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + 2
+        Dim contentH As Integer = If(_rows.Count = 0, 170, _rows.Count * ROW_H)
+        Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
         Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
 
         Dim listArea As New BufferedPanel With {
             .Dock = DockStyle.Top,
             .Height = cardH,
-            .BackColor = CardBg,
-            .Padding = New Padding(1)
+            .BackColor = MintBg,
+            .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 

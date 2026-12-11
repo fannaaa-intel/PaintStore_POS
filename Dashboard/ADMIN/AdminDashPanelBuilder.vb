@@ -483,7 +483,7 @@ Public Class AdminDashPanelBuilder
             .Dock = DockStyle.Top, .Height = 300, .BackColor = MintBg
         }
 
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
 
         Dim lblTitle As New Label With {
             .Text = "Sales · Last 30 days",
@@ -696,14 +696,14 @@ Public Class AdminDashPanelBuilder
 
         Dim wrap As New Panel With {
             .Dock = DockStyle.Top,
-            .Height = ACT_HEADER_H + ACT_PAD_TOP + contentH + ACT_PAD_BOTTOM + 2,
+            .Height = ACT_HEADER_H + ACT_PAD_TOP + contentH + ACT_PAD_BOTTOM + PanelRenderer.ContentInset * 2,
             .BackColor = MintBg
         }
 
         Dim card As New BufferedPanel With {
             .Dock = DockStyle.Fill,
-            .BackColor = CardBg,
-            .Padding = New Padding(1)
+            .BackColor = MintBg,
+            .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 

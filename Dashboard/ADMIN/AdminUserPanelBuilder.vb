@@ -422,8 +422,8 @@ Public Class AdminUserPanelBuilder
 
         Dim listArea As New BufferedPanel With {
             .Dock = DockStyle.Fill,
-            .BackColor = CardBg,
-            .Padding = New Padding(1)
+            .BackColor = MintBg,
+            .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 

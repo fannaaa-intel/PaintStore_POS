@@ -196,8 +196,8 @@ Public Class AdminSuppliersPanelBuilder
         _listArea = New BufferedPanel With {
             .Dock = DockStyle.Top,
             .Height = CardHeightFor(_visibleRows.Count),
-            .BackColor = CardBg,
-            .Padding = New Padding(1)
+            .BackColor = MintBg,
+            .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler _listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
@@ -255,8 +255,8 @@ Public Class AdminSuppliersPanelBuilder
     ' Card follows the row count, capped at the viewport so it can never
     ' overflow the container; _scrollHost picks up anything past the cap.
     Private Shared Function CardHeightFor(rowCount As Integer) As Integer
-        Dim contentH As Integer = If(rowCount = 0, 90, rowCount * ROW_H)
-        Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + 2
+        Dim contentH As Integer = If(rowCount = 0, 170, rowCount * ROW_H)
+        Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
         Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
         Return cardH
