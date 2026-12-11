@@ -247,9 +247,11 @@ Public Class AccountantPayablesPanelBuilder
 
         Dim listArea As New BufferedPanel With {
             .Dock = DockStyle.Fill,
-            .BackColor = CardBg,
-            .Padding = New Padding(1)
+            .BackColor = MintBg,
+            .Padding = New Padding(PanelRenderer.ContentInset)
         }
+        ' Page colour behind the card and contents 2px in, so the border and its
+        ' rounded corners stay visible (Padding 1 let the header and list cover them).
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         _rowsHost = New Panel With {
@@ -261,6 +263,7 @@ Public Class AccountantPayablesPanelBuilder
 
         Dim colHdr As Panel = BuildColHeader()
         colHdr.Dock = DockStyle.Top
+        PanelRenderer.RoundTopBand(colHdr)
 
         Dim pagerBar As Panel = BuildPagerBar()
         pagerBar.Dock = DockStyle.Bottom

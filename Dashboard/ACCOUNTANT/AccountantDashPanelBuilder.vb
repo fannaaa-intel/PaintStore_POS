@@ -400,7 +400,10 @@ Public Class AccountantDashPanelBuilder
     '  LEFT — RECENT SALES
     ' =========================================================================
     Private Shared Function BuildRecentSalesCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        ' Page colour behind the rounded card and contents inset past its border,
+        ' so the corners are not square white and the side lines are not covered.
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
@@ -548,7 +551,10 @@ Public Class AccountantDashPanelBuilder
     '  CENTER — RECENT POs
     ' =========================================================================
     Private Shared Function BuildRecentPosCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        ' Page colour behind the rounded card and contents inset past its border,
+        ' so the corners are not square white and the side lines are not covered.
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
@@ -717,7 +723,7 @@ Public Class AccountantDashPanelBuilder
     '  card scroll.
     ' =========================================================================
     Private Shared Function BuildStatsCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(4)}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(4)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim content As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .AutoScroll = True}

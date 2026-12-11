@@ -81,4 +81,41 @@ Public Class PanelRenderer
         End Using
     End Sub
 
+    ' Inside a card drawn by Draw(), the border sits 1px in from the edge, so
+    ' children must start 2px in (Padding 2) or they paint over it. Use this
+    ' padding on any card whose contents are docked.
+    Public Const ContentInset As Integer = 2
+
+    ''' <summary>
+    ''' Turns a solid header band docked at the top of a card (inset by
+    ''' ContentInset) into one with rounded top corners that follow the card's
+    ''' border. A square band covers the border's curve at the two top corners.
+    ''' The band becomes transparent and paints its own colour.
+    ''' </summary>
+    Public Shared Sub RoundTopBand(band As Panel)
+        Dim fill As Color = band.BackColor
+        band.BackColor = Theme.Clear
+        AddHandler band.Paint,
+            Sub(s, e)
+                Dim w As Integer = band.Width, h As Integer = band.Height
+                If w <= 0 OrElse h <= 0 Then Return
+                ' Concentric with the border: one pixel further in, one less radius.
+                Dim r As Integer = Math.Max(0, Math.Min(Theme.RadiusLg - 1, Math.Min(w, h) \ 2))
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using path As New GraphicsPath()
+                    If r > 0 Then
+                        path.AddArc(0, 0, r * 2, r * 2, 180, 90)
+                        path.AddArc(w - r * 2, 0, r * 2, r * 2, 270, 90)
+                    Else
+                        path.AddLine(0, 0, w, 0)
+                    End If
+                    path.AddLine(w, h, 0, h)
+                    path.CloseFigure()
+                    Using br As New SolidBrush(fill)
+                        e.Graphics.FillPath(br, path)
+                    End Using
+                End Using
+            End Sub
+    End Sub
+
 End Class
