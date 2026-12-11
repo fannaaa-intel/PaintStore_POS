@@ -279,6 +279,7 @@
     <Compile Include="Modules\ChangePasswordModal.vb" />
     <Compile Include="Modules\ReceiveConfirmModal.vb" />
     <Compile Include="Modules\ActivityLog.vb" />
+    <Compile Include="Modules\LedgerExclusions.vb" />
     <Compile Include="Modules\Db.vb" />
     <Compile Include="Modules\POS\PaymentRequests.vb" />
     <Compile Include="Dashboard\SettingsPanelBuilder.vb" />

@@ -93,23 +93,26 @@ Public Class AccountantDashPanelBuilder
                 Dim refundClause As String = BuildDateClause("r.return_datetime")
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(total),0) FROM sales s WHERE status IN ('Completed','Partially Refunded','Refunded')" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, ""), conn)
                     _revenue = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(r.total_refund),0) FROM returns r" &
-                    If(refundClause <> "", " WHERE " & refundClause, ""), conn)
+                    "SELECT COALESCE(SUM(r.total_refund),0) FROM returns r WHERE 1=1" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id") &
+                    If(refundClause <> "", " AND " & refundClause, ""), conn)
                     _revenue -= Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
                 ' Expenses: purchases count only once Inventory receives them
                 ' (the one rule, PurchaseCost.vb). A Draft or Ordered PO is not
                 ' an expense; what it will cost is the separate figure below.
-                _expenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                ' booksOnly: entries deleted in Accountant > Ledger stay out of the totals.
+                _expenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
                 _openCommitted = PurchaseCost.OpenCommitted(conn)
 
                 ' Cost of goods sold, less the cost of units returned -- the one
                 ' rule shared with the Income Statement and Trial Balance.
-                _cogs = AccountantPeriod.CostOfGoodsSold(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                _cogs = AccountantPeriod.CostOfGoodsSold(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
 
                 ' Inventory Value
                 ' Valued at COST, not sell price: stock on the shelf is money spent,
@@ -125,6 +128,7 @@ Public Class AccountantDashPanelBuilder
                 ' VAT Collected
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(vat_amount),0) FROM sales s WHERE status IN ('Completed','Partially Refunded')" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, ""), conn)
                     _vatCollected = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
@@ -132,6 +136,7 @@ Public Class AccountantDashPanelBuilder
                 ' Transaction count
                 Using cmd As New MySqlCommand(
                     "SELECT COUNT(*) FROM sales s WHERE status IN ('Completed','Partially Refunded')" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, ""), conn)
                     _txnCount = Convert.ToInt32(cmd.ExecuteScalar())
                 End Using
@@ -141,6 +146,7 @@ Public Class AccountantDashPanelBuilder
                     "SELECT pm.name FROM sales s " &
                     "JOIN payment_methods pm ON s.method_id = pm.method_id " &
                "WHERE s.status IN ('Completed','Partially Refunded')" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, "") &
                     " GROUP BY pm.name ORDER BY COUNT(*) DESC LIMIT 1", conn)
                     Dim res = cmd.ExecuteScalar()
@@ -314,7 +320,7 @@ Public Class AccountantDashPanelBuilder
         End If
 
         Dim c1 = MakeKpiCard("Total Revenue", Peso & _revenue.ToString("N2"), MintPrimary, "Sales less refunds")
-        Dim c2 = MakeKpiCard("Cost of Goods Sold", Peso & _cogs.ToString("N2"), AccentOrange, "Cost of what was sold")
+        Dim c2 = MakeKpiCard("Cost of Sales", Peso & _cogs.ToString("N2"), AccentOrange, "Cost of what was sold")
         Dim c3 = MakeKpiCard("Gross Profit", netSign & Peso & Math.Abs(grossProfit).ToString("N2"), netClr, netSub)
         Dim c4 = MakeKpiCard("Inventory Value", Peso & _inventoryValue.ToString("N2"), AccentBlue, "Current stock at cost")
 

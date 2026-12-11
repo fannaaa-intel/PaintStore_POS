@@ -49,7 +49,8 @@ Public Module SchemaCheck
         (28, "pr_source_requests"),
         (28, "purchase_request_items.line_status"),
         (28, "po_items.pr_item_id"),
-        (28, "goods_receipt_issues.status")
+        (28, "goods_receipt_issues.status"),
+        (29, "ledger_exclusions")
     }
 
     ' Section numbers of migrations.sql not yet applied, in order. Empty when

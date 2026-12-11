@@ -44,10 +44,23 @@ Public Module PurchaseCost
         " WHERE sm.reference_type = 'receive' AND sm.movement_type = 'Purchase' AND sm.qty_change > 0 " &
         "   AND rpo.status IN ('Partially Received','Received'))"
 
+    ''' <summary>
+    ''' ReceiptRowsSql, or with booksOnly the same rows less the deliveries the
+    ''' accountant deleted from the ledger (LedgerExclusions). booksOnly is for
+    ''' the Accountant's books only; operational screens pass False.
+    ''' </summary>
+    Public Function ReceiptRowsFor(conn As MySqlConnection, booksOnly As Boolean) As String
+        If Not booksOnly Then Return ReceiptRowsSql
+        Dim keep As String = LedgerExclusions.ReceiptNotExcluded(conn, "bx")
+        If keep = "" Then Return ReceiptRowsSql
+        Return "(SELECT bx.* FROM " & ReceiptRowsSql & " bx WHERE " & keep & ")"
+    End Function
+
     ''' <summary>Received purchase cost (gross, VAT-inclusive) for calendar days fromDay..toDay.</summary>
-    Public Function ReceivedCost(conn As MySqlConnection, fromDay As Date, toDay As Date) As Decimal
+    Public Function ReceivedCost(conn As MySqlConnection, fromDay As Date, toDay As Date,
+                                 Optional booksOnly As Boolean = False) As Decimal
         Using cmd As New MySqlCommand(
-            "SELECT COALESCE(SUM(rc.value), 0) FROM " & ReceiptRowsSql & " rc " &
+            "SELECT COALESCE(SUM(rc.value), 0) FROM " & ReceiptRowsFor(conn, booksOnly) & " rc " &
             "WHERE rc.received_at >= @from AND rc.received_at < @to", conn)
             cmd.Parameters.AddWithValue("@from", fromDay.Date)
             cmd.Parameters.AddWithValue("@to", toDay.Date.AddDays(1))
@@ -70,6 +83,7 @@ Public Module PurchaseCost
         Public ReceivedAt As DateTime
         Public Units As Integer
         Public Value As Decimal                  ' gross
+        Public FirstMovementId As Integer        ' identifies the delivery (LedgerExclusions)
     End Class
 
     ''' <summary>
@@ -77,12 +91,13 @@ Public Module PurchaseCost
     ''' all its movements with the same timestamp, so grouping by PO and time
     ''' gives one row per delivery (partial deliveries are separate rows).
     ''' </summary>
-    Public Function Receipts(conn As MySqlConnection, fromDay As Date, toDay As Date) As List(Of Receipt)
+    Public Function Receipts(conn As MySqlConnection, fromDay As Date, toDay As Date,
+                             Optional booksOnly As Boolean = False) As List(Of Receipt)
         Dim result As New List(Of Receipt)
         Using cmd As New MySqlCommand(
             "SELECT rc.po_id, po.po_no, COALESCE(s.name, '') AS sname, po.status, rc.received_at, " &
-            "SUM(rc.qty) AS units, SUM(rc.value) AS value " &
-            "FROM " & ReceiptRowsSql & " rc " &
+            "SUM(rc.qty) AS units, SUM(rc.value) AS value, MIN(rc.movement_id) AS first_mv " &
+            "FROM " & ReceiptRowsFor(conn, booksOnly) & " rc " &
             "JOIN purchase_orders po ON po.po_id = rc.po_id " &
             "LEFT JOIN suppliers s ON s.supplier_id = po.supplier_id " &
             "WHERE rc.received_at >= @from AND rc.received_at < @to " &
@@ -99,7 +114,8 @@ Public Module PurchaseCost
                         .PoStatus = rdr("status").ToString(),
                         .ReceivedAt = Convert.ToDateTime(rdr("received_at")),
                         .Units = Convert.ToInt32(rdr("units")),
-                        .Value = Convert.ToDecimal(rdr("value"))
+                        .Value = Convert.ToDecimal(rdr("value")),
+                        .FirstMovementId = Convert.ToInt32(rdr("first_mv"))
                     })
                 End While
             End Using
@@ -126,13 +142,14 @@ Public Module PurchaseCost
     ''' Payments come from supplier_payments (paid_on); on a database without
     ''' it, a PO with paid_at counts as paid in full on that date.
     ''' </summary>
-    Public Function PayablesAsOf(conn As MySqlConnection, asOfDay As Date) As (Payable As Decimal, Advance As Decimal)
+    Public Function PayablesAsOf(conn As MySqlConnection, asOfDay As Date,
+                                 Optional booksOnly As Boolean = False) As (Payable As Decimal, Advance As Decimal)
         Dim hasPayments As Boolean = SupplierPayments.ColumnExists(conn, "supplier_payments", "amount_paid")
         Dim hasPaidAt As Boolean = SupplierPayments.ColumnExists(conn, "purchase_orders", "paid_at")
         Dim payable As Decimal = 0D, advance As Decimal = 0D
         Using cmd As New MySqlCommand(
             "SELECT po.po_id, " &
-            "(SELECT COALESCE(SUM(rv.value), 0) FROM " & ReceiptRowsSql & " rv " &
+            "(SELECT COALESCE(SUM(rv.value), 0) FROM " & ReceiptRowsFor(conn, booksOnly) & " rv " &
             "  WHERE rv.po_id = po.po_id AND rv.received_at < @end) AS received, " &
             If(hasPayments,
                "(SELECT COALESCE(SUM(sp.amount_paid), 0) FROM supplier_payments sp WHERE sp.po_id = po.po_id AND sp.paid_on < @end)",

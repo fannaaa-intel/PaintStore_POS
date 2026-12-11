@@ -57,6 +57,8 @@ Public Module Permissions
     Public Const ManageSuppliers As String = "procurement.suppliers"
 
     Public Const EditSignatories As String = "finance.signatories"
+    ' Delete / restore whole entries in Accountant > Ledger (LedgerExclusions).
+    Public Const EditLedger As String = "finance.ledger_edit"
 
     Public Const RequestPaymentMethod As String = "pos.paymethod.request"
 
@@ -184,7 +186,7 @@ Public Module Permissions
                     ViewInventory, EditProduct, AdjustStock,
                     ViewProcurement, ManagePo, ReceiveGoods, InventoryReceive,
                     RequestPurchase, RequestStock, ApproveRequests, ManageSuppliers,
-                    ViewFinancials, ManagePayables, EditSignatories,
+                    ViewFinancials, ManagePayables, EditSignatories, EditLedger,
                     RequestPaymentMethod,
                     ManageUsers, ManageSettings, ViewActivityLog,
                     BackupData, RestoreData}
@@ -214,7 +216,7 @@ Public Module Permissions
 
             Case "accountant"
                 Return New String() {
-                    ViewFinancials, ManagePayables, ViewInventory, EditSignatories}
+                    ViewFinancials, ManagePayables, ViewInventory, EditSignatories, EditLedger}
 
             Case Else
                 ' An unrecognised role gets nothing rather than everything.

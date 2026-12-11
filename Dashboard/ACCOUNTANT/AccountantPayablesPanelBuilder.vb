@@ -421,7 +421,10 @@ Public Class AccountantPayablesPanelBuilder
         Dim unpaidTotal As Decimal = _allRows.Sum(Function(r) r.Payable)
         Dim advanceTotal As Decimal = _allRows.Sum(Function(r) r.Advance)
         Dim paidTotal As Decimal = paid.Sum(Function(r) If(r.AmountPaid, r.TotalCost))
-        Dim allTotal As Decimal = _allRows.Sum(Function(r) r.TotalCost)
+        ' Total Purchases counts goods RECEIVED only (PurchaseCost rule): an
+        ' order still "Ordered" adds nothing, a partial delivery adds only the
+        ' accepted units received so far x PO unit cost.
+        Dim allTotal As Decimal = _allRows.Sum(Function(r) r.Received)
         Dim overdue As Integer = unpaid.Where(Function(r) r.IsOverdue).Count()
         Dim owingN As Integer = _allRows.Where(Function(r) r.Payable > 0D).Count()
 
@@ -461,7 +464,7 @@ Public Class AccountantPayablesPanelBuilder
         Dim c2 = MakeKpiCard("Paid", Peso & paidTotal.ToString("N2"), MintDeep,
                              paid.Count & If(paid.Count = 1, " order", " orders") & " settled")
         Dim c3 = MakeKpiCard("Total Purchases", Peso & allTotal.ToString("N2"), MintPrimary,
-                             "Ordered " & AccountantPeriod.Text())
+                             "Goods received, ordered " & AccountantPeriod.Text())
 
         c1.Margin = New Padding(0, 0, 6, 0)
         c4.Margin = New Padding(6, 0, 6, 0)

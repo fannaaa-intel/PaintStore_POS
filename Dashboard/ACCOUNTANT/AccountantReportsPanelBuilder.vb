@@ -88,17 +88,19 @@ Public Class AccountantReportsPanelBuilder
                 ' deducted on their own line; dropping them too counted the
                 ' same refund twice.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) FROM sales " &
+                    "SELECT COALESCE(SUM(total),0) FROM sales s " &
                     "WHERE status IN ('Completed','Partially Refunded','Refunded') " &
-                    "AND sale_datetime BETWEEN @from AND @to", conn)
+                    "AND sale_datetime BETWEEN @from AND @to" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id"), conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
                     _revenue = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
 
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_refund),0) FROM returns " &
-                    "WHERE return_datetime BETWEEN @from AND @to", conn)
+                    "SELECT COALESCE(SUM(total_refund),0) FROM returns r " &
+                    "WHERE return_datetime BETWEEN @from AND @to" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id"), conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
                     _returns = Convert.ToDecimal(cmd.ExecuteScalar())
@@ -107,12 +109,14 @@ Public Class AccountantReportsPanelBuilder
                 ' Cost of Goods Sold, the same rule as the Dashboard and Trial
                 ' Balance. (This query used to cost voided and held sales too,
                 ' because it had no status filter.)
-                _cogs = AccountantPeriod.CostOfGoodsSold(conn, _dateFrom, _dateTo)
+                ' booksOnly: entries deleted in Accountant > Ledger stay out of the
+                ' statements, so they agree with the Trial Balance.
+                _cogs = AccountantPeriod.CostOfGoodsSold(conn, _dateFrom, _dateTo, booksOnly:=True)
 
                 ' Accounts Payable is owed only for goods RECEIVED (the same
                 ' rule as the Payables screen and the Ledger); money paid before
                 ' delivery is an advance to the supplier. As of the report date.
-                Dim ap = PurchaseCost.PayablesAsOf(conn, _dateTo)
+                Dim ap = PurchaseCost.PayablesAsOf(conn, _dateTo, booksOnly:=True)
                 _unpaidPos = ap.Payable
                 _advances = ap.Advance
 
@@ -442,7 +446,7 @@ Public Class AccountantReportsPanelBuilder
         ("Gross Revenue", _revenue, False, False, False, False),
         ("Less: Returns", _returns, False, False, False, True),
         ("Net Revenue", netRevenue, True, True, False, False),
-("Less: Cost of Goods Sold", _cogs, False, False, False, True),
+("Less: Cost of Sales", _cogs, False, False, False, True),
         ("Net Income", netIncome, True, True, True, False)
     }
 
@@ -930,7 +934,7 @@ Public Class AccountantReportsPanelBuilder
                 doc.Rows.Add(ReportPrinter.Data("Less: Returns",
                 If(_returns > 0, "(" & Peso & _returns.ToString("N2") & ")", Peso & _returns.ToString("N2")), _returns > 0))
                 doc.Rows.Add(ReportPrinter.Total("Net Revenue", Peso & (_revenue - _returns).ToString("N2")))
-                doc.Rows.Add(ReportPrinter.Data("Less: Cost of Goods Sold",
+                doc.Rows.Add(ReportPrinter.Data("Less: Cost of Sales",
                 If(_cogs > 0, "(" & Peso & _cogs.ToString("N2") & ")", Peso & _cogs.ToString("N2")), _cogs > 0))
                 Dim netIncome As Decimal = _revenue - _returns - _cogs
                 doc.Rows.Add(ReportPrinter.Highlight("NET INCOME", Peso & netIncome.ToString("N2"), netIncome < 0))

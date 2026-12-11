@@ -61,15 +61,19 @@ Public NotInheritable Class AccountantPeriod
         "           FROM po_items GROUP BY product_id) ac ON ac.product_id = si.product_id "
     Public Const RevenueStatusesSql As String = "('Completed','Partially Refunded','Refunded')"
 
-    ' fromDay / toDay are calendar days, both included.
+    ' fromDay / toDay are calendar days, both included. booksOnly leaves out the
+    ' sales and returns the accountant deleted from the ledger (LedgerExclusions).
     Public Shared Function CostOfGoodsSold(conn As MySql.Data.MySqlClient.MySqlConnection,
-                                           fromDay As Date, toDay As Date) As Decimal
+                                           fromDay As Date, toDay As Date,
+                                           Optional booksOnly As Boolean = False) As Decimal
         Dim sold As Decimal, returned As Decimal
+        Dim skipSales As String = If(booksOnly, LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id"), "")
+        Dim skipReturns As String = If(booksOnly, LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id"), "")
         Using cmd As New MySql.Data.MySqlClient.MySqlCommand(
             "SELECT COALESCE(SUM(si.qty * " & SaleLineCostSql & "), 0) " &
             "FROM sale_items si JOIN sales s ON s.sale_id = si.sale_id " & AvgCostJoinSql &
             "WHERE s.status IN " & RevenueStatusesSql & " " &
-            "AND s.sale_datetime >= @from AND s.sale_datetime < @to", conn)
+            "AND s.sale_datetime >= @from AND s.sale_datetime < @to" & skipSales, conn)
             cmd.Parameters.AddWithValue("@from", fromDay.Date)
             cmd.Parameters.AddWithValue("@to", toDay.Date.AddDays(1))
             sold = Convert.ToDecimal(cmd.ExecuteScalar())
@@ -78,7 +82,7 @@ Public NotInheritable Class AccountantPeriod
             "SELECT COALESCE(SUM(ri.qty_returned * " & SaleLineCostSql & "), 0) " &
             "FROM return_items ri JOIN returns r ON r.return_id = ri.return_id " &
             "JOIN sale_items si ON si.sale_item_id = ri.sale_item_id " & AvgCostJoinSql &
-            "WHERE r.return_datetime >= @from AND r.return_datetime < @to", conn)
+            "WHERE r.return_datetime >= @from AND r.return_datetime < @to" & skipReturns, conn)
             cmd.Parameters.AddWithValue("@from", fromDay.Date)
             cmd.Parameters.AddWithValue("@to", toDay.Date.AddDays(1))
             returned = Convert.ToDecimal(cmd.ExecuteScalar())

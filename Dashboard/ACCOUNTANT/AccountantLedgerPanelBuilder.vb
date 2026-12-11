@@ -30,8 +30,8 @@ Public Class AccountantLedgerPanelBuilder
     Private Const TAB_LEDGER As String = "ledger"
 
     Private Shared ReadOnly AccountOrder() As String = {
-        "Cash", "Sales Revenue", "Output VAT Payable", "Sales Returns", "Inventory",
-        "Input VAT", "Accounts Payable", "COGS", "Expense", "Other Income", "Bank"
+        "Cash", "Sales Revenue", "Output Tax", "Sales Returns", "Inventory",
+        "Input Tax", "Accounts Payable", "COS", "Expense", "Other Income", "Bank"
     }
 
     Private Class LedgerLine
@@ -46,6 +46,11 @@ Public Class AccountantLedgerPanelBuilder
         Public SourceKey As String
         Public SourceLabel As String
         Public Lines As New List(Of LedgerLine)
+        ' What the entry was generated from (LedgerExclusions.Type* + id), so
+        ' the whole entry can be deleted from the books and restored.
+        Public SourceType As String
+        Public SourceId As Integer
+        Public Excluded As Boolean
     End Class
 
     Private Class FlatLine
@@ -65,6 +70,8 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared _mainTabButtons(1) As Button
 
     Private Shared _allTxns As New List(Of LedgerTxn)
+    ' True: Journal Entries lists the DELETED entries (with Restore) instead.
+    Private Shared _showExcluded As Boolean = False
     Private Shared _visibleTxns As New List(Of LedgerTxn)
 
     Private Shared _scrollHost As Panel
@@ -83,6 +90,7 @@ Public Class AccountantLedgerPanelBuilder
         _container = container
         _activeMainTab = If(mainTab = TAB_LEDGER, TAB_LEDGER, TAB_JOURNAL)
         _sourceFilter = "all"
+        _showExcluded = False
         _reflowAttached = False
         _currentPage = 0
 
@@ -107,6 +115,14 @@ Public Class AccountantLedgerPanelBuilder
                 LoadReturnTxns(conn, returnCost)
                 LoadPurchaseOrderTxns(conn)
                 LoadCashMovementTxns(conn)
+
+                ' Entries the accountant deleted from the books stay loaded
+                ' (for the Deleted entries view) but are flagged.
+                Dim excluded = LedgerExclusions.LoadKeys(conn)
+                For Each t In _allTxns
+                    t.Excluded = t.SourceType IsNot Nothing AndAlso
+                                 excluded.Contains(LedgerExclusions.KeyOf(t.SourceType, t.SourceId))
+                Next
             End Using
         Catch ex As Exception
             ErrorLog.Write("Ledger LoadData connection error", ex)
@@ -169,7 +185,9 @@ Public Class AccountantLedgerPanelBuilder
                             .TxnDate = Convert.ToDateTime(rdr("sale_datetime")),
                             .Ref = rdr("sale_no").ToString(),
                             .SourceKey = "POS",
-                            .SourceLabel = "Sale"
+                            .SourceLabel = "Sale",
+                            .SourceType = LedgerExclusions.TypeSale,
+                            .SourceId = saleId
                         }
 
                         Dim revenue As Decimal = total - vat
@@ -178,9 +196,9 @@ Public Class AccountantLedgerPanelBuilder
 
                         txn.Lines.Add(New LedgerLine With {.Account = "Cash", .Debit = total})
                         txn.Lines.Add(New LedgerLine With {.Account = "Sales Revenue", .Credit = revenue})
-                        txn.Lines.Add(New LedgerLine With {.Account = "Output VAT Payable", .Credit = vat})
+                        txn.Lines.Add(New LedgerLine With {.Account = "Output Tax", .Credit = vat})
                         If cogs <> 0D Then
-                            txn.Lines.Add(New LedgerLine With {.Account = "COGS", .Debit = cogs})
+                            txn.Lines.Add(New LedgerLine With {.Account = "COS", .Debit = cogs})
                             txn.Lines.Add(New LedgerLine With {.Account = "Inventory", .Credit = cogs})
                         End If
 
@@ -207,7 +225,9 @@ Public Class AccountantLedgerPanelBuilder
                             .TxnDate = Convert.ToDateTime(rdr("return_datetime")),
                             .Ref = rdr("return_no").ToString(),
                             .SourceKey = "POS",
-                            .SourceLabel = "Return"
+                            .SourceLabel = "Return",
+                            .SourceType = LedgerExclusions.TypeReturn,
+                            .SourceId = Convert.ToInt32(rdr("return_id"))
                         }
                         txn.Lines.Add(New LedgerLine With {.Account = "Sales Returns", .Debit = refund})
                         txn.Lines.Add(New LedgerLine With {.Account = "Cash", .Credit = refund})
@@ -216,7 +236,7 @@ Public Class AccountantLedgerPanelBuilder
                         returnCost.TryGetValue(Convert.ToInt32(rdr("return_id")), cost)
                         If cost <> 0D Then
                             txn.Lines.Add(New LedgerLine With {.Account = "Inventory", .Debit = cost})
-                            txn.Lines.Add(New LedgerLine With {.Account = "COGS", .Credit = cost})
+                            txn.Lines.Add(New LedgerLine With {.Account = "COS", .Credit = cost})
                         End If
                         _allTxns.Add(txn)
                     End While
@@ -243,10 +263,12 @@ Public Class AccountantLedgerPanelBuilder
                     .TxnDate = rc.ReceivedAt,
                     .Ref = rc.PoNo,
                     .SourceKey = "Procurement",
-                    .SourceLabel = "Goods Received"
+                    .SourceLabel = "Goods Received",
+                    .SourceType = LedgerExclusions.TypeReceipt,
+                    .SourceId = rc.FirstMovementId
                 }
                 txn.Lines.Add(New LedgerLine With {.Account = "Inventory", .Debit = parts.Net})
-                txn.Lines.Add(New LedgerLine With {.Account = "Input VAT", .Debit = parts.Vat})
+                txn.Lines.Add(New LedgerLine With {.Account = "Input Tax", .Debit = parts.Vat})
                 txn.Lines.Add(New LedgerLine With {.Account = "Accounts Payable", .Credit = rc.Value})
                 _allTxns.Add(txn)
             Next
@@ -270,7 +292,9 @@ Public Class AccountantLedgerPanelBuilder
                             .TxnDate = Convert.ToDateTime(rdr("created_at")),
                             .Ref = "CM-" & rdr("movement_id").ToString(),
                             .SourceKey = "Cash",
-                            .SourceLabel = "Cash " & ChrW(183) & " " & mtype
+                            .SourceLabel = "Cash " & ChrW(183) & " " & mtype,
+                            .SourceType = LedgerExclusions.TypeCash,
+                            .SourceId = Convert.ToInt32(rdr("movement_id"))
                         }
 
                         Select Case mtype
@@ -339,7 +363,8 @@ Public Class AccountantLedgerPanelBuilder
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(total),0) AS t, " &
                     "COALESCE(SUM(CASE WHEN vat_amount <= 0 THEN ROUND(total*12/112,2) ELSE vat_amount END),0) AS v " &
-                    "FROM sales WHERE status IN ('Completed','Partially Refunded','Refunded') AND sale_datetime BETWEEN @from AND @to", conn)
+                    "FROM sales s WHERE status IN ('Completed','Partially Refunded','Refunded') AND sale_datetime BETWEEN @from AND @to" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id"), conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
                     Using rdr = cmd.ExecuteReader()
@@ -348,7 +373,7 @@ Public Class AccountantLedgerPanelBuilder
                             Dim v As Decimal = Convert.ToDecimal(rdr("v"))
                             postDr("Cash", t)
                             postCr("Sales Revenue", t - v)
-                            postCr("Output VAT Payable", v)
+                            postCr("Output Tax", v)
                         End If
                     End Using
                 End Using
@@ -356,14 +381,15 @@ Public Class AccountantLedgerPanelBuilder
                 ' ── COGS: Dr COGS / Cr Inventory (cost of items SOLD) ──
                 ' Net of returned units (they go back to Inventory), the one rule
                 ' shared with the Dashboard and the Income Statement.
-                Dim periodCogs As Decimal = AccountantPeriod.CostOfGoodsSold(conn, fromDate, toDate)
-                postDr("COGS", periodCogs)
+                Dim periodCogs As Decimal = AccountantPeriod.CostOfGoodsSold(conn, fromDate, toDate, booksOnly:=True)
+                postDr("COS", periodCogs)
                 postCr("Inventory", periodCogs)
 
                 ' ── RETURNS: Dr Sales Returns / Cr Cash ──
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_refund),0) FROM returns " &
-                    "WHERE return_datetime BETWEEN @from AND @to", conn)
+                    "SELECT COALESCE(SUM(total_refund),0) FROM returns r " &
+                    "WHERE return_datetime BETWEEN @from AND @to" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id"), conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
                     Dim refund As Decimal = Convert.ToDecimal(cmd.ExecuteScalar())
@@ -373,17 +399,19 @@ Public Class AccountantLedgerPanelBuilder
 
                 ' ── GOODS RECEIVED: Dr Inventory (net) + Dr Input VAT / Cr AP ──
                 ' Per delivery, the same entries as the journal (PurchaseCost).
-                For Each rc In PurchaseCost.Receipts(conn, fromDate, toDate)
+                For Each rc In PurchaseCost.Receipts(conn, fromDate, toDate, booksOnly:=True)
                     Dim parts = PurchaseCost.Split(rc.Value)
                     postDr("Inventory", parts.Net)
-                    postDr("Input VAT", parts.Vat)
+                    postDr("Input Tax", parts.Vat)
                     postCr("Accounts Payable", rc.Value)
                 Next
 
                 ' ── CASH MOVEMENTS ──
                 Using cmd As New MySqlCommand(
-                    "SELECT movement_type, COALESCE(SUM(amount),0) AS amt FROM cash_movements " &
-                    "WHERE created_at BETWEEN @from AND @to GROUP BY movement_type", conn)
+                    "SELECT movement_type, COALESCE(SUM(amount),0) AS amt FROM cash_movements cm " &
+                    "WHERE created_at BETWEEN @from AND @to" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeCash, "cm.movement_id") &
+                    " GROUP BY movement_type", conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
                     Using rdr = cmd.ExecuteReader()
@@ -430,6 +458,9 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared Sub ApplyFilters()
         _visibleTxns.Clear()
         For Each t In _allTxns
+            ' Deleted entries are out of the books; the Deleted entries view
+            ' shows only them.
+            If t.Excluded <> _showExcluded Then Continue For
             If _sourceFilter <> "all" AndAlso t.SourceKey <> _sourceFilter Then Continue For
             _visibleTxns.Add(t)
         Next
@@ -516,6 +547,32 @@ Public Class AccountantLedgerPanelBuilder
         }
 
         titleBar.Controls.Add(lblTitle)
+
+        ' Deleted entries: only on Journal Entries, for those who may restore
+        ' them, and only when there is something to see (or we are in it).
+        Dim deletedN As Integer = _allTxns.Where(Function(t) t.Excluded).Count()
+        If _activeMainTab = TAB_JOURNAL AndAlso Permissions.Can(Permissions.EditLedger) AndAlso
+           (deletedN > 0 OrElse _showExcluded) Then
+            Dim btnDeleted As AppButton = AppButton.Create(
+                If(_showExcluded, "Back to Journal Entries", "Deleted entries (" & deletedN & ")"),
+                If(_showExcluded, ButtonVariant.Secondary, ButtonVariant.Ghost), Icons.History,
+                Sub()
+                    _showExcluded = Not _showExcluded
+                    _sourceFilter = "all"
+                    _currentPage = 0
+                    ApplyFilters()
+                    Render()
+                End Sub)
+            btnDeleted.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            titleBar.Controls.Add(btnDeleted)
+            Dim place As Action = Sub() btnDeleted.Location = New Point(
+                Math.Max(lblTitle.Right + 16, titleBar.Width - SIDE_PAD - btnDeleted.Width),
+                (titleBar.Height - btnDeleted.Height) \ 2)
+            AddHandler titleBar.Resize, Sub() place()
+            place()
+        End If
+
+        If _showExcluded Then lblTitle.Text = "Ledger " & ChrW(183) & " Deleted entries"
 
         Return titleBar
     End Function
@@ -910,7 +967,7 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim lblDate = MakeColLabel("DATE & TIME", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
-        Dim lblSrc = MakeColLabel("SOURCE", New Point(0, 13))
+        Dim lblSrc = MakeColLabel("TRANSACTION", New Point(0, 13))
         Dim lblAcct = MakeColLabel("ACCOUNT", New Point(0, 13))
         Dim lblDeb = MakeColLabelRight("DEBIT")
         Dim lblCred = MakeColLabelRight("CREDIT")
@@ -927,7 +984,7 @@ Public Class AccountantLedgerPanelBuilder
             Dim drX = CInt(w * 0.68)
             Dim crX = CInt(w * 0.84)
             lblDeb.Top = 0 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
-            lblCred.Top = 0 : lblCred.Left = crX : lblCred.Width = Math.Max(80, w - crX - 20)
+            lblCred.Top = 0 : lblCred.Left = crX : lblCred.Width = Math.Max(80, w - crX - 20 - ActionColW())
         End Sub
 
 
@@ -958,9 +1015,10 @@ Public Class AccountantLedgerPanelBuilder
 
         If _visibleTxns.Count = 0 Then
             _scrollHost.Controls.Add(BuildEmptyRow(
+                If(_showExcluded, "No deleted entries in the selected period.",
                 If(_sourceFilter = "all",
                    "No ledger entries found for the selected period.",
-                   "No entries match the current filter.")))
+                   "No entries match the current filter."))))
             UpdatePager(0)
         Else
             Dim pageTxns = _visibleTxns.Skip(_currentPage * PAGE_SIZE).Take(PAGE_SIZE).ToList()
@@ -1130,6 +1188,20 @@ Public Class AccountantLedgerPanelBuilder
             lineCtrls.Add((lblAcct, lblDr, lblCr))
         Next
 
+        ' Delete (or, in Deleted entries, Restore) the WHOLE entry. Added to
+        ' the block after the click-to-open handlers below are wired, so it
+        ' never also opens the detail.
+        Dim btnAction As AppButton = Nothing
+        If Permissions.Can(Permissions.EditLedger) AndAlso t.SourceType IsNot Nothing Then
+            If t.Excluded Then
+                btnAction = AppButton.IconOnly(Icons.History, "Restore this entry to the books",
+                                               ButtonVariant.Ghost, Sub() RestoreEntry(t), 28)
+            Else
+                btnAction = AppButton.IconOnly(Icons.Delete, "Delete this whole entry from the books",
+                                               ButtonVariant.DangerGhost, Sub() DeleteEntry(t), 28)
+            End If
+        End If
+
         Dim doLayout As Action =
             Sub()
                 Dim w = block.Width
@@ -1145,7 +1217,11 @@ Public Class AccountantLedgerPanelBuilder
                 Dim drX = CInt(w * 0.68)
                 Dim crX = CInt(w * 0.84)
                 Dim drWidth = Math.Max(80, crX - drX - 12)
-                Dim crWidth = Math.Max(80, w - crX - 20)
+                Dim crWidth = Math.Max(80, w - crX - 20 - ActionColW())
+                If btnAction IsNot Nothing Then
+                    btnAction.Location = New Point(w - 16 - btnAction.Width,
+                                                   Math.Max(0, (HEADER_H - btnAction.Height) \ 2))
+                End If
 
                 ' Row 0 (first account line) starts vertically centered
                 ' within the header band, aligned beside the badge.
@@ -1172,7 +1248,7 @@ Public Class AccountantLedgerPanelBuilder
                 Dim sb As New System.Text.StringBuilder()
                 sb.AppendLine($"Date   : {t.TxnDate:MMM dd, yyyy  hh:mm tt}")
                 sb.AppendLine($"Ref    : {t.Ref}")
-                sb.AppendLine($"Source : {t.SourceLabel}")
+                sb.AppendLine($"Transaction : {t.SourceLabel}")
                 sb.AppendLine()
                 For Each ln In t.Lines
                     If ln.Debit > 0 Then
@@ -1191,10 +1267,81 @@ Public Class AccountantLedgerPanelBuilder
         For Each ctrl As Control In block.Controls
             AddHandler ctrl.Click, Sub() openDetail()
         Next
+        If btnAction IsNot Nothing Then
+            block.Controls.Add(btnAction)
+            btnAction.BringToFront()
+            doLayout()
+        End If
 
         PropagateHover(block)
         Return block
     End Function
+
+    ' Room kept at the right of each entry for its Delete / Restore button.
+    Private Shared Function ActionColW() As Integer
+        Return If(Permissions.Can(Permissions.EditLedger), 36, 0)
+    End Function
+
+    ' ── DELETE / RESTORE A WHOLE ENTRY (LedgerExclusions) ────────────────────
+    Private Shared Function RecordWord(sourceType As String) As String
+        Select Case sourceType
+            Case LedgerExclusions.TypeSale : Return "sale"
+            Case LedgerExclusions.TypeReturn : Return "return"
+            Case LedgerExclusions.TypeReceipt : Return "delivery and its purchase order"
+            Case Else : Return "cash movement"
+        End Select
+    End Function
+
+    Private Shared Sub DeleteEntry(t As LedgerTxn)
+        If Not Permissions.Require(Permissions.EditLedger, "delete ledger entries") Then Return
+        Dim nl As String = Environment.NewLine
+        Dim amount As Decimal = t.Lines.Sum(Function(l) l.Debit)
+        Dim reason As String = AppModal.Prompt(
+            "Delete " & t.SourceLabel & " " & t.Ref & " (" & Peso & amount.ToString("N2") & ") and all " &
+            t.Lines.Count & " of its lines from the books?" & nl & nl &
+            "It leaves the Journal, General Ledger, Trial Balance, Income Statement, Balance Sheet " &
+            "and Dashboard totals. The " & RecordWord(t.SourceType) & " itself is not deleted, and " &
+            "the entry can be restored from Deleted entries." & nl & nl &
+            "Reason (optional):",
+            caption:="Delete Ledger Entry",
+            placeholder:="e.g. not this entity's transaction",
+            okText:="Delete Entry")
+        If reason Is Nothing Then Return   ' cancelled
+
+        Dim err As String = LedgerExclusions.Exclude(t.SourceType, t.SourceId, t.Ref, reason)
+        If err <> "" Then
+            AppModal.Show(err, "Delete Ledger Entry", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        ReloadKeepingPage()
+    End Sub
+
+    Private Shared Sub RestoreEntry(t As LedgerTxn)
+        If Not Permissions.Require(Permissions.EditLedger, "restore ledger entries") Then Return
+        If Not AppModal.Confirm(
+            "Put " & t.SourceLabel & " " & t.Ref & " back in the books? All its lines return to the " &
+            "Journal, General Ledger, Trial Balance, Income Statement, Balance Sheet and Dashboard totals.",
+            caption:="Restore Ledger Entry", confirmText:="Restore", danger:=False) Then Return
+
+        Dim err As String = LedgerExclusions.Restore(t.SourceType, t.SourceId, t.Ref)
+        If err <> "" Then
+            AppModal.Show(err, "Restore Ledger Entry", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        ReloadKeepingPage()
+    End Sub
+
+    Private Shared Sub ReloadKeepingPage()
+        LoadData()
+        ' Leaving Deleted entries once the last one is restored.
+        If _showExcluded AndAlso Not _allTxns.Any(Function(x) x.Excluded) Then
+            _showExcluded = False
+            ApplyFilters()
+        End If
+        Dim lastPage As Integer = Math.Max(0, (_visibleTxns.Count - 1) \ PAGE_SIZE)
+        _currentPage = Math.Min(_currentPage, lastPage)
+        Render()
+    End Sub
 
     ' =========================================================================
     '  GENERAL LEDGER TAB — restructured to mirror AccountantReportsPanelBuilder's
@@ -1268,7 +1415,7 @@ Public Class AccountantLedgerPanelBuilder
 
         Dim lblDate = MakeColLabel("DATE", New Point(24, 13))
         Dim lblRef = MakeColLabel("REFERENCE", New Point(0, 13))
-        Dim lblSrc = MakeColLabel("SOURCE", New Point(0, 13))
+        Dim lblSrc = MakeColLabel("TRANSACTION", New Point(0, 13))
         Dim lblDeb = MakeColLabelRight("DEBIT")
         Dim lblCred = MakeColLabelRight("CREDIT")
         Dim lblBal = MakeColLabelRight("BALANCE")

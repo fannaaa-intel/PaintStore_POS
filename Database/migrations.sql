@@ -1043,3 +1043,50 @@ SET @sql := IF(@has_rp > 0,
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SELECT status, action_taken, COUNT(*) AS n FROM goods_receipt_issues GROUP BY status, action_taken;
+
+
+-- -----------------------------------------------------------------------------
+--  29. Delete whole entries from Accountant > Ledger  (Dec 2026)
+--
+--     The ledger is GENERATED from sales, returns, deliveries received and
+--     cash movements. Deleting those rows would break stock and history, so a
+--     deleted ledger entry is a row here instead (LedgerExclusions.vb). The
+--     entry - all its lines together - then leaves Journal Entries, General
+--     Ledger, Trial Balance, Income Statement, Balance Sheet and the
+--     Accountant Dashboard totals. Deleting the row restores the entry.
+--
+--     source_type / source_id
+--        sale     sales.sale_id
+--        return   returns.return_id
+--        receipt  first stock_movements.movement_id of that delivery
+--                 (one Receive Goods save: one PO, one timestamp)
+--        cash     cash_movements.movement_id
+--     ref_no   the entry's reference as shown (sale no, PO no, CM-id), kept
+--              so the activity log and audits read without joins.
+--
+--     Permission finance.ledger_edit for Accountant and Admin. Applied only
+--     if a role_permissions table exists.
+--
+--     Safe to run more than once.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ledger_exclusions (
+    exclusion_id    INT(11)       NOT NULL AUTO_INCREMENT,
+    source_type     ENUM('sale','return','receipt','cash') NOT NULL,
+    source_id       INT(11)       NOT NULL,
+    ref_no          VARCHAR(50)   NOT NULL DEFAULT '',
+    excluded_by     INT(11)       DEFAULT NULL,
+    excluded_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reason          VARCHAR(255)  DEFAULT NULL,
+    PRIMARY KEY (exclusion_id),
+    UNIQUE KEY uq_le_source (source_type, source_id),
+    KEY idx_le_user (excluded_by)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @has_rp := (SELECT COUNT(*) FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'role_permissions');
+SET @sql := IF(@has_rp > 0,
+    'INSERT IGNORE INTO role_permissions (role_id, permission) SELECT role_id, ''finance.ledger_edit'' FROM roles WHERE role_name IN (''Accountant'',''Admin'')',
+    'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SHOW TABLES LIKE 'ledger_exclusions';
