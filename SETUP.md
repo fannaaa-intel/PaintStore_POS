@@ -41,7 +41,7 @@ Two imports, in this order:
 All database files are in the **`Database\`** folder.
 
 1. Open <http://localhost/phpmyadmin> → **Import** tab → **Choose File** →
-   `Database\paint_store_pos_2026-12-08.sql` → **Go**. The file creates the
+   `Database\paint_store_pos_empty.sql` → **Go**. The file creates the
    database itself, so there is nothing to create first.
 2. Click the new **paint_store_pos** database on the left → **SQL** tab →
    paste the whole contents of **`Database\migrations.sql`** → **Go**.
@@ -69,7 +69,8 @@ report that email is not set up.
 Open `PaintStore_POS.sln` in Visual Studio 2022 → press **F5**.
 
 Sign in with the same app accounts as the original machine — those came across
-in the import.
+in the import. The empty starter has one account, `admin`; create the others in
+**User Management**. Add your categories before adding products.
 
 ---
 
@@ -148,13 +149,13 @@ both `App.config` files at one MySQL server instead of `localhost`.
 
 # 🚨 Never import a full database export onto a working machine
 
-`Database\paint_store_pos_2026-12-08.sql` (and every file in `Database\old\`)
+`Database\paint_store_pos_empty.sql` (and every file in `Database\old\`)
 drops and recreates each table. Importing it **erases everything** and
 replaces it with the exported data — real sales included.
 
 | File | When to use it |
 |---|---|
-| `Database\paint_store_pos_2026-12-08.sql` | **First install only**, on an empty machine |
+| `Database\paint_store_pos_empty.sql` | **First install only**, on an empty machine |
 | `Database\migrations.sql` | Every update that changes the database shape |
 
 ---
@@ -204,7 +205,7 @@ header of `migrations.sql` explains the cause and how to avoid it.
 
 | File | What it is |
 |---|---|
-| `Database\paint_store_pos_2026-12-08.sql` | Complete database — schema and data, all migrations up to section 24. First install only. |
+| `Database\paint_store_pos_empty.sql` | Empty starter database: all tables up to section 30, the roles, payment methods and the admin log-in. First install only. |
 | `Database\migrations.sql` | Schema changes only. Safe to re-run; use for updates. |
 | `Database\old\` | Earlier exports, for reference only. |
 | `Database\README.md` | Restore steps. |

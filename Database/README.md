@@ -2,7 +2,8 @@
 
 | File | What it is |
 |------|-----------|
-| `paint_store_pos_clean.sql` | **Main copy (Dec 2026).** Clean demo system: full schema (33 tables, every section of `migrations.sql` up to 29 applied) with only the product catalog and one log-in per role. No sales, returns, POs, shifts or logs. Creates the database itself. |
+| `paint_store_pos_empty.sql` | **Main copy: fresh start (Dec 13 2026).** All 33 tables, `migrations.sql` up to section 30. No products, categories, suppliers or sales. Holds only what the app cannot run without: the 5 roles, 3 payment methods, the store settings row and the `admin` log-in. Creates the database itself. |
+| `paint_store_pos_clean.sql` | Demo copy (Dec 2026). Clean demo system: full schema (33 tables, every section of `migrations.sql` up to 29 applied) with only the product catalog and one log-in per role. No sales, returns, POs, shifts or logs. Creates the database itself. |
 | `reset_to_demo.sql` | Turns an **existing** database into the same clean demo system (see below). Safe to run more than once. |
 | `migrations.sql` | Schema updates. Safe to run more than once. The app's log-in warning points here. |
 | `paint_store_pos_2026-12-08.sql` | Previous main copy, **with test data** (test sales, returns, a PO, shifts, logs, test suppliers and accounts). Reference only. |
@@ -18,11 +19,13 @@ Use the **XAMPP** client only: `C:\xampp\mysql\bin\mysql.exe`. Do not use the My
 2. Run from the project folder (Command Prompt):
 
    ```
-   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 < Database\paint_store_pos_clean.sql
+   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 < Database\paint_store_pos_empty.sql
    C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
    ```
 
-   Or in phpMyAdmin: **Import** tab > choose `Database\paint_store_pos_clean.sql` > **Go**.
+   Or in phpMyAdmin: **Import** tab > choose `Database\paint_store_pos_empty.sql` > **Go**.
+
+For the demo products and one log-in per role, use `paint_store_pos_clean.sql` in the first command instead.
 
 **Warning:** this replaces the existing `paint_store_pos` database. Back it up first if it holds data you want to keep.
 

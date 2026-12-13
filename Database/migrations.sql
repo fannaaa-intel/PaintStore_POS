@@ -1090,3 +1090,116 @@ SET @sql := IF(@has_rp > 0,
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SHOW TABLES LIKE 'ledger_exclusions';
+
+-- -----------------------------------------------------------------------------
+--  30. One connected database: missing foreign keys, one collation  (Dec 2026)
+--
+--     a) Collation. goods_receipts, password_reset_requests and store_settings
+--        were created as utf8mb4_general_ci while every other table is
+--        utf8mb4_unicode_ci. Comparing text across the two fails with "Illegal
+--        mix of collations". Everything, and the database default used by
+--        future tables, is now utf8mb4_unicode_ci.
+--
+--     b) Foreign keys. These columns always held the id of a row in another
+--        table, but nothing enforced it, so a wrong id could be stored. Each is
+--        now a real foreign key. On deleting the row pointed at:
+--          SET NULL  the record stays, its link is cleared
+--          RESTRICT  the delete is refused (orders, payments, receipts)
+--          CASCADE   the record goes too (one-time codes of a deleted user)
+--
+--        An optional link that already points at a row that no longer exists is
+--        set to NULL first. A REQUIRED link that points nowhere is never
+--        changed: that foreign key is skipped and listed in the result at the
+--        end ("needs_attention"). An empty list means everything was applied.
+--
+--     Not turned into foreign keys, because one column points at different
+--     tables depending on the row: activity_logs.entity_id, archive.record_id,
+--     ledger_exclusions.source_id, stock_movements.reference_id.
+--
+--     Safe to run more than once: a column that already has a foreign key is
+--     left alone.
+-- -----------------------------------------------------------------------------
+ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ALTER TABLE goods_receipts          CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ALTER TABLE password_reset_requests CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ALTER TABLE store_settings          CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+DROP TEMPORARY TABLE IF EXISTS zz_fk_skipped;
+CREATE TEMPORARY TABLE zz_fk_skipped (
+    needs_attention VARCHAR(200) NOT NULL,
+    bad_rows        INT          NOT NULL
+);
+
+DROP PROCEDURE IF EXISTS zz_add_fk;
+DELIMITER $$
+CREATE PROCEDURE zz_add_fk(IN tbl VARCHAR(64), IN col VARCHAR(64),
+                           IN ref_tbl VARCHAR(64), IN ref_col VARCHAR(64),
+                           IN fk_name VARCHAR(64), IN on_del VARCHAR(10))
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.key_column_usage k
+                    WHERE k.table_schema = DATABASE() AND k.table_name = tbl
+                      AND k.column_name = col AND k.referenced_table_name = ref_tbl) THEN
+        IF on_del = 'SET NULL' THEN
+            SET @zz_sql := CONCAT('UPDATE `', tbl, '` c LEFT JOIN `', ref_tbl, '` p ON p.`', ref_col,
+                                  '` = c.`', col, '` SET c.`', col, '` = NULL WHERE c.`', col,
+                                  '` IS NOT NULL AND p.`', ref_col, '` IS NULL');
+            PREPARE zz_stmt FROM @zz_sql; EXECUTE zz_stmt; DEALLOCATE PREPARE zz_stmt;
+        END IF;
+
+        SET @zz_sql := CONCAT('SELECT COUNT(*) INTO @zz_bad FROM `', tbl, '` c LEFT JOIN `', ref_tbl,
+                              '` p ON p.`', ref_col, '` = c.`', col, '` WHERE c.`', col,
+                              '` IS NOT NULL AND p.`', ref_col, '` IS NULL');
+        PREPARE zz_stmt FROM @zz_sql; EXECUTE zz_stmt; DEALLOCATE PREPARE zz_stmt;
+
+        IF @zz_bad > 0 THEN
+            INSERT INTO zz_fk_skipped VALUES
+                (CONCAT(tbl, '.', col, ' points at missing rows in ', ref_tbl), @zz_bad);
+        ELSE
+            SET @zz_sql := CONCAT('ALTER TABLE `', tbl, '` ADD CONSTRAINT `', fk_name, '` FOREIGN KEY (`', col,
+                                  '`) REFERENCES `', ref_tbl, '` (`', ref_col, '`) ON DELETE ', on_del,
+                                  ' ON UPDATE CASCADE');
+            PREPARE zz_stmt FROM @zz_sql; EXECUTE zz_stmt; DEALLOCATE PREPARE zz_stmt;
+        END IF;
+    END IF;
+END$$
+DELIMITER ;
+
+--  Products and users
+CALL zz_add_fk('products', 'supplier_id', 'suppliers', 'supplier_id', 'fk_products_supplier', 'SET NULL');
+CALL zz_add_fk('users', 'requested_role_id', 'roles', 'role_id', 'fk_users_requested_role', 'SET NULL');
+CALL zz_add_fk('users', 'reviewed_by', 'users', 'user_id', 'fk_users_reviewed_by', 'SET NULL');
+CALL zz_add_fk('password_otp', 'user_id', 'users', 'user_id', 'fk_otp_user', 'CASCADE');
+CALL zz_add_fk('password_reset_requests', 'user_id', 'users', 'user_id', 'fk_prr_user', 'SET NULL');
+CALL zz_add_fk('password_reset_requests', 'handled_by', 'users', 'user_id', 'fk_prr_handled_by', 'SET NULL');
+
+--  Purchase requests and orders
+CALL zz_add_fk('purchase_requests', 'product_id', 'products', 'product_id', 'fk_preq_product', 'RESTRICT');
+CALL zz_add_fk('purchase_requests', 'requested_by', 'users', 'user_id', 'fk_preq_requested_by', 'RESTRICT');
+CALL zz_add_fk('purchase_requests', 'reviewed_by', 'users', 'user_id', 'fk_preq_reviewed_by', 'SET NULL');
+CALL zz_add_fk('po_items', 'request_id', 'purchase_requests', 'request_id', 'fk_poitems_request', 'SET NULL');
+CALL zz_add_fk('po_items', 'pr_item_id', 'purchase_request_items', 'pr_item_id', 'fk_poitems_pr_item', 'SET NULL');
+
+--  Deliveries and supplier payments
+CALL zz_add_fk('goods_receipts', 'po_id', 'purchase_orders', 'po_id', 'fk_gr_po', 'RESTRICT');
+CALL zz_add_fk('goods_receipts', 'received_by', 'users', 'user_id', 'fk_gr_received_by', 'SET NULL');
+CALL zz_add_fk('goods_receipt_issues', 'receipt_id', 'goods_receipts', 'receipt_id', 'fk_gri_receipt', 'SET NULL');
+CALL zz_add_fk('goods_receipt_issues', 'po_id', 'purchase_orders', 'po_id', 'fk_gri_po', 'RESTRICT');
+CALL zz_add_fk('goods_receipt_issues', 'po_item_id', 'po_items', 'po_item_id', 'fk_gri_po_item', 'SET NULL');
+CALL zz_add_fk('goods_receipt_issues', 'product_id', 'products', 'product_id', 'fk_gri_product', 'RESTRICT');
+CALL zz_add_fk('goods_receipt_issues', 'recorded_by', 'users', 'user_id', 'fk_gri_recorded_by', 'SET NULL');
+CALL zz_add_fk('goods_receipt_issues', 'resolved_by', 'users', 'user_id', 'fk_gri_resolved_by', 'SET NULL');
+CALL zz_add_fk('supplier_payments', 'po_id', 'purchase_orders', 'po_id', 'fk_sp_po', 'RESTRICT');
+CALL zz_add_fk('supplier_payments', 'recorded_by', 'users', 'user_id', 'fk_sp_recorded_by', 'SET NULL');
+
+--  Payment method requests, ledger, recycle bin
+CALL zz_add_fk('payment_method_requests', 'method_id', 'payment_methods', 'method_id', 'fk_pmr_method', 'SET NULL');
+CALL zz_add_fk('payment_method_requests', 'requested_by', 'users', 'user_id', 'fk_pmr_requested_by', 'SET NULL');
+CALL zz_add_fk('payment_method_requests', 'reviewed_by', 'users', 'user_id', 'fk_pmr_reviewed_by', 'SET NULL');
+CALL zz_add_fk('ledger_exclusions', 'excluded_by', 'users', 'user_id', 'fk_le_excluded_by', 'SET NULL');
+CALL zz_add_fk('archive', 'deleted_by', 'users', 'user_id', 'fk_archive_deleted_by', 'SET NULL');
+CALL zz_add_fk('archive', 'handled_by', 'users', 'user_id', 'fk_archive_handled_by', 'SET NULL');
+
+DROP PROCEDURE IF EXISTS zz_add_fk;
+
+SELECT needs_attention, bad_rows FROM zz_fk_skipped;
+DROP TEMPORARY TABLE IF EXISTS zz_fk_skipped;
