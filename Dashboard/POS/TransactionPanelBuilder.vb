@@ -1858,8 +1858,7 @@ Public Class TransactionPanelBuilder
     '  PRINT RECEIPT
     ' =========================================================================
     ' One receipt layout for the whole app (ReceiptDocs): the sale is read back
-    ' from the database by id, exactly as Sales History reprints it, so a new
-    ' receipt and a reprint can never differ.
+    ' from the database by id, so the receipt shows exactly what was saved.
     Private Shared Sub PrintReceipt(saleId As Long)
         If saleId <= 0 Then Return
         ReceiptDocs.ShowSaleReceipt(saleId)

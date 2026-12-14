@@ -34,6 +34,28 @@ Public Class AccountantLedgerPanelBuilder
         "Input Tax", "Accounts Payable", "COS", "Expense", "Other Income", "Bank"
     }
 
+    ' Accounts whose balance is normally on the credit side. All others
+    ' normally carry a debit balance.
+    Private Shared ReadOnly CreditNormal As New HashSet(Of String) From {
+        "Sales Revenue", "Output Tax", "Accounts Payable", "Other Income"}
+
+    ' A balance (debits less credits) as an accountant reads it: the amount
+    ' with its side, "₱11,375.01 Cr". normal = False when it sits on the
+    ' opposite side from the account's usual one; only those show in red.
+    Friend Shared Function BalanceText(account As String, net As Decimal) As (text As String, normal As Boolean)
+        If net = 0D Then Return (Peso & "0.00", True)
+        Dim isCredit As Boolean = net < 0D
+        Return (Peso & Math.Abs(net).ToString("N2") & If(isCredit, " Cr", " Dr"),
+                isCredit = CreditNormal.Contains(account))
+    End Function
+
+    ' General Ledger column positions, as shares of the width (header + rows).
+    Private Const GL_REF As Double = 0.16
+    Private Const GL_TXN As Double = 0.35
+    Private Const GL_DR As Double = 0.5
+    Private Const GL_CR As Double = 0.65
+    Private Const GL_BAL As Double = 0.8
+
     Private Class LedgerLine
         Public Account As String
         Public Debit As Decimal = 0
@@ -211,8 +233,49 @@ Public Class AccountantLedgerPanelBuilder
         End Try
     End Sub
 
+    ' Output Tax inside each refund, by return_id: the refund's share of the
+    ' VAT its sale posted. Worked out on the running total of the sale's
+    ' refunds, so centavo rounding never builds up and a fully returned sale
+    ' takes back exactly the Output Tax it posted. Every return is read, not
+    ' just the period's, because an earlier one affects the running total.
+    Friend Shared Function ReturnVat(conn As MySqlConnection) As Dictionary(Of Integer, Decimal)
+        Dim result As New Dictionary(Of Integer, Decimal)
+        Dim curSale As Integer = -1
+        Dim refunded As Decimal = 0D, taken As Decimal = 0D
+        Using cmd As New MySqlCommand(
+            "SELECT r.return_id, r.sale_id, r.total_refund, s.total, s.vat_amount " &
+            "FROM returns r JOIN sales s ON s.sale_id = r.sale_id " &
+            "ORDER BY r.sale_id, r.return_datetime, r.return_id", conn)
+            Using rdr = cmd.ExecuteReader()
+                While rdr.Read()
+                    Dim saleId As Integer = Convert.ToInt32(rdr("sale_id"))
+                    If saleId <> curSale Then
+                        curSale = saleId : refunded = 0D : taken = 0D
+                    End If
+                    Dim total As Decimal = Convert.ToDecimal(rdr("total"))
+                    Dim vat As Decimal = Convert.ToDecimal(rdr("vat_amount"))
+                    ' Same fallback as the sale's own entry (LoadSalesTxns).
+                    If vat <= 0D AndAlso total > 0D Then vat = StoreSettings.ExtractInclusiveVat(total)
+
+                    refunded += Convert.ToDecimal(rdr("total_refund"))
+                    Dim upToNow As Decimal = 0D
+                    If total > 0D Then
+                        upToNow = Math.Round(vat * Math.Min(refunded, total) / total, 2, MidpointRounding.AwayFromZero)
+                    End If
+                    result(Convert.ToInt32(rdr("return_id"))) = upToNow - taken
+                    taken = upToNow
+                End While
+            End Using
+        End Using
+        Return result
+    End Function
+
+    ' A return reverses its sale: Dr Sales Returns (net) + Dr Output Tax /
+    ' Cr Cash (what was paid back), and the goods' cost moves from COS back to
+    ' Inventory.
     Private Shared Sub LoadReturnTxns(conn As MySqlConnection, returnCost As Dictionary(Of Integer, Decimal))
         Try
+            Dim returnTax = ReturnVat(conn)
             Using cmd As New MySqlCommand(
                 "SELECT rt.return_id, rt.return_no, rt.return_datetime, rt.total_refund " &
                 "FROM returns rt " & BuildDateWhereCol("rt.return_datetime"), conn)
@@ -229,7 +292,12 @@ Public Class AccountantLedgerPanelBuilder
                             .SourceType = LedgerExclusions.TypeReturn,
                             .SourceId = Convert.ToInt32(rdr("return_id"))
                         }
-                        txn.Lines.Add(New LedgerLine With {.Account = "Sales Returns", .Debit = refund})
+                        Dim tax As Decimal = 0D
+                        returnTax.TryGetValue(txn.SourceId, tax)
+                        txn.Lines.Add(New LedgerLine With {.Account = "Sales Returns", .Debit = refund - tax})
+                        If tax <> 0D Then
+                            txn.Lines.Add(New LedgerLine With {.Account = "Output Tax", .Debit = tax})
+                        End If
                         txn.Lines.Add(New LedgerLine With {.Account = "Cash", .Credit = refund})
                         ' The returned units go back on the shelf: their cost leaves COGS.
                         Dim cost As Decimal = 0D
@@ -385,16 +453,25 @@ Public Class AccountantLedgerPanelBuilder
                 postDr("COS", periodCogs)
                 postCr("Inventory", periodCogs)
 
-                ' ── RETURNS: Dr Sales Returns / Cr Cash ──
+                ' ── RETURNS: Dr Sales Returns (net) + Dr Output Tax / Cr Cash ──
+                ' The same tax split as the journal (ReturnVat).
+                Dim returnTax = ReturnVat(conn)
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_refund),0) FROM returns r " &
+                    "SELECT r.return_id, r.total_refund FROM returns r " &
                     "WHERE return_datetime BETWEEN @from AND @to" &
                     LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id"), conn)
                     cmd.Parameters.AddWithValue("@from", fromVal)
                     cmd.Parameters.AddWithValue("@to", toVal)
-                    Dim refund As Decimal = Convert.ToDecimal(cmd.ExecuteScalar())
-                    postDr("Sales Returns", refund)
-                    postCr("Cash", refund)
+                    Using rdr = cmd.ExecuteReader()
+                        While rdr.Read()
+                            Dim refund As Decimal = Convert.ToDecimal(rdr("total_refund"))
+                            Dim tax As Decimal = 0D
+                            returnTax.TryGetValue(Convert.ToInt32(rdr("return_id")), tax)
+                            postDr("Sales Returns", refund - tax)
+                            postDr("Output Tax", tax)
+                            postCr("Cash", refund)
+                        End While
+                    End Using
                 End Using
 
                 ' ── GOODS RECEIVED: Dr Inventory (net) + Dr Input VAT / Cr AP ──
@@ -1425,12 +1502,12 @@ Public Class AccountantLedgerPanelBuilder
         Sub()
             Dim w = hdr.Width
             lblDate.Left = 24
-            lblRef.Left = CInt(w * 0.2)
-            lblSrc.Left = CInt(w * 0.38)
+            lblRef.Left = CInt(w * GL_REF)
+            lblSrc.Left = CInt(w * GL_TXN)
 
-            Dim drX = CInt(w * 0.58)
-            Dim crX = CInt(w * 0.74)
-            Dim balX = CInt(w * 0.88)
+            Dim drX = CInt(w * GL_DR)
+            Dim crX = CInt(w * GL_CR)
+            Dim balX = CInt(w * GL_BAL)
             lblDeb.Top = 0 : lblDeb.Left = drX : lblDeb.Width = Math.Max(80, crX - drX - 12)
             lblCred.Top = 0 : lblCred.Left = crX : lblCred.Width = Math.Max(80, balX - crX - 12)
             lblBal.Top = 0 : lblBal.Left = balX : lblBal.Width = Math.Max(80, w - balX - 20)
@@ -1526,7 +1603,7 @@ Public Class AccountantLedgerPanelBuilder
                 For i As Integer = 0 To lines.Count - 1
                     Dim f = lines(i)
                     running += (f.Debit - f.Credit)
-                    Dim lineRow As Panel = BuildGLLineRow(f, running)
+                    Dim lineRow As Panel = BuildGLLineRow(acct, f, running)
                     lineRow.Top = y : lineRow.Left = 0
                     lineRow.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
                     _glCard.Controls.Add(lineRow)
@@ -1578,14 +1655,17 @@ Public Class AccountantLedgerPanelBuilder
             .BackColor = Theme.Clear
         }
 
-        Dim balSign As String = If(endingBalance < 0, "-", "")
+        Dim bal = BalanceText(acctName, endingBalance)
         Dim lblBalance As New Label With {
-            .Text = $"Balance: {balSign}{Peso}{Math.Abs(endingBalance):N2}",
+            .Text = "Balance: " & bal.text,
             .Font = Theme.SemiboldBold(10.5F),
-            .ForeColor = If(endingBalance >= 0, MintDeep, AccentRed),
+            .ForeColor = If(bal.normal, MintDeep, AccentRed),
             .AutoSize = True,
             .BackColor = Theme.Clear
         }
+        Tips.Set(lblBalance, acctName & " normally has a " &
+                 If(CreditNormal.Contains(acctName), "credit (Cr)", "debit (Dr)") & " balance." &
+                 If(bal.normal, "", " This period it is on the other side."))
 
         AddHandler p.Resize,
             Sub()
@@ -1598,7 +1678,7 @@ Public Class AccountantLedgerPanelBuilder
         Return p
     End Function
 
-Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Panel
+    Private Shared Function BuildGLLineRow(account As String, f As FlatLine, running As Decimal) As Panel
         Const ROW_H As Integer = 50
         Dim srcColors = GetSourceColors(f.SourceKey)
 
@@ -1675,11 +1755,11 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
     .BackColor = Theme.Clear,
     .Height = ROW_H - 10
 }
-        Dim balSign As String = If(running < 0, "-", "")
+        Dim bal = BalanceText(account, running)
         Dim lblBal As New Label With {
-            .Text = $"{balSign}{Peso}{Math.Abs(running):N2}",
-            .Font = Theme.Bold(12),
-            .ForeColor = If(running >= 0, MintDark, AccentRed),
+            .Text = bal.text,
+            .Font = Theme.Bold(11),
+            .ForeColor = If(bal.normal, MintDark, AccentRed),
             .AutoSize = False,
             .TextAlign = ContentAlignment.MiddleRight,
             .BackColor = Theme.Clear,
@@ -1692,12 +1772,12 @@ Private Shared Function BuildGLLineRow(f As FlatLine, running As Decimal) As Pan
             Sub()
                 Dim w = row.Width
                 lblDate.Left = 24 : lblDate.Top = (ROW_H - lblDate.Height) \ 2
-                lblRef.Left = CInt(w * 0.2) : lblRef.Top = (ROW_H - lblRef.Height) \ 2
-                badge.Location = New Point(CInt(w * 0.38), Math.Max(0, (ROW_H - badge.Height) \ 2))
+                lblRef.Left = CInt(w * GL_REF) : lblRef.Top = (ROW_H - lblRef.Height) \ 2
+                badge.Location = New Point(CInt(w * GL_TXN), Math.Max(0, (ROW_H - badge.Height) \ 2))
 
-                Dim drX = CInt(w * 0.58)
-                Dim crX = CInt(w * 0.74)
-                Dim balX = CInt(w * 0.88)
+                Dim drX = CInt(w * GL_DR)
+                Dim crX = CInt(w * GL_CR)
+                Dim balX = CInt(w * GL_BAL)
                 lblDr.Left = drX : lblDr.Top = (ROW_H - lblDr.Height) \ 2 : lblDr.Width = Math.Max(80, crX - drX - 12)
                 lblCr.Left = crX : lblCr.Top = (ROW_H - lblCr.Height) \ 2 : lblCr.Width = Math.Max(80, balX - crX - 12)
                 lblBal.Left = balX : lblBal.Top = (ROW_H - lblBal.Height) \ 2 : lblBal.Width = Math.Max(80, w - balX - 20)

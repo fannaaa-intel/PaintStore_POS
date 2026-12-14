@@ -3,9 +3,8 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 '  ReceiptDocs - the ONE sales receipt layout and the ONE refund slip layout.
 '
-'  Both are built from what the database holds, so a receipt printed right
-'  after a sale (TransactionPanelBuilder) and one reprinted later from Sales
-'  History come out identical: same "Promo: <occasion> <pct>%" line, and
+'  The receipt is built from what the database holds, right after the sale
+'  (TransactionPanelBuilder): the "Promo: <occasion> <pct>%" line, and
 '  Tendered/Change only when the payment method's TYPE is Cash (never by
 '  matching "cash" in the name, which caught GCash).
 '
@@ -68,7 +67,10 @@ Public Module ReceiptDocs
                           Windows.Forms.MessageBoxButtons.OK, Windows.Forms.MessageBoxIcon.Warning)
             Return False
         End If
-        ReceiptPrinter.Preview("Sales Receipt", BuildSaleReceiptLines(r), receiptNo:=r.SaleNo)
+        ' No receiptNo: the printer adds a barcode of it to any slip that has
+        ' none, and the sales receipt carries no barcode (the number itself is
+        ' on the Receipt No line).
+        ReceiptPrinter.Preview("Sales Receipt", BuildSaleReceiptLines(r))
         Return True
     End Function
 
@@ -143,8 +145,8 @@ Public Module ReceiptDocs
 
     ' Laid out like a real 80mm thermal receipt: store header, receipt
     ' details, itemised lines, a large TOTAL, payment and change, the VAT
-    ' breakdown, "sold to" lines, then a scannable barcode of the receipt
-    ' number (the Returns screen looks a sale up by it).
+    ' breakdown, then "sold to" lines. The Returns screen looks a sale up by
+    ' the Receipt No printed near the top.
     Public Function BuildSaleReceiptLines(r As SaleReceipt) As List(Of ReceiptPrinter.RLine)
         Dim peso As String = ChrW(8369)
         Dim money = Function(v As Decimal) v.ToString("N2")
@@ -249,7 +251,6 @@ Public Module ReceiptDocs
         End If
 
         ' ── Footer ───────────────────────────────────────────────────────────
-        lines.Add(ReceiptPrinter.Barcode(r.SaleNo))
         lines.Add(ReceiptPrinter.Spacer())
         lines.Add(ReceiptPrinter.Center("THANK YOU FOR SHOPPING!"))
         lines.Add(New ReceiptPrinter.RLine("Please keep this receipt for returns and exchanges.", ,
@@ -331,101 +332,6 @@ Public Module ReceiptDocs
         lines.Add(ReceiptPrinter.Spacer())
         lines.Add(New ReceiptPrinter.RLine("Keep this slip for your records.", , ReceiptPrinter.LineStyle.Muted))
     End Sub
-
-    ' Loads every refund recorded against a sale (returns + return_items) and
-    ' previews them as slips, one after another in one document.
-    Public Function ShowRefundSlips(saleId As Long) As Boolean
-        Dim slips As List(Of RefundSlip)
-        Try
-            slips = LoadRefundSlips(saleId)
-        Catch ex As Exception
-            AppModal.Show("Could not load the refund:" & Environment.NewLine & ErrorLog.ForUser(ex),
-                          "Refund Slip", Windows.Forms.MessageBoxButtons.OK, Windows.Forms.MessageBoxIcon.Error)
-            Return False
-        End Try
-        If slips.Count = 0 Then
-            AppModal.Show("No refund is recorded for this sale.", "Refund Slip",
-                          Windows.Forms.MessageBoxButtons.OK, Windows.Forms.MessageBoxIcon.Information)
-            Return False
-        End If
-        Dim lines As New List(Of ReceiptPrinter.RLine)
-        For i = 0 To slips.Count - 1
-            If i > 0 Then
-                lines.Add(ReceiptPrinter.Spacer())
-                lines.Add(ReceiptPrinter.Spacer())
-            End If
-            AddSlipHeader(lines)
-            AddRefundSlipBody(lines, slips(i))
-            AddSlipFooter(lines)
-        Next
-        ReceiptPrinter.Preview("Return Slip", lines, receiptNo:=slips(0).ReturnNo)
-        Return True
-    End Function
-
-    Public Function LoadRefundSlips(saleId As Long) As List(Of RefundSlip)
-        Dim list As New List(Of RefundSlip)
-        Dim byId As New Dictionary(Of Integer, RefundSlip)
-        Using conn As MySqlConnection = Db.GetConnection()
-            conn.Open()
-            ' refund_reference arrived with migration 26; an older database
-            ' reprints without it.
-            Dim hasRefCol As Boolean = SupplierPayments.ColumnExists(conn, "returns", "refund_reference")
-            Using cmd As New MySqlCommand(
-                "SELECT r.return_id, r.return_no, r.return_datetime, r.reason, r.refund_method, " &
-                If(hasRefCol, "r.refund_reference, ", "") &
-                "       r.restocking_fee_pct, r.total_refund, s.sale_no, u.full_name AS processed_name " &
-                "FROM returns r JOIN sales s ON s.sale_id = r.sale_id " &
-                "LEFT JOIN users u ON u.user_id = r.processed_by " &
-                "WHERE r.sale_id = @sid ORDER BY r.return_datetime, r.return_id", conn)
-                cmd.Parameters.AddWithValue("@sid", saleId)
-                Using rdr = cmd.ExecuteReader()
-                    While rdr.Read()
-                        Dim s As New RefundSlip With {
-                            .ReturnNo = Str(rdr, "return_no"),
-                            .SaleNo = Str(rdr, "sale_no"),
-                            .At = CDate(rdr("return_datetime")),
-                            .ProcessedBy = Str(rdr, "processed_name"),
-                            .Reason = Str(rdr, "reason"),
-                            .Method = Str(rdr, "refund_method"),
-                            .Reference = Str(rdr, "refund_reference"),
-                            .FeePct = Dec(rdr, "restocking_fee_pct"),
-                            .Total = Dec(rdr, "total_refund")}
-                        ' Refunds before Dec 2026 could carry a restocking fee.
-                        ' Only the refund after the fee is stored; the fee was a
-                        ' whole-peso share of the pre-fee subtotal, so it is
-                        ' worked back from the total. New refunds store 0.
-                        If s.FeePct > 0 AndAlso s.FeePct < 100 Then
-                            Dim approxSub As Decimal = s.Total * 100D / (100D - s.FeePct)
-                            s.Fee = Decimal.Round(approxSub * s.FeePct / 100D, 0)
-                        End If
-                        s.Subtotal = s.Total + s.Fee
-                        list.Add(s)
-                        byId(CInt(rdr("return_id"))) = s
-                    End While
-                End Using
-            End Using
-            If list.Count = 0 Then Return list
-
-            Using cmd As New MySqlCommand(
-                "SELECT ri.return_id, COALESCE(p.name, si.description) AS item_name, " &
-                "       ri.qty_returned, ri.refund_amount " &
-                "FROM return_items ri JOIN returns r ON r.return_id = ri.return_id " &
-                "JOIN sale_items si ON si.sale_item_id = ri.sale_item_id " &
-                "LEFT JOIN products p ON p.product_id = si.product_id " &
-                "WHERE r.sale_id = @sid ORDER BY ri.return_item_id", conn)
-                cmd.Parameters.AddWithValue("@sid", saleId)
-                Using rdr = cmd.ExecuteReader()
-                    While rdr.Read()
-                        Dim s As RefundSlip = Nothing
-                        If byId.TryGetValue(CInt(rdr("return_id")), s) Then
-                            s.Lines.Add((Str(rdr, "item_name"), CInt(rdr("qty_returned")), Dec(rdr, "refund_amount")))
-                        End If
-                    End While
-                End Using
-            End Using
-        End Using
-        Return list
-    End Function
 
     ' ── Reader helpers: a missing or NULL column reads as empty / zero ──────
     Private Function HasCol(rdr As MySqlDataReader, name As String) As Boolean

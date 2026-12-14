@@ -115,6 +115,30 @@ Public Class DialogShell
         Return b
     End Function
 
+    ''' <summary>
+    ''' An X at the top right (and Esc) that closes the form. A dialog that must
+    ''' ask first does so in its own FormClosing, so X, Esc and Alt+F4 all agree.
+    ''' </summary>
+    Public Function AddCloseButton(Optional tooltip As String = "Close (Esc)") As AppButton
+        Dim b = AppButton.IconOnly(Icons.Close, tooltip, ButtonVariant.Ghost, Sub() _form.Close())
+        b.TabStop = False
+        b.SurfaceColor = Theme.N0
+        b.Location = New Point(_width - b.Width - Theme.S4, ModalFrame.Pad + (ChipSize - b.Height) \ 2)
+        ' The title and subtitle stop short of the X.
+        For Each c As Control In _form.Controls
+            If TypeOf c Is Label Then c.Width = Math.Min(c.Width, b.Left - Theme.S2 - c.Left)
+        Next
+        _form.Controls.Add(b)
+        b.BringToFront()
+        AddHandler _form.KeyDown,
+            Sub(s As Object, e As KeyEventArgs)
+                If e.KeyCode <> Keys.Escape Then Return
+                e.SuppressKeyPress = True
+                _form.Close()
+            End Sub
+        Return b
+    End Function
+
     ''' <summary>Sizes the body and the form, lays out the footer, rounds the corners and adds the scrim.</summary>
     Public Sub Finish(bodyHeight As Integer)
         For Each b In _buttons

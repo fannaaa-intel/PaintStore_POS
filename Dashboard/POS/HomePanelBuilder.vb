@@ -18,6 +18,8 @@ Public Class HomePanelBuilder
     Private Shared _kpiTxns As KpiCard
     Private Shared _kpiItems As KpiCard
     Private Shared _kpiShift As KpiCard
+    ' Sales today split into Cash / E-Wallet / Cheque (Dec 2026).
+    Private Shared _paySplit As PaymentSplitCard
 
     ' =========================================================================
     '  ENTRY POINT
@@ -89,14 +91,16 @@ Public Class HomePanelBuilder
 
         Dim headerH As Integer = Theme.Dense(68, 60)
         Dim kpiH As Integer = Theme.KpiH + inset * 2
+        _paySplit = New PaymentSplitCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        Dim splitH As Integer = _paySplit.Height
         Dim midH As Integer = Theme.Dense(330, 296)
         Dim botH As Integer = Theme.Dense(300, 270)
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 4, .BackColor = Theme.PageBg,
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 5, .BackColor = Theme.PageBg,
             .Margin = New Padding(0), .Padding = New Padding(0),
-            .Height = headerH + kpiH + midH + botH}
+            .Height = headerH + kpiH + splitH + midH + botH}
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
-        For Each h In {headerH, kpiH, midH, botH}
+        For Each h In {headerH, kpiH, splitH, midH, botH}
             grid.RowStyles.Add(New RowStyle(SizeType.Absolute, h))
         Next
         scroll.Controls.Add(grid)
@@ -131,7 +135,7 @@ Public Class HomePanelBuilder
         Next
         kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         _kpiSales = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Sales today",
-            .Glyph = Icons.Chart, .ChipTone = Tone.Brand, .Footnote = "Completed sales",
+            .Glyph = Icons.Chart, .ChipTone = Tone.Brand, .Footnote = "Net of refunds",
             .Formatter = Function(v) Fmt.Peso(v)}
         _kpiTxns = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Transactions",
             .Glyph = Icons.Document, .ChipTone = Tone.Info, .Footnote = "Today"}
@@ -148,6 +152,9 @@ Public Class HomePanelBuilder
         kpiRow.Controls.Add(_kpiShift, 3, 0)
         grid.Controls.Add(kpiRow, 0, 1)
 
+        ' 2b. Sales today by payment method (filled by LoadDashboardStats) -----
+        grid.Controls.Add(_paySplit, 0, 2)
+
         ' 3. Middle row: quick actions, shift info, recent activity -----------
         Dim midRow As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1, .BackColor = Theme.PageBg,
@@ -159,7 +166,7 @@ Public Class HomePanelBuilder
         midRow.Controls.Add(BuildQuickActions(), 0, 0)
         midRow.Controls.Add(BuildShiftInfo(shiftStart), 1, 0)
         midRow.Controls.Add(BuildActivity(shiftStart, recentTxns), 2, 0)
-        grid.Controls.Add(midRow, 0, 2)
+        grid.Controls.Add(midRow, 0, 3)
 
         ' 4. Bottom row: notifications, session info ---------------------------
         Dim botRow As New TableLayoutPanel With {
@@ -170,7 +177,7 @@ Public Class HomePanelBuilder
         botRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         botRow.Controls.Add(BuildNotifications(container, shiftStart, lowStockCount, todaySalesTotal), 0, 0)
         botRow.Controls.Add(BuildSessionInfo(shiftStart), 1, 0)
-        grid.Controls.Add(botRow, 0, 3)
+        grid.Controls.Add(botRow, 0, 4)
 
         ' 5. Live timer: shift hours and the shift progress bar ----------------
         clockTimer = New Timer With {.Interval = 1000}
@@ -684,23 +691,6 @@ Public Class HomePanelBuilder
                     End Using
                 End Using
 
-                ' Breakdown under Sales today: net per payment method, e.g.
-                ' "Cash ₱1,200.00 · E-Wallet ₱550.00 · Cheque ₱0.00".
-                Dim parts As New List(Of String)
-                Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(pm.name, 'Other') AS method, COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) AS amt " &
-                    "FROM sales s LEFT JOIN payment_methods pm ON pm.method_id = s.method_id " &
-                    "WHERE " & ReceiptDocs.MySalesTodayWhere & " " &
-                    "GROUP BY pm.method_id, pm.name ORDER BY pm.method_id", conn)
-                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                    Using rdr = cmd.ExecuteReader()
-                        While rdr.Read()
-                            parts.Add(rdr("method").ToString() & " " & Fmt.Peso(CDec(rdr("amt"))))
-                        End While
-                    End Using
-                End Using
-                SetSalesBreakdown(If(parts.Count = 0, "No sales yet today", String.Join("  ·  ", parts)))
-
                 ' Items sold today
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(si.qty),0) FROM sale_items si " &
@@ -714,18 +704,21 @@ Public Class HomePanelBuilder
             ' Keep graceful defaults on the cards, and report via the themed modal.
             AppModal.Show("Could not load dashboard figures:" & Environment.NewLine & ErrorLog.ForUser(ex), "Dashboard", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
+        RefreshPaySplit()
     End Sub
 
-    ' The per-method line under "Sales today". The card's footnote is one
-    ' line, so the full text is also on its tooltip.
-    Private Shared Sub SetSalesBreakdown(text As String)
-        Dim k = _kpiSales
-        If k Is Nothing OrElse k.IsDisposed Then Return
-        Dim apply As Action = Sub()
-                                  k.Footnote = text
-                                  Tips.Set(k, "Net sales today by payment method:" & Environment.NewLine & text.Replace("  ·  ", Environment.NewLine))
-                              End Sub
-        If k.InvokeRequired Then k.Invoke(apply) Else apply()
+    ' Sales today by payment method: Cash / E-Wallet / Cheque, all three
+    ' always shown. Same rows and net rule as the Sales today card.
+    Private Shared Sub RefreshPaySplit()
+        Dim card = _paySplit
+        If card Is Nothing OrElse card.IsDisposed Then Return
+        Try
+            Dim buckets = PaymentTotals.MyToday()
+            card.SetBuckets(buckets)
+        Catch ex As Exception
+            ErrorLog.Write("HomePanelBuilder.RefreshPaySplit", ex)
+            card.SetFailed()
+        End Try
     End Sub
 
     Private Shared Sub SetKpi(k As KpiCard, v As Decimal)

@@ -311,7 +311,7 @@ Public Class ReturnsPanelBuilder
 
         ' Show placeholder initially
         rowList.Controls.Add(MakeEmptyPlaceholder("Look up a receipt to see returnable items.",
-                                                  "Type or scan the receipt number above."))
+                                                  "Type the Receipt No printed on the receipt."))
 
         card.Controls.Add(rowList)
 
@@ -753,7 +753,7 @@ Public Class ReturnsPanelBuilder
     ''' The column stores 'CardReversal'; a person reading a receipt or an
     ''' activity-log entry should see "Card Reversal". Keeping the two apart is
     ''' what lets the stored value match the enum exactly. Shared with the
-    ''' refund slip Sales History reprints (ReceiptDocs).
+    ''' refund slip (ReceiptDocs).
     ''' </remarks>
     Private Shared Function MethodDisplay(stored As String) As String
         Return ReceiptDocs.RefundMethodDisplay(stored)
@@ -1050,7 +1050,7 @@ Public Class ReturnsPanelBuilder
         _rowsHost.Controls.Clear()
         If _items.Count = 0 Then
             _rowsHost.Controls.Add(MakeEmptyPlaceholder("Look up a receipt to see returnable items.",
-                                                        "Type or scan the receipt number above."))
+                                                        "Type the Receipt No printed on the receipt."))
         Else
             For Each it In _items
                 _rowsHost.Controls.Add(BuildReturnRow(it))
@@ -1406,8 +1406,7 @@ Public Class ReturnsPanelBuilder
     ' =========================================================================
     Private Shared Sub PrintSlip()
         Dim lines As New List(Of ReceiptPrinter.RLine)
-        ' Header, processed-refund body and footer come from ReceiptDocs, the
-        ' same layout Sales History uses to reprint a refund.
+        ' Header, processed-refund body and footer come from ReceiptDocs.
         ReceiptDocs.AddSlipHeader(lines)
 
         If Not String.IsNullOrEmpty(_lastRtnNo) Then

@@ -10,6 +10,9 @@ Public Class POS_STAFF
 
     ' ── Shift reference ─────────────────────────────────────────────────────────
     Private shiftStartTime As DateTime
+    ' The cashier closed Start of Shift without counting: no shift, so this
+    ' screen never opens and they return to the log-in screen.
+    Private _shiftDeclined As Boolean = False
 
     ' NOTE: Nav, the nav buttons and InitializeComponent live in
     '       POS_STAFF.Designer.vb. The buttons stay (their Click handlers below
@@ -89,6 +92,12 @@ Public Class POS_STAFF
         ' Cash Drawer reads Session.ShiftId and silently discards counts if it
         ' is still zero.
         EnsureShiftOpen()
+        If _shiftDeclined Then
+            ' Stay unseen until Shown, which signs out: a form must not close
+            ' itself from inside its own Load.
+            Me.Opacity = 0
+            Return
+        End If
 
         ' ── LOAD HOME ───────────────────────────────────────────────────────────
         shiftStartTime = ShiftStartedAt()
@@ -151,9 +160,7 @@ Public Class POS_STAFF
                     Dim last = LastDrawerHandover(conn)
                     Dim opening As OpeningCashModal.Result = OpeningCashModal.Show(last.left, last.info)
                     If opening Is Nothing Then
-                        AppModal.Show("The drawer was not counted, so no shift was started." & Environment.NewLine &
-                                      "Log out and back in to count it.", "Shift Not Started",
-                                      MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        _shiftDeclined = True
                         Return
                     End If
                     Dim openingCash As Decimal = opening.Counted
@@ -445,6 +452,12 @@ Public Class POS_STAFF
 
     ' Locks the screen after a few idle minutes (see IdleLock.vb).
     Private Sub AttachIdleLock(sender As Object, e As EventArgs) Handles MyBase.Shown
+        If _shiftDeclined Then
+            ActivityLog.Record("LOGOUT", "user", Session.CurrentUserId,
+                               "Closed Start of Shift without counting the drawer")
+            EndSessionAndShowLogin()
+            Return
+        End If
         IdleLock.Attach(Me, AddressOf SignOutFromLock)
     End Sub
 

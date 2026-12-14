@@ -16,6 +16,10 @@ Imports System.Windows.Forms
 '                        drawer must go through Drop to Safe before closing)
 '    the same or more -> it starts; cash ADDED to the drawer is allowed and
 '                        recorded on the shift by the caller.
+'
+'  The X (or Esc) leaves without counting, after a question. No shift is
+'  opened and the caller goes back to the log-in screen, so closing this
+'  window can never be a way to sell without a counted drawer.
 ' =============================================================================
 Public Module OpeningCashModal
 
@@ -40,8 +44,8 @@ Public Module OpeningCashModal
             Else
                 f.ShowDialog(owner)
             End If
-            ' Nothing only if Windows closed the window (e.g. shutting down):
-            ' the caller then opens no shift rather than one with no count.
+            ' Nothing when the cashier left with the X (or Windows is shutting
+            ' down): the caller then opens no shift.
             Return getResult()
         Finally
             f.Dispose()
@@ -61,6 +65,7 @@ Public Module OpeningCashModal
                                    "Count the drawer before the first sale")
         Dim f As Form = dlg.Form
         Dim bw As Integer = dlg.BodyWidth
+        dlg.AddCloseButton("Close without starting the shift (Esc)")
 
         ' What the last shift left, on a light band at the top: it is the
         ' figure this count is checked against.
@@ -269,11 +274,16 @@ Public Module OpeningCashModal
         ' (or Space on the focused button), as before.
         f.AcceptButton = Nothing
 
-        ' No Cancel: a shift cannot start without its opening count, and
-        ' closing this window by any other route must not skip the check.
+        ' X, Esc and Alt+F4 all ask here. Leaving opens no shift.
         AddHandler f.FormClosing,
             Sub(s As Object, e As FormClosingEventArgs)
-                If out Is Nothing AndAlso e.CloseReason = CloseReason.UserClosing Then e.Cancel = True
+                If out IsNot Nothing OrElse e.CloseReason <> CloseReason.UserClosing Then Return
+                If Not AppModal.Confirm(
+                        "The drawer has not been counted, so no shift will start." & Environment.NewLine &
+                        "You will go back to the log-in screen.",
+                        caption:="Close without starting the shift?",
+                        confirmText:="Back to Log In", danger:=False,
+                        cancelText:="Keep Counting") Then e.Cancel = True
             End Sub
         AddHandler f.Shown, Sub() boxes(0).box.Focus()
         refresh()

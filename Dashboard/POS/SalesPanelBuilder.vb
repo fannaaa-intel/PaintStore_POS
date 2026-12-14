@@ -17,6 +17,7 @@ Public Class SalesPanelBuilder
         Public Time As String
         Public Status As String
         Public Amount As Decimal
+        Public Refunded As Decimal     ' sum of returns.total_refund for the sale
     End Structure
 
     ' ── SHARED STATE (live filtering / chart data) ─────────────────────────────
@@ -92,14 +93,16 @@ Public Class SalesPanelBuilder
 
         Dim actionH As Integer = Theme.ControlH + Theme.S2
         Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim paySplit As New PaymentSplitCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
+        Dim splitH As Integer = paySplit.Height
         Dim tableH As Integer = Theme.Dense(470, 430)
         Dim chartH As Integer = Theme.Dense(300, 270)
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 4, .BackColor = Theme.PageBg,
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 5, .BackColor = Theme.PageBg,
             .Margin = New Padding(0), .Padding = New Padding(0),
-            .Height = actionH + kpiH + tableH + chartH}
+            .Height = actionH + kpiH + splitH + tableH + chartH}
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
-        For Each h In {actionH, kpiH, tableH, chartH}
+        For Each h In {actionH, kpiH, splitH, tableH, chartH}
             grid.RowStyles.Add(New RowStyle(SizeType.Absolute, h))
         Next
         scroll.Controls.Add(grid)
@@ -112,13 +115,18 @@ Public Class SalesPanelBuilder
         ' Export the currently shown (filtered) transactions to a CSV file.
         Dim btnExport = AppButton.Create("Export", ButtonVariant.Secondary, Icons.Download, Sub() ExportTransactions())
         Tips.Set(btnExport, "Save the transactions shown below as a CSV file")
+        ' Print today's summary: totals by payment method and the transactions
+        ' in the current tab (preview first, like every other printout).
+        Dim btnPrint = AppButton.Create("Print", ButtonVariant.Secondary, Icons.Print, Sub() PrintTransactions())
+        Tips.Set(btnPrint, "Preview and print today's sales by payment method and the transactions listed below")
         ' Start a new transaction — swap the main panel to the POS builder.
         Dim btnNew = AppButton.Create("New Transaction", ButtonVariant.Primary, Icons.Add, Sub() StartNewTransaction())
-        actionRow.Controls.AddRange({lblScope, btnExport, btnNew})
+        actionRow.Controls.AddRange({lblScope, btnPrint, btnExport, btnNew})
         AddHandler actionRow.Resize,
             Sub()
                 btnNew.Location = New Point(actionRow.Width - btnNew.Width, 0)
                 btnExport.Location = New Point(btnNew.Left - Theme.S2 - btnExport.Width, 0)
+                btnPrint.Location = New Point(btnExport.Left - Theme.S2 - btnPrint.Width, 0)
                 lblScope.Location = New Point(0, (Theme.ControlH - lblScope.Height) \ 2)
             End Sub
         grid.Controls.Add(actionRow, 0, 0)
@@ -135,7 +143,7 @@ Public Class SalesPanelBuilder
         Dim count As Func(Of Decimal, String) = If(summaryFailed, Function(v As Decimal) "--", Function(v As Decimal) v.ToString("N0"))
         Dim kpis() As KpiCard = {
             New KpiCard With {.Caption = "Total revenue", .Glyph = Icons.Chart, .ChipTone = Tone.Brand, .Formatter = peso,
-                              .Footnote = If(summaryFailed, "Unavailable", "Today completed sales"), .Value = dbRevenue},
+                              .Footnote = If(summaryFailed, "Unavailable", "Today, net of refunds"), .Value = dbRevenue},
             New KpiCard With {.Caption = "Transactions", .Glyph = Icons.Document, .ChipTone = Tone.Info, .Formatter = count,
                               .Footnote = If(summaryFailed, "Unavailable", "Today"), .Value = dbTxns},
             New KpiCard With {.Caption = "Avg. order value", .Glyph = Icons.Calculator, .ChipTone = Tone.Neutral, .Formatter = peso,
@@ -149,10 +157,19 @@ Public Class SalesPanelBuilder
         Next
         grid.Controls.Add(kpiRow, 0, 1)
 
+        ' 2b. Total revenue split into Cash / E-Wallet / Cheque ----------------
+        grid.Controls.Add(paySplit, 0, 2)
+        Try
+            paySplit.SetBuckets(PaymentTotals.MyToday())
+        Catch ex As Exception
+            ErrorLog.Write("SalesPanelBuilder payment split", ex)
+            paySplit.SetFailed()
+        End Try
+
         ' 3. Transactions -----------------------------------------------------
         Dim tableCard As New Card With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Title = "Recent transactions"}
         BuildTransactionTable(tableCard)
-        grid.Controls.Add(tableCard, 0, 2)
+        grid.Controls.Add(tableCard, 0, 3)
 
         ' 4. Charts -----------------------------------------------------------
         Dim botRow As New TableLayoutPanel With {
@@ -163,7 +180,7 @@ Public Class SalesPanelBuilder
         botRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         botRow.Controls.Add(BuildTopProductsCard(), 0, 0)
         botRow.Controls.Add(BuildCategoryCard(), 1, 0)
-        grid.Controls.Add(botRow, 0, 3)
+        grid.Controls.Add(botRow, 0, 4)
 
         container.ResumeLayout()
         container.Refresh()
@@ -217,17 +234,16 @@ Public Class SalesPanelBuilder
         ' ── Column headers ──
         Dim colHeader As New Panel With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
         _txnColGrid = New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .ColumnCount = 7, .RowCount = 1,
+            .Dock = DockStyle.Fill, .ColumnCount = 6, .RowCount = 1,
             .BackColor = Theme.Clear, .Padding = New Padding(Theme.S3, 0, Theme.S3, 0)}
         _txnColGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         For Each cs In ColumnStyles()
             _txnColGrid.ColumnStyles.Add(cs)
         Next
-        Dim hdrTxts() As String = {"Receipt #", "Products", "Payment", "Time", "Status", "Amount", ""}
+        Dim hdrTxts() As String = {"Receipt #", "Products", "Payment", "Time", "Status", "Amount"}
         Dim hdrAligns() As ContentAlignment = {
             ContentAlignment.MiddleLeft, ContentAlignment.MiddleLeft, ContentAlignment.MiddleLeft,
-            ContentAlignment.MiddleLeft, ContentAlignment.MiddleCenter, ContentAlignment.MiddleRight,
-            ContentAlignment.MiddleCenter}
+            ContentAlignment.MiddleLeft, ContentAlignment.MiddleCenter, ContentAlignment.MiddleRight}
         For idx = 0 To hdrTxts.Length - 1
             Dim h = TableStyle.HeaderLabel(hdrTxts(idx), hdrAligns(idx))
             h.Dock = DockStyle.Fill
@@ -269,9 +285,8 @@ Public Class SalesPanelBuilder
             New ColumnStyle(SizeType.Percent, 100.0F),
             New ColumnStyle(SizeType.Absolute, 100),
             New ColumnStyle(SizeType.Absolute, 90),
-            New ColumnStyle(SizeType.Absolute, 110),
-            New ColumnStyle(SizeType.Absolute, 110),
-            New ColumnStyle(SizeType.Absolute, 92)}
+            New ColumnStyle(SizeType.Absolute, 120),
+            New ColumnStyle(SizeType.Absolute, 130)}
     End Function
 
     Private Shared Sub RefreshTransactionRowsWithSearch(searchTerm As String)
@@ -332,7 +347,9 @@ Public Class SalesPanelBuilder
     End Sub
 
     ' ── Query sales from DB ───────────────────────────────────────────────────
-    Private Shared Function LoadSalesFromDb(Optional statusFilter As String = "All") As SalesRecord()
+    ' maxRows: the table shows the latest 50; the printout passes 0 for all.
+    Private Shared Function LoadSalesFromDb(Optional statusFilter As String = "All",
+                                            Optional maxRows As Integer = 50) As SalesRecord()
         Dim list As New List(Of SalesRecord)
         Try
             Using conn = Db.GetConnection()
@@ -344,12 +361,14 @@ Public Class SalesPanelBuilder
                     "SELECT s.sale_id, s.sale_no, s.sale_datetime, s.status, s.total, " &
                     "MAX(pm.name) AS method_name, " &
                     "GROUP_CONCAT(p.name ORDER BY si.line_total DESC SEPARATOR ', ') AS products, " &
-                    "MIN(p.color_hex) AS color_hex " &
+                    "MIN(p.color_hex) AS color_hex, " &
+                    "COALESCE((SELECT SUM(r.total_refund) FROM returns r WHERE r.sale_id=s.sale_id),0) AS refunded " &
                     "FROM sales s " &
                     "LEFT JOIN payment_methods pm ON pm.method_id=s.method_id " &
                     "JOIN sale_items si ON s.sale_id=si.sale_id " &
                     "JOIN products p ON si.product_id=p.product_id " &
-                    whereClause & " GROUP BY s.sale_id ORDER BY s.sale_datetime DESC LIMIT 50"
+                    whereClause & " GROUP BY s.sale_id ORDER BY s.sale_datetime DESC" &
+                    If(maxRows > 0, " LIMIT " & maxRows.ToString(), "")
                 Using cmd As New MySqlCommand(sql, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
                     Using rdr = cmd.ExecuteReader()
@@ -373,7 +392,8 @@ Public Class SalesPanelBuilder
                                 .Cashier = "",
                                 .Time = CDate(rdr("sale_datetime")).ToString("hh:mm tt"),
                                 .Status = DbStatusToDisplay(rdr("status").ToString()),
-                                .Amount = CDec(rdr("total"))
+                                .Amount = CDec(rdr("total")),
+                                .Refunded = CDec(rdr("refunded"))
                             })
                         End While
                     End Using
@@ -403,7 +423,7 @@ Public Class SalesPanelBuilder
     Private Shared Function DbStatusToDisplay(dbStatus As String) As String
         Select Case dbStatus
             Case "OnHold" : Return "On Hold"
-            Case "Partially Refunded" : Return "Partial"
+            Case "Partially Refunded" : Return "Returned"   ' some items came back; all of them = "Refunded"
             Case Else : Return dbStatus
         End Select
     End Function
@@ -467,6 +487,74 @@ Public Class SalesPanelBuilder
         Return value
     End Function
 
+    ' ── Print today's summary + the transactions in the current tab ───────────
+    ' Thermal layout through ReceiptPrinter (preview, then print), like the
+    ' cash count. Every transaction of the day in the tab is listed, not just
+    ' the 50 the table shows.
+    Private Shared Sub PrintTransactions()
+        Dim buckets As List(Of PaymentTotals.Bucket)
+        Try
+            buckets = PaymentTotals.MyToday()
+        Catch ex As Exception
+            AppModal.Show("Could not load today's sales:" & Environment.NewLine & ErrorLog.ForUser(ex),
+                          "Print", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return
+        End Try
+        Dim data = LoadSalesFromDb(_activeFilter, 0)
+        ReceiptPrinter.Preview("Sales Summary", BuildSummaryLines(buckets, data, _activeFilter, Session.CurrentFullName, DateTime.Now),
+                               storeName:=StoreSettings.StoreName.ToUpper(),
+                               storeTagline:="Sales Summary",
+                               [internal]:=True,
+                               signers:={"Prepared by", "Verified by"})
+    End Sub
+
+    ' The printout's lines (no database or UI, so it can be checked alone).
+    Friend Shared Function BuildSummaryLines(buckets As List(Of PaymentTotals.Bucket), data As SalesRecord(),
+                                             filter As String, cashier As String, now As DateTime) As List(Of ReceiptPrinter.RLine)
+        Dim p As Func(Of Decimal, String) = Function(v) "₱ " & v.ToString("N2")
+        Dim lines As New List(Of ReceiptPrinter.RLine)
+        lines.Add(New ReceiptPrinter.RLine("Cashier:", cashier))
+        lines.Add(New ReceiptPrinter.RLine("Date:", now.ToString("MMM d, yyyy")))
+        lines.Add(New ReceiptPrinter.RLine("Printed:", now.ToString("h:mm tt")))
+        lines.Add(ReceiptPrinter.Divider())
+
+        ' Same figures as the Sales today card and the breakdown on screen.
+        lines.Add(ReceiptPrinter.Section("Sales by payment"))
+        Dim net As Decimal = 0D
+        For Each b In buckets
+            lines.Add(New ReceiptPrinter.RLine(b.Label & " (" & b.Count & ")", p(b.Amount)))
+            net += b.Amount
+        Next
+        lines.Add(ReceiptPrinter.DoubleDivider())
+        lines.Add(ReceiptPrinter.Total("NET SALES", p(net)))
+        lines.Add(ReceiptPrinter.DoubleDivider())
+        lines.Add(New ReceiptPrinter.RLine("Net of refunds. Fully refunded sales are not counted.", , ReceiptPrinter.LineStyle.Muted))
+        lines.Add(ReceiptPrinter.Divider())
+
+        ' The transactions in the tab the cashier is looking at.
+        Dim tabName As String = If(String.IsNullOrWhiteSpace(filter), "All", filter)
+        lines.Add(ReceiptPrinter.Section("Transactions - " & tabName & " (" & data.Length & ")"))
+        If data.Length = 0 Then
+            lines.Add(New ReceiptPrinter.RLine("(no transactions)", , ReceiptPrinter.LineStyle.Muted))
+        Else
+            Dim gross As Decimal = 0D, refunds As Decimal = 0D
+            ' Oldest first, the order they happened.
+            For i = data.Length - 1 To 0 Step -1
+                Dim rd = data(i)
+                lines.Add(New ReceiptPrinter.RLine(rd.Time & "  " & rd.TxnNo, p(rd.Amount)))
+                Dim detail As String = "  " & rd.Payment & " - " & rd.Status
+                lines.Add(New ReceiptPrinter.RLine(detail, If(rd.Refunded > 0D, "- " & p(rd.Refunded), "")))
+                gross += rd.Amount
+                refunds += rd.Refunded
+            Next
+            lines.Add(ReceiptPrinter.Divider())
+            lines.Add(New ReceiptPrinter.RLine("Total of listed", p(gross)))
+            lines.Add(New ReceiptPrinter.RLine("Less refunds", "- " & p(refunds)))
+            lines.Add(New ReceiptPrinter.RLine("Net of listed", p(gross - refunds), ReceiptPrinter.LineStyle.Bold))
+        End If
+        Return lines
+    End Function
+
     ' ── New Transaction → swap the main panel to the POS builder ──────────────
     Private Shared Sub StartNewTransaction()
         If _container Is Nothing Then Return
@@ -495,7 +583,7 @@ Public Class SalesPanelBuilder
         TableStyle.AttachDivider(rowPanel)
 
         Dim rowGrid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 7, .RowCount = 1, .Margin = New Padding(0)}
+            .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .ColumnCount = 6, .RowCount = 1, .Margin = New Padding(0)}
         rowGrid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         For Each cs In ColumnStyles()
             rowGrid.ColumnStyles.Add(cs)
@@ -534,7 +622,7 @@ Public Class SalesPanelBuilder
         ' Status pill (one mapping for the whole app: StatusBadge.ToneFor).
         Dim pillWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
         Dim badge As New StatusBadge With {.Text = rd.Status}
-        If rd.Status = "Partial" Then badge.BadgeTone = Tone.Info
+        If rd.Status = "Returned" Then badge.BadgeTone = Tone.Info   ' blue, apart from Refunded
         pillWrap.Controls.Add(badge)
         AddHandler pillWrap.Resize, Sub() badge.Location = New Point((pillWrap.Width - badge.Width) \ 2, (pillWrap.Height - badge.Height) \ 2)
         rowGrid.Controls.Add(pillWrap, 4, 0)
@@ -545,32 +633,6 @@ Public Class SalesPanelBuilder
             .TextAlign = ContentAlignment.MiddleRight,
             .Font = If(isVoided, Theme.GetFont("Segoe UI", 9.5F, FontStyle.Strikeout), Theme.FontBodyStrong),
             .ForeColor = If(isVoided, Theme.N500, Theme.N900), .BackColor = Theme.Clear}, 5, 0)
-
-        ' Print: a Completed sale reprints its receipt; a Refunded (or
-        ' partially refunded) one prints its refund slip(s). Both layouts come
-        ' from ReceiptDocs, the same code the till and Returns print with.
-        Dim printKind As String = ""
-        Select Case rd.DbStatus
-            Case "Completed" : printKind = "receipt"
-            Case "Refunded", "Partially Refunded" : printKind = "refund"
-        End Select
-        If printKind <> "" Then
-            Dim saleId As Long = rd.SaleId
-            Dim btnPrint = AppButton.Create("Print", ButtonVariant.Secondary, Icons.Print,
-                Sub()
-                    If printKind = "receipt" Then
-                        ReceiptDocs.ShowSaleReceipt(saleId)
-                    Else
-                        ReceiptDocs.ShowRefundSlips(saleId)
-                    End If
-                End Sub, AppButtonSize.Sm)
-            Tips.Set(btnPrint, If(printKind = "receipt", "Reprint the receipt for " & rd.TxnNo,
-                                  "Print the refund slip for " & rd.TxnNo))
-            Dim btnWrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
-            btnWrap.Controls.Add(btnPrint)
-            AddHandler btnWrap.Resize, Sub() btnPrint.Location = New Point((btnWrap.Width - btnPrint.Width) \ 2, (btnWrap.Height - btnPrint.Height) \ 2)
-            rowGrid.Controls.Add(btnWrap, 6, 0)
-        End If
 
         rowPanel.Controls.Add(rowGrid)
         TableStyle.AttachRowHover(rowPanel)

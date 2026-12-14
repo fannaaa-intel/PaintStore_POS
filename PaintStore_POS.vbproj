@@ -249,6 +249,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Dashboard\POS\SalesPanelBuilder.vb" />
+    <Compile Include="Dashboard\POS\PaymentSplitCard.vb" />
     <Compile Include="Dashboard\PROCUREMENT\ProcurementDashPanelBuilder.Designer.vb">
       <DependentUpon>ProcurementDashPanelBuilder.vb</DependentUpon>
     </Compile>
@@ -304,6 +305,7 @@
     <Compile Include="Modules\MyRequestsModal.vb" />
     <Compile Include="Modules\RequestReviewModal.vb" />
     <Compile Include="Modules\POS\PaymentMethods.vb" />
+    <Compile Include="Modules\POS\PaymentTotals.vb" />
     <Compile Include="Modules\POS\PaymentMethodModal.vb" />
     <Compile Include="Modules\POS\PaymentPromptModal.vb" />
     <Compile Include="Modules\POS\ReceiptDocs.vb" />

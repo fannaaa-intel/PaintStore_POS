@@ -104,6 +104,7 @@ Public Module ReceiptPrinter
         Public StoreName As String
         Public Tagline As String
         Public IsInternal As Boolean
+        Public Signers As String() = {"Counted by", "Verified by"}
     End Class
 
     ' =========================================================================
@@ -113,12 +114,17 @@ Public Module ReceiptPrinter
     ''' True for an in-house document (a cash count) rather than a customer
     ''' receipt: signature lines instead of a barcode.
     ''' </param>
+    ''' <param name="signers">
+    ''' Labels under the signature lines of an internal document (default
+    ''' "Counted by" / "Verified by", for the cash count).
+    ''' </param>
     Public Sub Preview(documentName As String,
                        lines As List(Of RLine),
                        Optional receiptNo As String = "",
                        Optional storeName As String = "",
                        Optional storeTagline As String = "",
-                       Optional [internal] As Boolean = False)
+                       Optional [internal] As Boolean = False,
+                       Optional signers As String() = Nothing)
 
         If lines Is Nothing OrElse lines.Count = 0 Then Return
 
@@ -127,6 +133,7 @@ Public Module ReceiptPrinter
             .StoreName = ResolveStoreName(storeName),
             .Tagline = If(String.IsNullOrWhiteSpace(storeTagline), documentName, storeTagline),
             .IsInternal = [internal]}
+        If signers IsNot Nothing AndAlso signers.Length > 0 Then doc.Signers = signers
 
         ' ── Render the slip once at preview resolution ───────────────────────
         Dim slipH As Single
@@ -473,7 +480,7 @@ Public Module ReceiptPrinter
                 ' A cash count is handed from the cashier to whoever verifies
                 ' it, so the paper has somewhere for both of them to sign.
                 y += rule("-"c)
-                For Each who In {"Counted by", "Verified by"}
+                For Each who In doc.Signers
                     y += bodyH * 1.6F
                     If draw Then
                         Using pen As New Pen(InkColor, 0.75F)
