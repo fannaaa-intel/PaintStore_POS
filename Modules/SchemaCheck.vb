@@ -97,8 +97,8 @@ Public Module SchemaCheck
                       " (migrations.sql section " & String.Join(", ", missing) & "). " &
                       "Some screens will show errors until it is updated." &
                       Environment.NewLine & Environment.NewLine &
-                      "What to do: open http://localhost/phpmyadmin, click paint_store_pos on the left, " &
-                      "open the SQL tab, paste everything from migrations.sql (in the Database folder of the app) and press Go. " &
+                      "What to do: open http://localhost/phpmyadmin, open the Import tab, choose UPDATE_migrations.sql " &
+                      "(in the app's Database folder, inside the folder marked LATEST) and press Import. " &
                       "It is safe to run more than once and keeps all existing data.",
                       "Database Update Needed", MessageBoxButtons.OK, MessageBoxIcon.Warning)
     End Sub

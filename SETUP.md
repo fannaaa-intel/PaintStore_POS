@@ -36,19 +36,13 @@ git clone -c core.longpaths=true https://github.com/fannaaa-intel/PaintStore_POS
 
 ## 3. Import the database
 
-Two imports, in this order:
+One import. Open <http://localhost/phpmyadmin>, **Import** tab, **Choose File**,
+pick this file, then press **Import**:
 
-All database files are in the **`Database\`** folder.
+`Database\` > the folder marked **LATEST** > **`NEW_LAPTOP_paint_store_pos_empty.sql`**
 
-1. Open <http://localhost/phpmyadmin> → **Import** tab → **Choose File** →
-   `Database\paint_store_pos_empty.sql` → **Go**. The file creates the
-   database itself, so there is nothing to create first.
-2. Click the new **paint_store_pos** database on the left → **SQL** tab →
-   paste the whole contents of **`Database\migrations.sql`** → **Go**.
-
-Step 2 is not optional. It brings the database up to the latest version of
-the code (anything added after that export). Without it the log-in screen
-shows **"Database Update Needed"**.
+It creates the database itself, already up to date, so there is nothing to
+create or run before or after it.
 
 ## 4. Email sender (mail.config)
 
@@ -116,7 +110,7 @@ own, so a pull never conflicts with the exe that laptop built last time.
 `git pull` brings **code**. It does not change the shape of their database. So
 if you added a column or a table, they must also run:
 
-> phpMyAdmin → **SQL** tab → paste the contents of **`Database\migrations.sql`** → **Go**
+> phpMyAdmin, **Import** tab, choose **`UPDATE_migrations.sql`** from the `Database\` folder marked **LATEST**, press **Import**
 
 Safe to run any number of times: every statement is written `IF NOT EXISTS`, so
 anything already applied is skipped and existing data is never touched.
@@ -124,9 +118,9 @@ anything already applied is skipped and existing data is never touched.
 | You changed | They run |
 |---|---|
 | Only VB code — screens, logic, colours | `git pull` |
-| Anything in `migrations.sql` | `git pull` **+ `migrations.sql`** |
+| Anything in `UPDATE_migrations.sql` | `git pull` **+ `UPDATE_migrations.sql`** |
 
-When in doubt, have them run `migrations.sql`. It is harmless.
+When in doubt, have them run `UPDATE_migrations.sql`. It is harmless.
 
 ---
 
@@ -137,7 +131,7 @@ When in doubt, have them run `migrations.sql`. It is harmless.
 | Your code — new screens, fixes, buttons | ✅ yes |
 | `PaintStore_POS.exe` and `.exe.config` — the built program | ❌ no, rebuild in Visual Studio after each pull |
 | Their data — sales, products, stock counts | ❌ no, stays on their machine |
-| Database shape — new columns and tables | ❌ no, that is what `migrations.sql` is for |
+| Database shape — new columns and tables | ❌ no, that is what `UPDATE_migrations.sql` is for |
 | `mail.config` — the Gmail App Password | ❌ no, copy it by hand (see A.4) |
 | `Backups\` — database backups | ❌ no, copy them to a USB drive yourself |
 
@@ -149,14 +143,14 @@ both `App.config` files at one MySQL server instead of `localhost`.
 
 # 🚨 Never import a full database export onto a working machine
 
-`Database\paint_store_pos_empty.sql` (and every file in `Database\old\`)
+`NEW_LAPTOP_paint_store_pos_empty.sql` (and every file in the DEMO and OLD folders)
 drops and recreates each table. Importing it **erases everything** and
 replaces it with the exported data — real sales included.
 
 | File | When to use it |
 |---|---|
-| `Database\paint_store_pos_empty.sql` | **First install only**, on an empty machine |
-| `Database\migrations.sql` | Every update that changes the database shape |
+| `NEW_LAPTOP_paint_store_pos_empty.sql` | **First install only**, on an empty machine |
+| `UPDATE_migrations.sql` | Every update that changes the database shape |
 
 ---
 
@@ -182,7 +176,7 @@ MySQL is not started in the XAMPP Control Panel.
 The import in step 3 did not run.
 
 **"Database Update Needed" at the log-in screen, or "Unknown column ..." right after an update**
-The code was pulled but the schema was not — run `migrations.sql`. The log-in
+The code was pulled but the schema was not — run `UPDATE_migrations.sql`. The log-in
 warning names the sections that are missing.
 
 **XAMPP's MySQL will not start (port 3306 in use)**
@@ -197,7 +191,7 @@ to the developer.
 **"#1932 — Table doesn't exist in engine"**
 A table's metadata was written by the wrong MySQL client. The data file is
 usually intact; recovery needs a `DISCARD` / `IMPORT TABLESPACE` rebuild. The
-header of `migrations.sql` explains the cause and how to avoid it.
+header of `UPDATE_migrations.sql` explains the cause and how to avoid it.
 
 ---
 
@@ -205,8 +199,8 @@ header of `migrations.sql` explains the cause and how to avoid it.
 
 | File | What it is |
 |---|---|
-| `Database\paint_store_pos_empty.sql` | Empty starter database: all tables up to section 30, the roles, payment methods and the admin log-in. First install only. |
-| `Database\migrations.sql` | Schema changes only. Safe to re-run; use for updates. |
-| `Database\old\` | Earlier exports, for reference only. |
-| `Database\README.md` | Restore steps. |
+| `NEW_LAPTOP_paint_store_pos_empty.sql` | Empty starter database: all tables up to section 30, the roles, payment methods and the admin log-in. First install only. |
+| `UPDATE_migrations.sql` | Schema changes only. Safe to re-run; use for updates. |
+| `Database\` folders marked DEMO / OLD | Demo copy and earlier exports. Not for normal installs. |
+| `Database\README.md` | Which database file to import, and restore steps. |
 | `Tests\run-tests.cmd` | Runs the 47 sale-math tests (VAT, discounts, change). |

@@ -2,10 +2,12 @@
 --  PaintStore POS — optional schema additions
 --
 --  HOW TO RUN
---    phpMyAdmin : select the paint_store_pos database on the left FIRST,
---                 then open the SQL tab, paste this file, press Go.
---    Command line:
---                 C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
+--    phpMyAdmin : Import tab, choose this file, press Import.
+--                 (It picks the paint_store_pos database by itself.)
+--    Command line, from inside this file's folder:
+--                 C:\xampp\mysql\bin\mysql.exe -u root < UPDATE_migrations.sql
+--
+--    Called "migrations.sql" in the app and in the notes below.
 --
 --  !! USE THE XAMPP CLIENT ONLY !!
 --
@@ -29,6 +31,12 @@
 --  and falls back to its previous behaviour when it is not, so an un-migrated
 --  database is never shown wrong figures.
 -- =============================================================================
+
+--  Always the app's own database, whatever is selected in phpMyAdmin. Without
+--  this, importing with nothing selected fails with "#1046 No database selected".
+--  "#1049 Unknown database" here means it is a new laptop: import the NEW_LAPTOP
+--  file first.
+USE paint_store_pos;
 
 
 -- -----------------------------------------------------------------------------
@@ -1119,7 +1127,10 @@ SHOW TABLES LIKE 'ledger_exclusions';
 --     Safe to run more than once: a column that already has a foreign key is
 --     left alone.
 -- -----------------------------------------------------------------------------
-ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+--  The database name must be written out. With a bare "ALTER DATABASE CHARACTER
+--  SET ..." phpMyAdmin 5.2 loses track of the database and ends the import on
+--  "Fatal error: Uncaught TypeError ... addRecentTable(): Argument #1 ($db)".
+ALTER DATABASE paint_store_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE goods_receipts          CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE password_reset_requests CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE store_settings          CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

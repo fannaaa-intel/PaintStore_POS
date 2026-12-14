@@ -108,7 +108,7 @@ Public Module LedgerExclusions
                 conn.Open()
                 If Not TableExists(conn) Then
                     Return "The database is missing the ledger_exclusions table. " &
-                           "Run Database\migrations.sql (section 29) first."
+                           "Import UPDATE_migrations.sql (in the LATEST folder inside Database) first."
                 End If
                 Using cmd As New MySqlCommand(
                     "INSERT IGNORE INTO ledger_exclusions (source_type, source_id, ref_no, excluded_by, reason) " &

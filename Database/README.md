@@ -1,45 +1,66 @@
 ﻿# PaintStore POS - Database
 
-| File | What it is |
-|------|-----------|
-| `paint_store_pos_empty.sql` | **Main copy: fresh start (Dec 13 2026).** All 33 tables, `migrations.sql` up to section 30. No products, categories, suppliers or sales. Holds only what the app cannot run without: the 5 roles, 3 payment methods, the store settings row and the `admin` log-in. Creates the database itself. |
-| `paint_store_pos_clean.sql` | Demo copy (Dec 2026). Clean demo system: full schema (33 tables, every section of `migrations.sql` up to 29 applied) with only the product catalog and one log-in per role. No sales, returns, POs, shifts or logs. Creates the database itself. |
-| `reset_to_demo.sql` | Turns an **existing** database into the same clean demo system (see below). Safe to run more than once. |
-| `migrations.sql` | Schema updates. Safe to run more than once. The app's log-in warning points here. |
-| `paint_store_pos_2026-12-08.sql` | Previous main copy, **with test data** (test sales, returns, a PO, shifts, logs, test suppliers and accounts). Reference only. |
-| `old/` | Earlier dumps, kept for reference only. **They hold the old test data too.** Newest is `paint_store_pos_2026-11-26_082209.sql`. |
+## Which file do I import?
+
+Open the folder marked **LATEST**. It has two files. Import **one** of them:
+
+| This laptop... | Import this file | What happens to the data |
+|---|---|---|
+| has **never** had the system | `NEW_LAPTOP_paint_store_pos_empty.sql` | Creates an empty database with the `admin` log-in |
+| **already** has the system | `UPDATE_migrations.sql` | Everything is kept; only missing tables and columns are added |
+
+**Never import the NEW_LAPTOP file on a laptop that is already in use. It erases its sales and products.**
+
+How: open <http://localhost/phpmyadmin> > **Import** tab > **Choose File** > **Import** at the bottom. There is no need to click a database first.
+
+## The folders
+
+Each folder starts with its date (year-month-day), so the newest is at the bottom when sorted by name.
+
+| Folder | What it is |
+|---|---|
+| `2026-12-14_LATEST` | **Use this one.** |
+| `2026-12-11_DEMO` | Demo copy: the product catalog and one log-in per role, no sales. `reset_to_demo.sql` turns an existing database into the same thing. See below. |
+| `2026-12-08_OLD`, `2026-11-26_OLD`, `2026-09-11_OLD`, `2026-09-04_OLD` | Old copies **with test data**. Do not import; kept for reference only. |
+
+**For the developer:** when the database changes, add a section to `UPDATE_migrations.sql`, make the NEW_LAPTOP file again, and rename the LATEST folder to the new date. Only one folder is ever marked LATEST.
 
 Day-to-day backups made with **Settings > Back Up** in the app are saved to `../Backups/` (not tracked in git).
 
-## Restore (XAMPP)
+## If phpMyAdmin shows an error
 
-Use the **XAMPP** client only: `C:\xampp\mysql\bin\mysql.exe`. Do not use the MySQL Server 8.0 client against this database (see the note at the top of `migrations.sql`).
+| Message | Meaning |
+|---|---|
+| `Fatal error: Uncaught TypeError ... addRecentTable(): Argument #1 ($db)` | The `migrations.sql` from before Dec 14 2026 set off a phpMyAdmin bug. The update itself had run. Import the LATEST `UPDATE_migrations.sql` to be sure; it is safe to repeat. |
+| `#1049 - Unknown database 'paint_store_pos'` | This is a new laptop. Import the NEW_LAPTOP file instead. |
+| `#1046 - No database selected` | An old file was used. Use the LATEST folder. |
+
+## Command line instead of phpMyAdmin
+
+Use the **XAMPP** client only: `C:\xampp\mysql\bin\mysql.exe`. Do not use the MySQL Server 8.0 client against this database (see the note at the top of `UPDATE_migrations.sql`).
 
 1. Start **MySQL** in the XAMPP Control Panel. If the MySQL80 Windows service is running, stop it first, because it also uses port 3306.
-2. Run from the project folder (Command Prompt):
+2. In Command Prompt, from inside the LATEST folder, run one of these:
 
    ```
-   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 < Database\paint_store_pos_empty.sql
-   C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
+   C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 < NEW_LAPTOP_paint_store_pos_empty.sql
+   C:\xampp\mysql\bin\mysql.exe -u root < UPDATE_migrations.sql
    ```
 
-   Or in phpMyAdmin: **Import** tab > choose `Database\paint_store_pos_empty.sql` > **Go**.
+### Restoring an app backup from `Backups\`
 
-For the demo products and one log-in per role, use `paint_store_pos_clean.sql` in the first command instead.
-
-**Warning:** this replaces the existing `paint_store_pos` database. Back it up first if it holds data you want to keep.
-
-### Restoring an app backup from `Backups\` or `old\`
-
-Those files do not create the database, so create it first:
+Those files do not create the database, so create it first. **This replaces the data in `paint_store_pos`.**
 
 ```
-C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE IF NOT EXISTS paint_store_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"
+C:\xampp\mysql\bin\mysql.exe -u root -e "CREATE DATABASE IF NOT EXISTS paint_store_pos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4 paint_store_pos < Backups\<file>.sql
-C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
 ```
+
+Then import `UPDATE_migrations.sql` from the LATEST folder.
 
 ## Clean demo system
+
+To install it on a new laptop, import `2026-12-11_DEMO\paint_store_pos_clean.sql`, then `UPDATE_migrations.sql` from the LATEST folder. **It replaces the existing `paint_store_pos` database.**
 
 ### What it contains
 
@@ -70,11 +91,6 @@ Passwords are unchanged from the test system.
 
 Use this to clean a database that is already in use, instead of re-importing. **It deletes every sale, return, purchase order, shift and log entry for good, so back up first** (Settings > Back Up in the app).
 
-```
-C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\migrations.sql
-C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\reset_to_demo.sql
-```
-
-Or in phpMyAdmin: select `paint_store_pos` > **Import** > `Database\reset_to_demo.sql` > **Go**.
+In phpMyAdmin, import `UPDATE_migrations.sql` from the LATEST folder. Then click `paint_store_pos` on the left > **Import** > `2026-12-11_DEMO\reset_to_demo.sql` > **Import**.
 
 For each role it keeps the lowest-numbered account that is active and Approved, and deletes the other accounts. It ends by listing what is left and the accounts kept.

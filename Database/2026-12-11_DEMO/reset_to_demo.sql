@@ -2,9 +2,10 @@
 --  reset_to_demo.sql  -  turn an existing paint_store_pos database into a
 --                        clean demo system (Dec 2026)
 --
---  Run AFTER migrations.sql, on the database the app uses:
+--  Run AFTER UPDATE_migrations.sql (in the LATEST folder), on the database the
+--  app uses. From inside this file's folder:
 --
---      C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < Database\reset_to_demo.sql
+--      C:\xampp\mysql\bin\mysql.exe -u root paint_store_pos < reset_to_demo.sql
 --
 --  (or phpMyAdmin > paint_store_pos > Import). BACK UP FIRST: every sale,
 --  return, purchase order, shift and log entry is deleted for good.
@@ -44,6 +45,9 @@ CREATE PROCEDURE zz_reset_truncate(IN tbl VARCHAR(64))
 BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables
                 WHERE table_schema = DATABASE() AND table_name = tbl) THEN
+        -- Here and not only at the top: phpMyAdmin turns the checks back on
+        -- between statements, and the TRUNCATE then fails with #1701.
+        SET FOREIGN_KEY_CHECKS = 0;
         SET @zz_sql := CONCAT('TRUNCATE TABLE `', tbl, '`');
         PREPARE zz_stmt FROM @zz_sql;
         EXECUTE zz_stmt;
