@@ -1067,15 +1067,34 @@ Public Class InventoryItemListPanelBuilder
         Dim txtPrice = AddField(body, "Unit Price", rightX, y, 234)
         y += 80
         Dim numStock = AddNumeric(body, "Stock Qty", L, y, 234, 0, 1000000)
-        Dim numReorder = AddNumeric(body, "Restock Level", rightX, y, 234, 0, 1000000)
+        Dim numReorder = AddNumeric(body, RestockLevel.FieldLabel, rightX, y, 234, 0, RestockLevel.MaxLevel)
 
-        ' Says what the number does, so it is not mistaken for an order quantity.
+        ' Stock Qty is locked, so people typed their stock count here and the
+        ' item then stayed Critical. Says what the number is, and shows what it
+        ' will do while it is being typed.
         If Not viewOnly Then
             body.Controls.Add(New Label With {
-                .Text = "Alert at or below this qty",
+                .Text = RestockLevel.FieldHint,
                 .Font = Theme.FontSmall, .ForeColor = Theme.N500,
-                .AutoSize = True, .Location = New Point(rightX, y + 50), .BackColor = Theme.Clear
+                .AutoSize = True, .Location = New Point(rightX, y + 57), .BackColor = Theme.Clear
             })
+            Dim lblPreview As New Label With {
+                .Font = Theme.Semibold(8.5F), .AutoSize = True,
+                .Location = New Point(rightX, y + 74), .BackColor = Theme.Clear}
+            body.Controls.Add(lblPreview)
+            Dim showPreview As Action =
+                Sub()
+                    Dim n As Integer
+                    If Not Integer.TryParse(numReorder.Text, n) OrElse n < 0 OrElse n > RestockLevel.MaxLevel Then
+                        lblPreview.Text = ""
+                        Return
+                    End If
+                    Dim pv = RestockLevel.Preview(If(existing Is Nothing, 0, existing.StockQty), n, existing Is Nothing)
+                    lblPreview.Text = pv.text
+                    lblPreview.ForeColor = pv.color
+                End Sub
+            AddHandler numReorder.TextChanged, Sub() showPreview()
+            AddHandler numReorder.ValueChanged, Sub() showPreview()
         End If
 
         ' Stock is never typed here. A new item starts at 0 and its first count
@@ -1088,14 +1107,14 @@ Public Class InventoryItemListPanelBuilder
                 .Text = If(editing, "Locked  ·  change in Stock Adjustment",
                                     "Starts at 0  ·  set in Stock Adjustment"),
                 .Font = Theme.FontSmall, .ForeColor = Theme.N500,
-                .AutoSize = True, .Location = New Point(L, y + 50), .BackColor = Theme.Clear
+                .AutoSize = True, .Location = New Point(L, y + 57), .BackColor = Theme.Clear
             }
             body.Controls.Add(lblStockLock)
         End If
 
         ' y + 48 is where the last input actually ends (22 label offset + control
-        ' height); the lock / restock hints below it need a further ~16.
-        y += If(Not viewOnly, 48 + 22, 48)
+        ' height); the lock / alert hints below it need a further ~16 a line.
+        y += If(Not viewOnly, 48 + 45, 48)
         body.Controls.Add(New Panel With {.Location = New Point(0, y), .Size = New Size(1, 16), .BackColor = Theme.Clear})
         y += 16
 
@@ -1121,6 +1140,17 @@ Public Class InventoryItemListPanelBuilder
                     Dim imgToSave As String = If(isPaint, "", pickedImagePath)
                     Dim typeToSave As String = If(isPaint, txtType.Text.Trim(), "")
                     Dim newId As Integer = 0
+                    ' Only when it was changed here: a level already agreed to is
+                    ' not asked about again on every edit.
+                    Dim level As Integer = CInt(numReorder.Value)
+                    If existing Is Nothing OrElse level <> existing.ReorderLevel Then
+                        If Not RestockLevel.ConfirmLevel(txtName.Text, If(existing Is Nothing, 0, existing.StockQty),
+                                                         level, existing Is Nothing) Then
+                            numReorder.Focus()
+                            numReorder.Select(0, numReorder.Text.Length)
+                            Return
+                        End If
+                    End If
                     If SaveItem(productId, txtName, txtSku, cboCat, typeToSave, txtSize,
                                 hexToSave, imgToSave, txtPrice, txtCost, numReorder, newId) Then
                         f.Close()
@@ -1189,6 +1219,7 @@ Public Class InventoryItemListPanelBuilder
             If cboCat.Items.Count > 0 Then cboCat.SelectedIndex = 0
             txtPrice.Text = "0.00"
             txtCost.Text = "0.00"
+            numReorder.Value = RestockLevel.DefaultLevel
             applyAutoSku()
         End If
         applyMediaMode()

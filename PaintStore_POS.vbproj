@@ -301,6 +301,7 @@
     <Compile Include="Modules\PurchaseCost.vb" />
     <Compile Include="Modules\DeliveryIssues.vb" />
     <Compile Include="Modules\LowStockAlert.vb" />
+    <Compile Include="Modules\RestockLevel.vb" />
     <Compile Include="Modules\PoDetailsModal.vb" />
     <Compile Include="Modules\MyRequestsModal.vb" />
     <Compile Include="Modules\RequestReviewModal.vb" />
@@ -345,6 +346,9 @@
     <Compile Include="UI\AppButton.vb" />
     <Compile Include="UI\CardHeader.vb" />
     <Compile Include="UI\DialogShell.vb" />
+    <Compile Include="UI\FileTileView.vb">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="UI\FilterTabs.vb" />
     <Compile Include="UI\PageKit.vb" />
     <Compile Include="Modules\TextFit.vb" />

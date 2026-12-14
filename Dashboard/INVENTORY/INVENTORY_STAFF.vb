@@ -96,6 +96,11 @@ Public Class INVENTORY_STAFF
     ' follows adjustments and put-aways).
     Private Sub SetActive(btn As Button)
         _chrome.SetActive(btn)
+        RefreshLowStockBadge()
+    End Sub
+
+    ' Also called when an item's alert level is changed without leaving the screen.
+    Public Sub RefreshLowStockBadge()
         _lowStockCount = LowStockAlert.CountLowStock()
         _chrome.SetBadge(lowStock, _lowStockCount)
     End Sub

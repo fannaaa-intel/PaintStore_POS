@@ -494,7 +494,31 @@ Public Class InventoryStockAdjustmentPanelBuilder
             RefreshFormEnabled()
             UpdatePreview()
             Toast.Success(containerRef, "Stock updated. New quantity: " & newQty & ".")
+            If delta > 0 Then ExplainIfStillLow()
         End If
+    End Sub
+
+    ' Stock was added but the item still reads Critical or Low: say why, and
+    ' offer to change the alert level if it was set too high.
+    Private Shared Sub ExplainIfStillLow()
+        If selected Is Nothing OrElse Not Permissions.Can(Permissions.EditProduct) Then Return
+        If Not LowStockAlert.NeedsRestock(selected.StockQty, selected.ReorderLevel) Then Return
+        Dim nl As String = Environment.NewLine
+        If Not AppModal.Confirm(
+            selected.Name & " now has " & selected.StockQty.ToString("N0") & " in stock, but it still shows as " &
+            RestockLevel.StatusOf(selected.StockQty, selected.ReorderLevel).text & "." & nl & nl &
+            "Its low stock alert is set at " & selected.ReorderLevel.ToString("N0") & ", so it becomes Normal at " &
+            RestockLevel.NormalFrom(selected.ReorderLevel).ToString("N0") & " or more." & nl & nl &
+            "If that alert level is too high, you can change it now.",
+            caption:="Still low on stock", confirmText:="Change Alert Level", danger:=False,
+            cancelText:="Keep It") Then Return
+
+        If Not RestockLevel.Change(selected.Id, selected.Name, selected.StockQty, selected.ReorderLevel).HasValue Then Return
+        selected = LoadProduct(selected.Id)
+        BuildTargetCard()
+        Dim frm = TryCast(containerRef.FindForm(), INVENTORY_STAFF)
+        If frm IsNot Nothing Then frm.RefreshLowStockBadge()
+        Toast.Success(containerRef, "Low stock alert updated.")
     End Sub
 
     ' Resolve the signed qty_change from the current reason + input.

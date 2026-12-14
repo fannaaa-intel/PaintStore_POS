@@ -247,9 +247,9 @@ Public Class InventoryHomePanelBuilder
             ' The chart shows as many of the worst as fit the card, which can be
             ' fewer than were loaded ("Worst 8 of 12" over seven rows), so the
             ' total is stated and "View all" lists every one.
-            lowSub = need & " items, worst first  ·  bar = on hand, line = restock level"
+            lowSub = need & " items, worst first  ·  line = stock now, end of bar = restock level"
         Else
-            lowSub = need & If(need = 1, " item", " items") & "  ·  bar = on hand, line = restock level"
+            lowSub = need & If(need = 1, " item", " items") & "  ·  line = stock now, end of bar = restock level"
         End If
         chartRow.Controls.Add(MakeChartCard("Low & Out of Stock", lowSub, Icons.Warning,
                                             If(data.Out > 0, Tone.Danger, Tone.Warning), lowChart,

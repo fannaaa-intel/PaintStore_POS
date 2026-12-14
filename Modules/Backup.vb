@@ -4,7 +4,8 @@ Imports MySql.Data.MySqlClient
 
 ' =============================================================================
 '  Backup - whole-database backup and restore (Settings > Database Backup).
-'  Admin and Inventory can back up; only the Admin can restore.
+'  Admin and Inventory can back up. The Admin can restore; Inventory can only
+'  with an Admin's password typed at the time (AdminApprovalModal).
 '
 '  A backup is a plain .sql file written by mysqldump: it can be restored
 '  from this screen, or pasted into phpMyAdmin if this PC is lost.
@@ -109,16 +110,22 @@ Public Module Backup
     ' Replaces the database with a backup file. Takes a safety backup first.
     ' Returns "" on success, else what went wrong; safetyPath is set to the
     ' safety backup's location either way (when one was made).
-    Public Function RestoreFrom(sqlFile As String, ByRef safetyPath As String) As String
-        If Not Permissions.Can(Permissions.RestoreData) Then Return Permissions.DeniedMessage("restore a backup")
+    ' approval: the Admin who typed their password, when the person signed in
+    ' is not the Admin.
+    Public Function RestoreFrom(sqlFile As String, ByRef safetyPath As String,
+                                Optional approval As AdminApprovalModal.Result = Nothing) As String
         safetyPath = ""
-        ' Backing up is open to Inventory staff; replacing every record is not.
-        If Not String.Equals(Session.CurrentRole, "Admin", StringComparison.OrdinalIgnoreCase) Then
-            Return "Only the Admin can restore a backup."
+        ' Backing up is open to Inventory staff; replacing every record needs an Admin.
+        Dim isAdmin As Boolean = String.Equals(Session.CurrentRole, "Admin", StringComparison.OrdinalIgnoreCase)
+        If isAdmin Then
+            If Not Permissions.Can(Permissions.RestoreData) Then Return Permissions.DeniedMessage("restore a backup")
+        ElseIf approval Is Nothing OrElse approval.AdminId <= 0 OrElse Not Permissions.Can(Permissions.BackupData) Then
+            Return "An Admin must approve restoring a backup."
         End If
         Dim mysql As String = FindTool("mysql.exe")
         If mysql = "" Then Return "mysql.exe was not found in C:\xampp\mysql\bin. Is XAMPP installed?"
-        If Not File.Exists(sqlFile) Then Return "That backup file no longer exists."
+        Dim fileErr As String = CheckFile(sqlFile)
+        If fileErr <> "" Then Return fileErr
 
         Dim safetyErr As String = ""
         safetyPath = Create(DefaultFolder, safetyErr, tag:="before-restore")
@@ -140,7 +147,38 @@ Public Module Backup
         ' re-check which optional columns and tables exist.
         AccountRequests.ResetSchemaCache()
         PaymentMethods.ResetSchemaCache()
-        ActivityLog.Record("BACKUP_RESTORE", "database", Nothing, Path.GetFileName(sqlFile))
+        ActivityLog.Record("BACKUP_RESTORE", "database", Nothing, Path.GetFileName(sqlFile) &
+                           If(approval Is Nothing, "",
+                              " - approved by " & approval.AdminName & ", reason: " & approval.Reason))
+        Return ""
+    End Function
+
+    ' Is this really a backup of THIS system? Browse lets any .sql be picked,
+    ' and running the wrong one (an update script, another program's database)
+    ' could damage the data before failing. "" when it looks right.
+    Public Function CheckFile(sqlFile As String) As String
+        If Not File.Exists(sqlFile) Then Return "That backup file no longer exists."
+        Dim needed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"users", "products", "sales"}
+        Dim dbName As String = ConnInfo().Database
+        Try
+            For Each line In File.ReadLines(sqlFile)
+                If line.Length > 400 Then Continue For   ' data rows
+                Dim m = System.Text.RegularExpressions.Regex.Match(line,
+                    "^\s*CREATE TABLE (?:IF NOT EXISTS )?`?(\w+)`?", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                If m.Success Then
+                    needed.Remove(m.Groups(1).Value)
+                    Continue For
+                End If
+                m = System.Text.RegularExpressions.Regex.Match(line,
+                    "^\s*USE\s+`?([^`;\s]+)`?\s*;", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                If m.Success AndAlso Not String.Equals(m.Groups(1).Value, dbName, StringComparison.OrdinalIgnoreCase) Then
+                    Return "That file is for another database (" & m.Groups(1).Value & "), so it was not restored."
+                End If
+            Next
+        Catch ex As Exception
+            Return "That file could not be read: " & ErrorLog.ForUser(ex)
+        End Try
+        If needed.Count > 0 Then Return "That file is not a full backup of this system, so it was not restored."
         Return ""
     End Function
 

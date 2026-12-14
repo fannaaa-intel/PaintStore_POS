@@ -41,7 +41,9 @@ Imports MySql.Data.MySqlClient
 '     Normal   : above that (shown as "Normal"; was "Healthy")
 '
 '  Each row carries an "Adjust" link that opens Stock Adjustment with that
-'  product already selected, via INVENTORY_STAFF.OpenStockAdjustmentFor.
+'  product already selected, via INVENTORY_STAFF.OpenStockAdjustmentFor. The
+'  "restock 10" line under the quantity is a link too: it changes the item's
+'  low stock alert level in place (RestockLevel.Change).
 '
 '  PROCUREMENT MODE (forProcurement:=True)
 '  ---------------------------------------
@@ -833,6 +835,15 @@ Public Class InventoryStockLevelPanelBuilder
             .ForeColor = FaintText, .AutoSize = False, .Dock = DockStyle.Top, .Height = 16,
             .TextAlign = ContentAlignment.TopCenter, .BackColor = Theme.Clear
         }
+        If Not forProcurementView AndAlso Permissions.Can(Permissions.EditProduct) Then
+            lblRe.ForeColor = MintPrimary
+            lblRe.Cursor = Cursors.Hand
+            lblRe.Font = Theme.Semibold(8)
+            Tips.Set(lblRe, "Change when this item shows as Low or Critical")
+            AddHandler lblRe.MouseEnter, Sub() lblRe.Font = Theme.GetFont("Segoe UI", 8, FontStyle.Underline)
+            AddHandler lblRe.MouseLeave, Sub() lblRe.Font = Theme.Semibold(8)
+            AddHandler lblRe.Click, Sub() ChangeAlertLevel(it)
+        End If
         cStock.Controls.Add(lblRe)
         cStock.Controls.Add(lblQty)
 
@@ -901,6 +912,24 @@ Public Class InventoryStockLevelPanelBuilder
         row.Controls.Add(grid)
         Return row
     End Function
+
+    Private Shared Sub ChangeAlertLevel(it As StockItem)
+        Dim level As Integer? = RestockLevel.Change(it.Id, it.Name, it.StockQty, it.ReorderLevel)
+        If Not level.HasValue Then Return
+        ' Rebuilt after this click has finished: the row being clicked is one
+        ' of the controls the refresh replaces.
+        containerRef.BeginInvoke(
+            Sub()
+                If rowsHost Is Nothing OrElse rowsHost.IsDisposed Then Return
+                LoadData()
+                RefreshKpiVisuals()
+                RefreshSummary()
+                RenderRows()
+                Dim frm = TryCast(containerRef.FindForm(), INVENTORY_STAFF)
+                If frm IsNot Nothing Then frm.RefreshLowStockBadge()
+                Toast.Success(containerRef, it.Name & ": low stock alert is now " & level.Value.ToString("N0") & ".")
+            End Sub)
+    End Sub
 
     ' Units above / below the restock level, e.g. "8 below restock".
     Private Shared Function LevelText(it As StockItem) As String

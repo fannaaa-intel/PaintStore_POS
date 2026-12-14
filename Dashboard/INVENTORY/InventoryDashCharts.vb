@@ -9,10 +9,11 @@ Imports System.Windows.Forms
 '  Low & Out of Stock / Recent Stock Movements lists).
 '
 '  LowStockChart   one horizontal bar per item that needs restocking (the
-'                  LowStockAlert rule), worst first. The bar is stock on hand;
-'                  the dark tick is the restock level, at the same x on every
-'                  row, so "how far from restock" reads straight down the
-'                  column. Status is never colour alone: each row also says
+'                  LowStockAlert rule), worst first. The whole track is the
+'                  restock level; the bar and the dark line at its end are the
+'                  stock on hand, so 0 / 5 puts the line on the red dot at the
+'                  start (owner's revision, Dec 2026: the line used to mark the
+'                  restock level). Status is never colour alone: each row says
 '                  Out of stock / Critical / Low in words (Stock Levels' tiers).
 '                  Clicking a row opens Stock Adjustment for that item.
 '
@@ -63,8 +64,6 @@ Public Class LowStockChart
     Private ReadOnly _tip As New ToolTip With {.InitialDelay = 250, .ReshowDelay = 100}
     Private Const ROW_H As Integer = 44
     Private Const BAR_H As Integer = 14
-    ' Where the restock tick sits on every row's track (fraction of the track).
-    Private Const RESTOCK_AT As Single = 0.8F
 
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -160,14 +159,14 @@ Public Class LowStockChart
                                   DashChartColors.Ink3, TextFormatFlags.Left Or TextFormatFlags.EndEllipsis Or
                                   TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
 
-            ' Track: the whole row's scale, restock level at RESTOCK_AT.
+            ' Track: from zero to the restock level.
             Dim barY As Integer = top + (ROW_H - BAR_H) \ 2
             Using br As New SolidBrush(DashChartColors.Track)
                 g.FillRoundedRectangle(br, New Rectangle(trackL, barY, trackW, BAR_H), Theme.RadiusXs)
             End Using
 
             Dim restock As Integer = Math.Max(1, it.Restock)
-            Dim frac As Single = Math.Min(1.0F, CSng(Math.Max(0, it.Qty)) / restock * RESTOCK_AT)
+            Dim frac As Single = Math.Min(1.0F, CSng(Math.Max(0, it.Qty)) / restock)
             Dim fillW As Integer = CInt(trackW * frac)
             ' Same tiers as Stock Levels: Out (0), Critical (at or below the
             ' restock level), Low (within 25% above it).
@@ -191,8 +190,9 @@ Public Class LowStockChart
                 End Using
             End If
 
-            ' Restock tick.
-            Dim tickX As Integer = trackL + CInt(trackW * RESTOCK_AT)
+            ' The line marks the stock on hand: through the red dot at zero,
+            ' otherwise at the end of the bar.
+            Dim tickX As Integer = If(isOut, trackL + 3, Math.Min(trackR - 1, Math.Max(trackL + 1, trackL + fillW)))
             Using pen As New Pen(DashChartColors.Ink, 2)
                 g.DrawLine(pen, tickX, barY - 4, tickX, barY + BAR_H + 4)
             End Using
@@ -320,22 +320,19 @@ Public Class MovementChart
         g.Clear(BackColor)
         g.SmoothingMode = SmoothingMode.AntiAlias
 
-        ' Legend (two series, so always shown) with the period totals.
+        ' Legend (two series, so always shown) with each one's period total.
+        ' Plain unit counts: the label already says which way they went.
+        Dim totIn As Integer = Math.Abs(_days.Sum(Function(d) d.UnitsIn))
+        Dim totOut As Integer = Math.Abs(_days.Sum(Function(d) d.UnitsOut))
         Dim lx As Integer = 4
-        For Each s In {(DashChartColors.StockIn, "Stock in"), (DashChartColors.StockOut, "Stock out")}
+        For Each s In {(DashChartColors.StockIn, "Stock in (" & totIn.ToString("N0") & ")"),
+                       (DashChartColors.StockOut, "Stock out (" & totOut.ToString("N0") & ")")}
             Using br As New SolidBrush(s.Item1)
                 g.FillRoundedRectangle(br, New Rectangle(lx, 9, 12, 12), Theme.RadiusXs)
             End Using
             TextRenderer.DrawText(g, s.Item2, Theme.Regular(9.5F), New Point(lx + 17, 6), DashChartColors.Ink2)
-            lx += 17 + TextRenderer.MeasureText(s.Item2, Theme.Regular(9.5F)).Width + 14
+            lx += 17 + TextRenderer.MeasureText(s.Item2, Theme.Regular(9.5F)).Width + 32
         Next
-        Dim totIn As Integer = _days.Sum(Function(d) d.UnitsIn)
-        Dim totOut As Integer = _days.Sum(Function(d) d.UnitsOut)
-        ' Plain unit counts: the legend already says which way they went, and
-        ' "Out -293" read like a negative amount.
-        Dim totals As String = "In " & Math.Abs(totIn).ToString("N0") & "   Out " & Math.Abs(totOut).ToString("N0")
-        TextRenderer.DrawText(g, totals, Theme.Semibold(9.5F), New Rectangle(0, 6, Width - 4, 20),
-                              DashChartColors.Ink, TextFormatFlags.Right Or TextFormatFlags.NoPrefix)
 
         _plot = New Rectangle(AXIS_W, LEGEND_H + 10, Math.Max(10, Width - AXIS_W - 6),
                               Math.Max(20, Height - LEGEND_H - 10 - XLABEL_H))

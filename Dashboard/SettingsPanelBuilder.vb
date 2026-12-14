@@ -14,8 +14,9 @@ Imports MySql.Data.MySqlClient
 '                  My Activity   this user's own history - never anyone else's
 '    Cashier       Payment Methods - view, and REQUEST an add/removal
 '    Accountant    Report Signatories - Checked by / Approved by on reports
-'    Inventory     Database Backup - back up only; restoring stays Admin-only
-'                  because it replaces every sale, user and stock record
+'    Inventory     Database Backup - back up, and restore with an Admin's
+'                  password, because it replaces every sale, user and stock
+'                  record
 '    Admin         Store & Payments, Payment Requests (approve / reject),
 '                  Report Signatories, Database Backup, Recycle Bin
 '
@@ -90,7 +91,8 @@ Public Class SettingsPanelBuilder
         End Get
     End Property
 
-    ' Who may make a backup. Restoring is checked separately (IsAdmin).
+    ' Who may make a backup. Restoring as anyone but the Admin also needs an
+    ' Admin's password (DoRestore).
     Private Shared ReadOnly Property CanBackUp As Boolean
         Get
             Return IsAdmin OrElse IsInventory
@@ -627,43 +629,85 @@ Public Class SettingsPanelBuilder
     End Function
 
     ' =========================================================================
-    '  DATABASE BACKUP (admin: back up + restore; inventory: back up only)
+    '  DATABASE BACKUP
+    '  The backups in the folder show as files, like the Windows file window:
+    '  click one, then Restore. Browse opens the real Windows window for a file
+    '  kept elsewhere (a USB drive). Inventory needs an Admin's password to
+    '  restore (owner's revision, Dec 2026).
     ' =========================================================================
     Private Shared Sub BuildBackupTab()
-        Dim canRestore As Boolean = IsAdmin
         Dim card As Panel = NewCard("Database Backup", 0)
-        Dim wrap As Panel = FillCardWrap(card, topBand:=150)
+        Dim wrap As Panel = FillCardWrap(card, topBand:=206)
 
         Dim lblInfo As New Label With {
             .Text = "A backup is a full copy of the database (.sql file). Keep copies on a USB " &
                     "drive or another computer, not only on this PC." & vbCrLf &
-                    If(canRestore,
-                       "Restoring replaces ALL current data with the backup. A safety copy of the " &
-                       "current data is made automatically first.",
-                       "To restore a backup, ask the Admin. Restoring replaces ALL current data, " &
-                       "so only the Admin can do it."),
+                    "Restoring replaces ALL current data with the backup. A safety copy of the " &
+                    "current data is made first." &
+                    If(IsAdmin, "", " An Admin must approve it."),
             .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = False,
             .Location = New Point(24, 52), .Size = New Size(800, 44), .BackColor = Theme.Clear}
         Dim lblFolder As New Label With {
             .Text = "Folder:  " & _backupFolder, .Font = Theme.Semibold(9.5F),
-            .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True,
-            .Location = New Point(24, 110), .Size = New Size(500, 22), .BackColor = Theme.Clear}
-        ' Admin: Back Up / Change Folder / Restore.  Inventory: Back Up only --
-        ' restoring replaces all data, so it stays with the Admin (owner's
-        ' decision, Sept 2026; button names from the Nov 2026 revision).
-        Dim btnNow As Button = MakeButton("Back Up", True, 120)
-        Dim btnFolder As Button = MakeButton("Change Folder", False, 130)
-        Dim btnFile As Button = MakeButton("Restore", False, 110, danger:=True)
-        btnFolder.Visible = canRestore
-        btnFile.Visible = canRestore
-        card.Controls.AddRange({lblInfo, lblFolder, btnNow, btnFolder, btnFile})
+            .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True, .UseMnemonic = False,
+            .Location = New Point(24, 112), .Size = New Size(500, 22), .BackColor = Theme.Clear}
+        Tips.Set(lblFolder, _backupFolder)
+
+        Dim btnNow As AppButton = MakeButton("Back Up", True, 120)
+        btnNow.Glyph = Icons.Save
+        btnNow.Width = Math.Max(120, btnNow.PreferredWidth())
+        Dim btnRestore As AppButton = MakeButton("Restore", False, 110)
+        btnRestore.Glyph = Icons.History
+        btnRestore.Width = Math.Max(110, btnRestore.PreferredWidth())
+        btnRestore.Enabled = False
+        Dim btnBrowse As AppButton = MakeButton("Browse...", False, 100)
+        btnBrowse.Glyph = Icons.Folder
+        btnBrowse.Width = Math.Max(100, btnBrowse.PreferredWidth())
+        Tips.Set(btnBrowse, "Find a backup file in another folder or on a USB drive")
+        Dim btnFolder As AppButton = MakeButton("Change Folder", False, 130)
+        btnFolder.Visible = IsAdmin
+
+        Dim search As New AppTextBox With {
+            .Glyph = Icons.Search, .Placeholder = "Search name or date", .Width = 260, .Location = New Point(21, 154)}
+        Dim lblPicked As New Label With {
+            .Font = Theme.FontBody, .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .UseMnemonic = False,
+            .TextAlign = ContentAlignment.MiddleRight, .Height = Theme.ControlH, .BackColor = Theme.Clear}
+
+        Dim files As New FileTileView With {.Dock = DockStyle.Fill}
+        files.SetEmptyText("No backups in this folder yet", "Press Back Up to make one, or Browse to find a file.")
+
+        card.Controls.AddRange({lblInfo, lblFolder, btnNow, btnRestore, btnBrowse, btnFolder, search, lblPicked, files})
+        files.BringToFront()
+
         AddHandler card.Resize,
             Sub()
                 lblInfo.Width = Math.Max(200, card.Width - 48)
-                btnNow.Location = New Point(card.Width - btnNow.Width - 24, 104)
-                btnFolder.Location = New Point(btnNow.Left - btnFolder.Width - 8, 104)
-                btnFile.Location = New Point(btnFolder.Left - btnFile.Width - 8, 104)
-                lblFolder.Width = Math.Max(120, If(canRestore, btnFile.Left, btnNow.Left) - 36)
+                Dim x As Integer = card.Width - 24
+                For Each b As AppButton In {btnNow, btnRestore, btnBrowse, btnFolder}
+                    If b Is btnFolder AndAlso Not IsAdmin Then Continue For
+                    x -= b.Width
+                    b.Location = New Point(x, 106)
+                    x -= 8
+                Next
+                lblFolder.Width = Math.Max(120, x - 24)
+                lblPicked.Location = New Point(search.Right + 16, search.Top)
+                lblPicked.Width = Math.Max(60, card.Width - 24 - lblPicked.Left)
+            End Sub
+
+        Dim showPicked As Action =
+            Sub()
+                btnRestore.Enabled = files.Selected IsNot Nothing
+                Tips.Set(btnRestore, If(files.Selected Is Nothing, "Click a backup file first", "Restore " & files.Selected.Name))
+                lblPicked.Text = If(files.Selected IsNot Nothing, "Selected:  " & files.Selected.Name,
+                                    files.ShownCount & If(files.ShownCount = 1, " backup", " backups") &
+                                    If(files.ShownCount > 0, "  ·  click one to select it", ""))
+            End Sub
+        AddHandler files.SelectionChanged, Sub() showPicked()
+        AddHandler files.FileActivated, Sub(f As FileInfo) DoRestore(f.FullName)
+        AddHandler search.Field.TextChanged,
+            Sub()
+                files.SetFilter(search.Text)
+                showPicked()
             End Sub
 
         AddHandler btnNow.Click,
@@ -672,11 +716,14 @@ Public Class SettingsPanelBuilder
                 Dim path As String = WithWait(Function() Backup.Create(_backupFolder, err))
                 If err <> "" Then
                     AppModal.Show(err, "Backup", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Else
-                    AppModal.Show("Backup saved:" & vbCrLf & path, "Backup Complete",
-                                  MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Return
                 End If
-                ShowTab(SettingsTab.Backup)
+                ' The new file appears selected, so it is easy to spot.
+                search.Text = ""
+                files.SetFiles(Backup.ListBackups(_backupFolder))
+                files.SelectPath(path)
+                showPicked()
+                Toast.Success(_container, "Backup saved: " & IO.Path.GetFileName(path))
             End Sub
         AddHandler btnFolder.Click,
             Sub()
@@ -688,40 +735,34 @@ Public Class SettingsPanelBuilder
                     End If
                 End Using
             End Sub
-        AddHandler btnFile.Click,
+        AddHandler btnRestore.Click, Sub() If files.Selected IsNot Nothing Then DoRestore(files.Selected.FullName)
+        AddHandler btnBrowse.Click,
             Sub()
                 Using dlg As New OpenFileDialog With {
-                        .Filter = "SQL backup (*.sql)|*.sql", .InitialDirectory = _backupFolder,
+                        .Filter = "SQL backup (*.sql)|*.sql",
+                        .InitialDirectory = If(Directory.Exists(_backupFolder), _backupFolder, ""),
                         .Title = "Choose a backup to restore", .RestoreDirectory = True}
                     If dlg.ShowDialog() = DialogResult.OK Then DoRestore(dlg.FileName)
                 End Using
             End Sub
 
-        Dim list As FlowLayoutPanel = NewRowList(card)
-        Dim files As List(Of FileInfo) = Backup.ListBackups(_backupFolder)
-        If files.Count = 0 Then
-            list.Controls.Add(EmptyRow("No backups in this folder yet. Press Back Up."))
-        End If
-        For Each fi In files
-            Dim f As FileInfo = fi
-            Dim actions As Button() = {}
-            If canRestore Then
-                Dim btn As Button = MakeButton("Restore", False, 90, danger:=True)
-                AddHandler btn.Click, Sub() DoRestore(f.FullName)
-                actions = {btn}
-            End If
-            list.Controls.Add(TwoLineRow(f.Name,
-                f.LastWriteTime.ToString("MMM d, yyyy  h:mm tt") & "   -   " & SizeText(f.Length),
-                actions))
-        Next
+        Try
+            files.SetFiles(Backup.ListBackups(_backupFolder))
+        Catch ex As Exception
+            ' E.g. the chosen USB drive was pulled out.
+            ErrorLog.Write("Settings backup list", ex)
+            files.SetEmptyText("This folder could not be opened", "Check the drive, or Browse to find a file.")
+        End Try
+        showPicked()
         _host.Controls.Add(wrap)
     End Sub
 
     Private Shared Sub DoRestore(file As String)
-        ' The buttons are only built for the Admin; this guards any other path.
-        If Not IsAdmin Then
-            AppModal.Show("Only the Admin can restore a backup.", "Restore Database",
-                          MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        If Not CanBackUp Then Return
+        ' Say a wrong file is wrong before asking anyone to confirm or approve.
+        Dim fileErr As String = WithWait(Function() Backup.CheckFile(file))
+        If fileErr <> "" Then
+            AppModal.Show(fileErr, "Restore Database", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
         If Not AppModal.Confirm("Restore the database from:" & vbCrLf & Path.GetFileName(file) & vbCrLf & vbCrLf &
@@ -731,31 +772,34 @@ Public Class SettingsPanelBuilder
                                 "Restore Database", "Restore", True, "Cancel") Then
             Return
         End If
-        Dim typed As String = AppModal.Prompt("Type RESTORE to confirm.", "Restore Database", "")
-        If typed Is Nothing OrElse typed.Trim().ToUpperInvariant() <> "RESTORE" Then
-            AppModal.Show("Restore cancelled. Nothing was changed.", "Restore Database",
-                          MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
+
+        Dim approval As AdminApprovalModal.Result = Nothing
+        If IsAdmin Then
+            Dim typed As String = AppModal.Prompt("Type RESTORE to confirm.", "Restore Database", "")
+            If typed Is Nothing OrElse typed.Trim().ToUpperInvariant() <> "RESTORE" Then
+                AppModal.Show("Restore cancelled. Nothing was changed.", "Restore Database",
+                              MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Return
+            End If
+        Else
+            approval = AdminApprovalModal.Show("Admin Approval",
+                "An Admin must approve restoring " & Path.GetFileName(file) & ". It replaces all current data.", "Restore")
+            If approval Is Nothing Then Return
         End If
 
         Dim safety As String = ""
-        Dim err As String = WithWait(Function() Backup.RestoreFrom(file, safety))
+        Dim err As String = WithWait(Function() Backup.RestoreFrom(file, safety, approval))
         If err <> "" Then
             AppModal.Show(err & If(safety <> "", vbCrLf & vbCrLf & "Safety copy: " & safety, ""),
                           "Restore Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
         Else
             AppModal.Show("The database was restored." & vbCrLf & vbCrLf &
                           "Safety copy of the data before the restore:" & vbCrLf & safety & vbCrLf & vbCrLf &
-                          "Sign out and back in on every computer so they reload the data.",
+                          "Log out and back in on every computer so they reload the data.",
                           "Restore Complete", MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
         ShowTab(SettingsTab.Backup)
     End Sub
-
-    Private Shared Function SizeText(bytes As Long) As String
-        If bytes >= 1048576 Then Return (bytes / 1048576.0).ToString("0.0") & " MB"
-        Return Math.Max(1, bytes \ 1024).ToString("N0") & " KB"
-    End Function
 
     ' =========================================================================
     '  RECYCLE BIN (admin)
