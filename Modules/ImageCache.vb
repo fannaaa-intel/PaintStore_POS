@@ -83,14 +83,42 @@ Public Module ImageCache
     ''' machine and one checkout folder. Anywhere else that resolves to nothing
     ''' and the picture silently disappeared. Such rows are recovered by looking
     ''' the file name up inside this installation's ProductImages folder.
+    '''
+    ''' When this laptop does not have the file at all (a client laptop, or a
+    ''' picture added on another laptop), the shared copy is fetched from the
+    ''' database into the same folder once - see SharedImages.
     ''' </summary>
     Public Function ToFullPath(storedPath As String) As String
         If String.IsNullOrWhiteSpace(storedPath) Then Return ""
 
+        Dim found As String = FindLocalFile(storedPath)
+        If found <> "" Then Return found
+
+        Dim target As String = CachePathFor(storedPath)
+        If target <> "" AndAlso SharedImages.Download(storedPath, target) Then Return target
+
+        ' Not anywhere: the same answer as before, which callers treat as
+        ' "no image" after their File.Exists check.
+        Try
+            If Not IO.Path.IsPathRooted(storedPath) Then
+                Return IO.Path.Combine(Application.StartupPath, storedPath)
+            End If
+        Catch
+        End Try
+        Return storedPath
+    End Function
+
+    ''' <summary>
+    ''' The file on this laptop's disk for a stored image_path, or "" when this
+    ''' laptop does not have it. Never touches the database.
+    ''' </summary>
+    Public Function FindLocalFile(storedPath As String) As String
+        If String.IsNullOrWhiteSpace(storedPath) Then Return ""
         Try
             ' Relative: anchor it to this installation.
             If Not IO.Path.IsPathRooted(storedPath) Then
-                Return IO.Path.Combine(Application.StartupPath, storedPath)
+                Dim p As String = IO.Path.Combine(Application.StartupPath, storedPath)
+                Return If(IO.File.Exists(p), p, "")
             End If
 
             ' Absolute and present -- this machine wrote it.
@@ -107,8 +135,28 @@ Public Module ImageCache
             ' A malformed path must not take the screen down; callers treat an
             ' unreadable path as "no image".
         End Try
+        Return ""
+    End Function
 
-        Return storedPath
+    ' Where a picture fetched from the database is written: the same place
+    ' the laptop that added it keeps it. Kept inside the app folder, whatever
+    ' the stored text says ("..\..\" is refused). "" when there is no safe place.
+    Private Function CachePathFor(storedPath As String) As String
+        Try
+            Dim root As String = IO.Path.GetFullPath(Application.StartupPath).TrimEnd("\"c) & "\"
+            Dim p As String
+            If IO.Path.IsPathRooted(storedPath) Then
+                Dim name As String = IO.Path.GetFileName(storedPath)
+                If name = "" Then Return ""
+                p = IO.Path.Combine(ImageRoot, name)
+            Else
+                p = IO.Path.Combine(root, storedPath)
+            End If
+            p = IO.Path.GetFullPath(p)
+            Return If(p.StartsWith(root, StringComparison.OrdinalIgnoreCase), p, "")
+        Catch
+            Return ""
+        End Try
     End Function
 
     Private Sub DisposeAll(images As List(Of Image))

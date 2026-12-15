@@ -50,7 +50,7 @@ Public Module ErrorLog
         End If
         Select Case my.Number
             Case 0, 1042, 2002, 2003, 2013
-                Return "Cannot reach the database. Check that XAMPP is open and MySQL is running, then try again."
+                Return "Cannot reach the database. Please " & Db.UnreachableHint & ", then try again."
             Case 1045
                 Return "The database refused the app's login. Ask the administrator to check the database account in App.config."
             Case 1205, 1213
@@ -92,7 +92,7 @@ Public Module ErrorLog
                 Sub()
                     AppModal.Show("Some information on this screen could not be loaded, so parts of it " &
                                   "may show zeros or be empty." & Environment.NewLine & Environment.NewLine &
-                                  "What to do: check that XAMPP is open and MySQL is running, then open " &
+                                  "What to do: " & Db.UnreachableHint & ", then open " &
                                   "this screen again. If it keeps happening, tell the administrator.",
                                   "Could Not Load", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 End Sub))

@@ -620,7 +620,10 @@ Public Class ProcurementReceivePanelBuilder
         Dim avTop As Integer = (height - avSize) \ 2
 
         Dim imgLoaded As Boolean = False
-        If Not String.IsNullOrWhiteSpace(ln.ImagePath) AndAlso IO.File.Exists(ln.ImagePath) Then
+        ' Relative to the app folder; also fetches the shared copy when this
+        ' laptop lacks the file.
+        Dim lnImage As String = ImageCache.ToFullPath(ln.ImagePath)
+        If lnImage <> "" AndAlso IO.File.Exists(lnImage) Then
             Try
                 Dim pic As New PictureBox With {
                     .Size = New Size(avSize, avSize),
@@ -628,7 +631,7 @@ Public Class ProcurementReceivePanelBuilder
                     .SizeMode = PictureBoxSizeMode.Zoom,
                     .BackColor = Theme.Clear
                 }
-                pic.Image = Image.FromFile(ln.ImagePath)
+                pic.Image = Image.FromFile(lnImage)
                 ' clip to rounded square
                 Dim clipPath As New GraphicsPath()
                 clipPath.AddArc(0, 0, 12, 12, 180, 90)

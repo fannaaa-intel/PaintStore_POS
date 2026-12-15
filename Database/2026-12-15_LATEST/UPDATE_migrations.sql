@@ -1214,3 +1214,34 @@ DROP PROCEDURE IF EXISTS zz_add_fk;
 
 SELECT needs_attention, bad_rows FROM zz_fk_skipped;
 DROP TEMPORARY TABLE IF EXISTS zz_fk_skipped;
+
+-- -----------------------------------------------------------------------------
+--  31. Pictures shared by every laptop  (Dec 2026)
+--
+--     One server laptop runs MySQL; the client laptops connect to it over
+--     Wi-Fi. Product photos and supplier logos were files in ProductImages\ /
+--     SupplierImages\ on the laptop that added them, so the others showed
+--     blank tiles. Each picture is now also kept here (SharedImages.vb).
+--
+--     image_key  the same text as products.image_path / suppliers.image_path
+--                (e.g. ProductImages\PROD_ab12cd34ef56.png), so those columns
+--                and every screen that reads them stay as they were.
+--     image_data the picture itself; at most about 400 KB (larger pictures
+--                are shrunk by the app, to stay under XAMPP's 1 MB
+--                max_allowed_packet).
+--
+--     Existing pictures: nothing to do here. The app uploads every picture a
+--     product or supplier points to, from whichever laptop has the file, the
+--     next time the log-in screen opens on that laptop.
+--
+--     Safe to run more than once.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS stored_images (
+    image_key       VARCHAR(255)  NOT NULL,
+    image_data      LONGBLOB      NOT NULL,
+    byte_size       INT(11)       NOT NULL DEFAULT 0,
+    uploaded_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (image_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SHOW TABLES LIKE 'stored_images';

@@ -13,6 +13,9 @@ Imports MySql.Data.MySqlClient
 '  TOOLS
 '  The XAMPP tools are preferred (C:\xampp\mysql\bin) - migrations.sql explains
 '  why the MySQL 8.0 client must not be used against this MariaDB database.
+'  Client laptops have no XAMPP, so there Back Up and Restore just say
+'  "Backups can only be made on the server laptop." --hex-blob keeps the
+'  pictures in stored_images (section 31) byte-exact in the .sql file.
 '  Connection details come from the same PosDb connection string the app uses,
 '  so a backup always targets the database the POS is actually running on.
 '
@@ -34,6 +37,16 @@ Public Module Backup
             Return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Backups")
         End Get
     End Property
+
+    ' Client laptops connect to the server laptop's MySQL and have no XAMPP,
+    ' so they have neither mysqldump.exe nor mysql.exe.
+    Public Const ServerOnlyMessage As String = "Backups can only be made on the server laptop."
+    Public Const RestoreServerOnlyMessage As String = "Backups can only be restored on the server laptop."
+
+    ' True when this laptop has the tools to back up (and restore).
+    Public Function ToolsAvailable() As Boolean
+        Return FindTool("mysqldump.exe") <> "" AndAlso FindTool("mysql.exe") <> ""
+    End Function
 
     ' Full path of a MySQL tool (mysqldump.exe / mysql.exe), or "" if absent.
     Public Function FindTool(exeName As String) As String
@@ -67,7 +80,7 @@ Public Module Backup
         End If
         Dim dump As String = FindTool("mysqldump.exe")
         If dump = "" Then
-            errorMessage = "mysqldump.exe was not found in C:\xampp\mysql\bin. Is XAMPP installed?"
+            errorMessage = ServerOnlyMessage
             Return ""
         End If
 
@@ -88,7 +101,7 @@ Public Module Backup
         Dim args As String =
             "--host=" & Quote(cs.Server) & " --port=" & cs.Port.ToString() &
             " --user=" & Quote(cs.UserID) &
-            " --single-transaction --routines --events --triggers" &
+            " --single-transaction --routines --events --triggers --hex-blob" &
             " --default-character-set=utf8mb4" &
             " --result-file=" & Quote(outPath) & " " & Quote(cs.Database)
 
@@ -123,7 +136,7 @@ Public Module Backup
             Return "An Admin must approve restoring a backup."
         End If
         Dim mysql As String = FindTool("mysql.exe")
-        If mysql = "" Then Return "mysql.exe was not found in C:\xampp\mysql\bin. Is XAMPP installed?"
+        If mysql = "" Then Return RestoreServerOnlyMessage
         Dim fileErr As String = CheckFile(sqlFile)
         If fileErr <> "" Then Return fileErr
 
@@ -252,9 +265,16 @@ Public Module Backup
             "This database has never been backed up.",
             "The last backup was " & days.Value & If(days.Value = 1, " day", " days") & " ago.") &
             Environment.NewLine & Environment.NewLine &
-            "If this computer breaks or is stolen, every sale and stock record since then is lost." &
-            Environment.NewLine & Environment.NewLine &
-            "Back up now? (Takes a few seconds. Copy the file to a USB drive afterwards.)"
+            "If " & If(Db.IsServerLaptop, "this computer", "the server laptop") & " breaks or is stolen, every sale and stock record since then is lost." &
+            Environment.NewLine & Environment.NewLine
+        ' A client laptop cannot make one: say where to do it instead of
+        ' offering a button that would fail.
+        If FindTool("mysqldump.exe") = "" Then
+            AppModal.Show(msg & ServerOnlyMessage & " Sign in there and use Settings > Database Backup.",
+                          "Backup Reminder", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Return
+        End If
+        msg &= "Back up now? (Takes a few seconds. Copy the file to a USB drive afterwards.)"
         If AppModal.Show(msg, "Backup Reminder", MessageBoxButtons.YesNo,
                          MessageBoxIcon.Warning) <> DialogResult.Yes Then Return
 

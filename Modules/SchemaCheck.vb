@@ -50,7 +50,8 @@ Public Module SchemaCheck
         (28, "purchase_request_items.line_status"),
         (28, "po_items.pr_item_id"),
         (28, "goods_receipt_issues.status"),
-        (29, "ledger_exclusions")
+        (29, "ledger_exclusions"),
+        (31, "stored_images")
     }
 
     ' Section numbers of migrations.sql not yet applied, in order. Empty when
@@ -97,7 +98,8 @@ Public Module SchemaCheck
                       " (migrations.sql section " & String.Join(", ", missing) & "). " &
                       "Some screens will show errors until it is updated." &
                       Environment.NewLine & Environment.NewLine &
-                      "What to do: open http://localhost/phpmyadmin, open the Import tab, choose UPDATE_migrations.sql " &
+                      "What to do: " & If(Db.IsServerLaptop, "", "on the SERVER laptop, ") &
+                      "open http://localhost/phpmyadmin, open the Import tab, choose UPDATE_migrations.sql " &
                       "(in the app's Database folder, inside the folder marked LATEST) and press Import. " &
                       "It is safe to run more than once and keeps all existing data.",
                       "Database Update Needed", MessageBoxButtons.OK, MessageBoxIcon.Warning)

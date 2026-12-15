@@ -17,6 +17,8 @@ Imports MySql.Data.MySqlClient
 '    The file is copied into SupplierImages\ and suppliers.image_path holds the
 '    path RELATIVE to the app folder, the same convention products.image_path
 '    uses, so a row survives the app being installed somewhere else.
+'    A copy also goes into the database (SharedImages), so every laptop on
+'    the network can show it.
 '
 '  OPTIONAL COLUMNS
 '    image_path, tin, payment_terms and notes only exist once migrations.sql
@@ -187,7 +189,10 @@ Public Module SupplierLogo
             Dim fileName As String = "SUP_" & Guid.NewGuid().ToString("N").Substring(0, 12) & ext
             Dim dest As String = Path.Combine(ImageRoot, fileName)
             File.Copy(sourcePath, dest, True)
-            Return ImageCache.ToStoredPath(dest)
+            Dim stored As String = ImageCache.ToStoredPath(dest)
+            ' Also into the database, so the other laptops can show it.
+            SharedImages.ShareNewPicture(stored, dest)
+            Return stored
         Catch ex As Exception
             AppModal.Show("Could not import the image:" & Environment.NewLine & ErrorLog.ForUser(ex),
                           "Image Error", MessageBoxButtons.OK, MessageBoxIcon.Warning)

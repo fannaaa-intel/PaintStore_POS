@@ -2,6 +2,9 @@
 
 ## Which file do I import?
 
+**Only on the server laptop.** Client laptops connect to the server's database
+and import nothing (see `SETUP.md`, section D).
+
 Open the folder marked **LATEST**. It has two files. Import **one** of them:
 
 | This laptop... | Import this file | What happens to the data |
@@ -19,7 +22,7 @@ Each folder starts with its date (year-month-day), so the newest is at the botto
 
 | Folder | What it is |
 |---|---|
-| `2026-12-14_LATEST` | **Use this one.** |
+| `2026-12-15_LATEST` | **Use this one.** (Adds section 31: pictures shared by every laptop.) |
 | `2026-12-11_DEMO` | Demo copy: the product catalog and one log-in per role, no sales. `reset_to_demo.sql` turns an existing database into the same thing. See below. |
 | `2026-12-08_OLD`, `2026-11-26_OLD`, `2026-09-11_OLD`, `2026-09-04_OLD` | Old copies **with test data**. Do not import; kept for reference only. |
 

@@ -1442,7 +1442,10 @@ Public Class InventoryItemListPanelBuilder
             ' Store it relative to the app folder. Returning the absolute path
             ' baked the developer's checkout directory into the row, so the
             ' image resolved to nothing on any other machine or install path.
-            Return ImageCache.ToStoredPath(dest)
+            Dim stored As String = ImageCache.ToStoredPath(dest)
+            ' Also into the database, so the other laptops can show it.
+            SharedImages.ShareNewPicture(stored, dest)
+            Return stored
         Catch ex As Exception
             AppModal.Show("Could not import the image:" & Environment.NewLine & ErrorLog.ForUser(ex),
                           "Image Error", MessageBoxButtons.OK, MessageBoxIcon.Warning)

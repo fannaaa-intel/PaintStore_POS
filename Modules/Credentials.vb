@@ -64,7 +64,7 @@ Public Module Credentials
                 End Using
             End Using
         Catch ex As Exception
-            r.Message = "Could not reach the database. Check that XAMPP (MySQL) is running, then try again."
+            r.Message = "Could not reach the database. Please " & Db.UnreachableHint & ", then try again."
             ErrorLog.Write("Credentials.Check", ex)
             Return r
         End Try

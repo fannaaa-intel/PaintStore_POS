@@ -67,6 +67,9 @@ Public Class LogIn
             End Sub
         ' After a git pull the code can be newer than this laptop's database.
         AddHandler Me.Shown, Sub() SchemaCheck.WarnIfOutdated()
+        ' Pictures that only this laptop has go into the database, so every
+        ' laptop on the network can show them (background, quiet).
+        AddHandler Me.Shown, Sub() SharedImages.UploadMissingInBackground()
         AddHandler Me.FormClosed, Sub() If _pageBmp IsNot Nothing Then _pageBmp.Dispose()
     End Sub
 

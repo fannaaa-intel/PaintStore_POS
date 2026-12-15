@@ -292,6 +292,7 @@
     <Compile Include="Modules\PasswordOtp.vb" />
     <Compile Include="Modules\DocNumber.vb" />
     <Compile Include="Modules\ImageCache.vb" />
+    <Compile Include="Modules\SharedImages.vb" />
     <Compile Include="Modules\BrandLogo.vb" />
     <Compile Include="Modules\SupplierLogo.vb" />
     <Compile Include="Modules\SupplierPaymentModal.vb" />

@@ -640,8 +640,10 @@ Public Class SettingsPanelBuilder
         Dim wrap As Panel = FillCardWrap(card, topBand:=206)
 
         Dim lblInfo As New Label With {
-            .Text = "A backup is a full copy of the database (.sql file). Keep copies on a USB " &
-                    "drive or another computer, not only on this PC." & vbCrLf &
+            .Text = If(Backup.ToolsAvailable(),
+                       "A backup is a full copy of the database (.sql file). Keep copies on a USB " &
+                       "drive or another computer, not only on this PC.",
+                       Backup.ServerOnlyMessage & " Sign in there to back up or restore.") & vbCrLf &
                     "Restoring replaces ALL current data with the backup. A safety copy of the " &
                     "current data is made first." &
                     If(IsAdmin, "", " An Admin must approve it."),
@@ -715,7 +717,8 @@ Public Class SettingsPanelBuilder
                 Dim err As String = ""
                 Dim path As String = WithWait(Function() Backup.Create(_backupFolder, err))
                 If err <> "" Then
-                    AppModal.Show(err, "Backup", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    AppModal.Show(err, "Backup", MessageBoxButtons.OK,
+                                  If(err = Backup.ServerOnlyMessage, MessageBoxIcon.Information, MessageBoxIcon.Error))
                     Return
                 End If
                 ' The new file appears selected, so it is easy to spot.
@@ -759,6 +762,11 @@ Public Class SettingsPanelBuilder
 
     Private Shared Sub DoRestore(file As String)
         If Not CanBackUp Then Return
+        ' A client laptop has no mysql.exe: say so before any confirm or approval.
+        If Not Backup.ToolsAvailable() Then
+            AppModal.Show(Backup.RestoreServerOnlyMessage, "Restore Database", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
         ' Say a wrong file is wrong before asking anyone to confirm or approve.
         Dim fileErr As String = WithWait(Function() Backup.CheckFile(file))
         If fileErr <> "" Then

@@ -414,8 +414,8 @@ Public Class ProcurementPOPanelBuilder
             ' 2 — product photo, centre-cropped
             If Not String.IsNullOrWhiteSpace(imagePath) Then
                 Try
-                    Dim full As String = imagePath
-                    If Not IO.Path.IsPathRooted(full) Then full = IO.Path.Combine(Application.StartupPath, full)
+                    ' Also fetches the shared copy when this laptop lacks the file.
+                    Dim full As String = ImageCache.ToFullPath(imagePath)
                     If IO.File.Exists(full) Then
                         Using img As Image = Image.FromFile(full)
                             g.SetClip(path)
@@ -800,10 +800,8 @@ Public Class ProcurementPOPanelBuilder
                     Dim imgLoaded As Boolean = False
                     If Not String.IsNullOrWhiteSpace(req.ImagePath) Then
                         Try
-                            Dim fullPath As String = req.ImagePath
-                            If Not IO.Path.IsPathRooted(fullPath) Then
-                                fullPath = IO.Path.Combine(Application.StartupPath, fullPath)
-                            End If
+                            ' Also fetches the shared copy when this laptop lacks the file.
+                            Dim fullPath As String = ImageCache.ToFullPath(req.ImagePath)
                             If IO.File.Exists(fullPath) Then
                                 Using img As Image = Image.FromFile(fullPath)
                                     g.DrawImage(img, av)
