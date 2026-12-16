@@ -399,15 +399,7 @@ Public Class ProcurementPOPanelBuilder
         Using path As GraphicsPath = RoundRect(box, Theme.RadiusMd)
             ' 1 — paint colour swatch
             If Not String.IsNullOrWhiteSpace(colorHex) Then
-                Using b As New SolidBrush(HexToColor(colorHex, MintPrimary))
-                    g.FillPath(b, path)
-                End Using
-                Using pen As New Pen(Theme.Alpha(Theme.Shadow, 45), 1.0F)
-                    g.DrawPath(pen, path)
-                End Using
-                Using hi As New SolidBrush(Theme.Alpha(Theme.N0, 70))
-                    g.FillEllipse(hi, box.X + 7, box.Y + 6, 16, 9)
-                End Using
+                Surface.PaintSwatch(g, box, HexToColor(colorHex, MintPrimary))   ' round, as on every product row
                 Return
             End If
 
@@ -754,35 +746,10 @@ Public Class ProcurementPOPanelBuilder
                 ' avatar (rounded square, mint, white initial)
                 ' thumbnail — paint swatch · photo · initial
                 Dim av As New Rectangle(16, (row.Height - 44) \ 2, 44, 44)
+                ' Swatch for paint, photo, or initial - PaintLineThumb draws all
+                ' three. (A second pass here used to paint the initial tile over
+                ' a paint's swatch.)
                 PaintLineThumb(g, av, req.ColorHex, req.ImagePath, req.ProductName)
-                Using path As GraphicsPath = RoundRect(av, Theme.RadiusLg)
-                    e.Graphics.SetClip(path)
-                    Dim imgLoaded As Boolean = False
-                    If Not String.IsNullOrWhiteSpace(req.ImagePath) Then
-                        Try
-                            ' Also fetches the shared copy when this laptop lacks the file.
-                            Dim fullPath As String = ImageCache.ToFullPath(req.ImagePath)
-                            If IO.File.Exists(fullPath) Then
-                                Using img As Image = Image.FromFile(fullPath)
-                                    g.DrawImage(img, av)
-                                End Using
-                                imgLoaded = True
-                            End If
-                        Catch
-                        End Try
-                    End If
-                    e.Graphics.ResetClip()
-                    If Not imgLoaded Then
-                        Using br As New LinearGradientBrush(av, MintPrimary, MintDeep, 90.0F)
-                            g.FillPath(br, path)
-                        End Using
-                        Dim f As Font = Theme.SemiboldBold(16)
-                        Using br As New SolidBrush(Theme.White)
-                            Dim sz = g.MeasureString(initial, f)
-                            g.DrawString(initial, f, br, av.X + (av.Width - sz.Width) / 2.0F, av.Y + (av.Height - sz.Height) / 2.0F)
-                        End Using
-                    End If
-                End Using
             End Sub
         AddHandler row.MouseEnter, Sub()
                                        hovered = True

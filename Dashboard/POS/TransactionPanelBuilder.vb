@@ -1007,13 +1007,7 @@ Public Class TransactionPanelBuilder
                     ' A paint is a colour, so it shows as a round swatch with a
                     ' light ring and a soft highlight - a grey square read as a
                     ' missing picture (Dec 2026).
-                    Dim dot As New Rectangle(2, 2, size - 5, size - 5)
-                    Using br As New SolidBrush(chipColor) : g.FillEllipse(br, dot) : End Using
-                    Using br As New SolidBrush(Theme.Alpha(Theme.White, 70))
-                        g.FillEllipse(br, New Rectangle(dot.X + dot.Width \ 5, dot.Y + dot.Height \ 6, dot.Width \ 3, dot.Height \ 4))
-                    End Using
-                    Using pen As New Pen(Theme.Alpha(Theme.Shadow, 70), 1.0F) : g.DrawEllipse(pen, dot) : End Using
-                    Using pen As New Pen(Theme.N150, 1.5F) : g.DrawEllipse(pen, New Rectangle(0, 0, size - 1, size - 1)) : End Using
+                    Surface.PaintSwatch(g, New Rectangle(0, 0, size, size), chipColor)
                     Return
                 End If
                 Using path = Surface.RoundRect(r, Theme.RadiusMd)

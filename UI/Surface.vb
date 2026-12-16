@@ -19,6 +19,25 @@ Public NotInheritable Class Surface
     End Sub
 
     ''' <summary>
+    ''' A paint colour as a round swatch: the colour, a soft highlight, a fine
+    ''' edge and a light outer ring. Used wherever a product row shows a paint,
+    ''' so the cashier and inventory screens match (Dec 2026). A grey square
+    ''' read as a missing picture.
+    ''' </summary>
+    Public Shared Sub PaintSwatch(g As Graphics, bounds As Rectangle, colour As Color)
+        g.SmoothingMode = SmoothingMode.AntiAlias
+        Dim dot As New Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 5, bounds.Height - 5)
+        Using br As New SolidBrush(colour) : g.FillEllipse(br, dot) : End Using
+        Using br As New SolidBrush(Theme.Alpha(Theme.White, 70))
+            g.FillEllipse(br, New Rectangle(dot.X + dot.Width \ 5, dot.Y + dot.Height \ 6, dot.Width \ 3, dot.Height \ 4))
+        End Using
+        Using pen As New Pen(Theme.Alpha(Theme.Shadow, 70), 1.0F) : g.DrawEllipse(pen, dot) : End Using
+        Using pen As New Pen(Theme.N150, 1.5F)
+            g.DrawEllipse(pen, New Rectangle(bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1))
+        End Using
+    End Sub
+
+    ''' <summary>
     ''' A rounded rectangle path. The radius is clamped to half the shorter
     ''' side, so RadiusPill (999) gives a true pill instead of a broken path.
     ''' </summary>

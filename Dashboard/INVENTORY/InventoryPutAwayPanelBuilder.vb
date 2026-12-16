@@ -1356,10 +1356,13 @@ Public Class InventoryPutAwayPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, capSize - 1, capSize - 1)
+                ' Paint: a round swatch, the same as the cashier screens.
+                If ln.IsPaint Then
+                    Surface.PaintSwatch(g, New Rectangle(0, 0, capSize, capSize), chip)
+                    Return
+                End If
                 Using path = RoundRect(r, Theme.RadiusMd)
-                    If ln.IsPaint Then
-                        Using br As New SolidBrush(chip) : g.FillPath(br, path) : End Using
-                    ElseIf img IsNot Nothing Then
+                    If img IsNot Nothing Then
                         Dim oldClip = g.Clip
                         g.SetClip(path, CombineMode.Replace)
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic
