@@ -128,8 +128,11 @@ Public Class AccountantReportsPanelBuilder
                 _unpaidPos = ap.Payable
                 _advances = ap.Advance
 
+                ' Stock is valued at COST, the same figure as the Dashboard's
+                ' Inventory Value: at the selling price the Balance Sheet counted
+                ' profit on goods not sold yet.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(stock_qty * unit_price),0) " &
+                    "SELECT COALESCE(SUM(stock_qty * COALESCE(NULLIF(cost_price,0), unit_price)),0) " &
                     "FROM products WHERE is_active = 1", conn)
                     _stockValue = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
@@ -746,7 +749,7 @@ Public Class AccountantReportsPanelBuilder
 
         Dim assetData() As (String, Decimal, Boolean) = {
             ("Cash from Sales (Net Revenue)", cashFromSales, False),
-            ("Stock Value (Active Products)", _stockValue, False),
+            ("Stock Value at Cost (Active Products)", _stockValue, False),
             ("Advances to Suppliers (paid before delivery)", _advances, False),
             ("Total Assets", totalAssets, True)
         }
@@ -986,7 +989,7 @@ Public Class AccountantReportsPanelBuilder
 
                 doc.Rows.Add(ReportPrinter.Section("Assets"))
                 doc.Rows.Add(ReportPrinter.Data("Cash from Sales (Net Revenue)", Peso & net.ToString("N2")))
-                doc.Rows.Add(ReportPrinter.Data("Stock Value (Active Products)", Peso & _stockValue.ToString("N2")))
+                doc.Rows.Add(ReportPrinter.Data("Stock Value at Cost (Active Products)", Peso & _stockValue.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Data("Advances to Suppliers (paid before delivery)", Peso & _advances.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Total("Total Assets", Peso & totA.ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Spacer())

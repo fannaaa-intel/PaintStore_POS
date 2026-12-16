@@ -21,6 +21,28 @@ Public Class HomePanelBuilder
     ' Sales today split into Cash / E-Wallet / Cheque (Dec 2026).
     Private Shared _paySplit As PaymentSplitCard
 
+    ' ── LIVE (Dec 2026) ───────────────────────────────────────────────────────
+    ' Every 30 s the page reads a small signature (this cashier's sales and
+    ' refunds today, the drawer count, low stock) and redraws only when it
+    ' changed. Only Home is live; POS_STAFF stops it on every screen switch
+    ' (StopTimer), and it stops itself once the page is gone. It never runs
+    ' while a dialog is open, so it can never get in the cashier's way.
+    Private Shared liveTimer As Timer
+    Private Shared loadedAt As DateTime
+    Private Const LIVE_MS As Integer = 30000
+    ' The "Shift active: 3h 19m" notification, kept current by the clock.
+    Private Shared _shiftNotif As NotifRow
+
+    ' "Waiting on you" figures.
+    Private Class WaitData
+        Public HasShift As Boolean
+        Public Counted As Decimal               ' drawer counted so far (cash_counts)
+        Public Refunds As Integer               ' refunds this cashier gave today
+        Public RefundTotal As Decimal
+        Public CashRefunds As Decimal
+        Public ShiftNet As Decimal              ' this shift's sales, net of refunds
+    End Class
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
@@ -39,6 +61,7 @@ Public Class HomePanelBuilder
             notifTimer.Dispose()
             notifTimer = Nothing
         End If
+        StopLive()
 
         container.SuspendLayout()
         container.Controls.Clear()
@@ -78,6 +101,9 @@ Public Class HomePanelBuilder
             ErrorLog.WarnUser("HomePanelBuilder.LoadHome", swallowed)
             ' Show zeros on DB error
         End Try
+        Dim wait As WaitData = LoadWait()
+        Dim signature As String = LoadSignature()
+        loadedAt = DateTime.Now
 
         ' ── PAGE: greeting, KPI row, three cards, two cards ─────────────────
         ' The cards keep Card.Inset round their shape for the shadow, so the
@@ -93,14 +119,15 @@ Public Class HomePanelBuilder
         Dim kpiH As Integer = Theme.KpiH + inset * 2
         _paySplit = New PaymentSplitCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0)}
         Dim splitH As Integer = _paySplit.Height
+        Dim waitH As Integer = LiveKit.TileH + inset * 2
         Dim midH As Integer = Theme.Dense(330, 296)
         Dim botH As Integer = Theme.Dense(300, 270)
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 5, .BackColor = Theme.PageBg,
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 6, .BackColor = Theme.PageBg,
             .Margin = New Padding(0), .Padding = New Padding(0),
-            .Height = headerH + kpiH + splitH + midH + botH}
+            .Height = headerH + kpiH + splitH + waitH + midH + botH}
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
-        For Each h In {headerH, kpiH, splitH, midH, botH}
+        For Each h In {headerH, kpiH, splitH, waitH, midH, botH}
             grid.RowStyles.Add(New RowStyle(SizeType.Absolute, h))
         Next
         scroll.Controls.Add(grid)
@@ -117,12 +144,15 @@ Public Class HomePanelBuilder
                     "   ·   Shift started " & Fmt.Time(shiftStart),
             .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True,
             .Location = New Point(1, lblGreet.Bottom + 2)}
-        Dim shiftBadge As New StatusBadge With {.Text = "Open shift"}
-        header.Controls.AddRange({lblGreet, lblDate, shiftBadge})
+        Dim shiftBadge As New StatusBadge With {.Text = If(wait.HasShift, "Open shift", "No open shift"),
+                                               .BadgeTone = If(wait.HasShift, Tone.Success, Tone.Danger)}
+        Dim live = LiveKit.LiveNote(loadedAt)
+        header.Controls.AddRange({lblGreet, lblDate, shiftBadge, live})
         AddHandler header.Resize,
             Sub()
                 lblDate.Top = lblGreet.Bottom + 2
                 shiftBadge.Location = New Point(header.Width - shiftBadge.Width, lblGreet.Top + (lblGreet.Height - shiftBadge.Height) \ 2)
+                live.Location = New Point(header.Width - live.Width, shiftBadge.Bottom + 6)
             End Sub
         grid.Controls.Add(header, 0, 0)
 
@@ -140,7 +170,7 @@ Public Class HomePanelBuilder
         _kpiTxns = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Transactions",
             .Glyph = Icons.Document, .ChipTone = Tone.Info, .Footnote = "Today"}
         _kpiItems = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Items sold",
-            .Glyph = Icons.Box, .ChipTone = Tone.Warning, .Footnote = "Units today"}
+            .Glyph = Icons.Box, .ChipTone = Tone.Warning, .Footnote = "Units today, less returns"}
         ' The shift figure is held in whole minutes and shown as h:mm.
         _kpiShift = New KpiCard With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Caption = "Shift hours",
             .Glyph = Icons.Clock, .ChipTone = Tone.Neutral, .Footnote = "Since clock-in",
@@ -155,6 +185,9 @@ Public Class HomePanelBuilder
         ' 2b. Sales today by payment method (filled by LoadDashboardStats) -----
         grid.Controls.Add(_paySplit, 0, 2)
 
+        ' 2c. Waiting on you: drawer count, refunds today, the shift target ----
+        grid.Controls.Add(BuildWaitingRow(wait, shiftStart), 0, 3)
+
         ' 3. Middle row: quick actions, shift info, recent activity -----------
         Dim midRow As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1, .BackColor = Theme.PageBg,
@@ -166,7 +199,7 @@ Public Class HomePanelBuilder
         midRow.Controls.Add(BuildQuickActions(), 0, 0)
         midRow.Controls.Add(BuildShiftInfo(shiftStart), 1, 0)
         midRow.Controls.Add(BuildActivity(shiftStart, recentTxns), 2, 0)
-        grid.Controls.Add(midRow, 0, 3)
+        grid.Controls.Add(midRow, 0, 4)
 
         ' 4. Bottom row: notifications, session info ---------------------------
         Dim botRow As New TableLayoutPanel With {
@@ -177,7 +210,7 @@ Public Class HomePanelBuilder
         botRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         botRow.Controls.Add(BuildNotifications(container, shiftStart, lowStockCount, todaySalesTotal), 0, 0)
         botRow.Controls.Add(BuildSessionInfo(shiftStart), 1, 0)
-        grid.Controls.Add(botRow, 0, 4)
+        grid.Controls.Add(botRow, 0, 5)
 
         ' 5. Live timer: shift hours and the shift progress bar ----------------
         clockTimer = New Timer With {.Interval = 1000}
@@ -190,6 +223,7 @@ Public Class HomePanelBuilder
                         If mins <> _kpiShift.Value Then _kpiShift.Value = mins
                     End If
                     UpdateProgress(elapsed)
+                    UpdateShiftNotif(elapsed)
                 Catch
                 End Try
             End Sub
@@ -201,6 +235,184 @@ Public Class HomePanelBuilder
 
         ' Load real stat values from DB after UI is shown
         LoadDashboardStats()
+        StartLive(container, scroll, signature)
+    End Sub
+
+    ' "Shift started" for the first 10 minutes, then the time elapsed.
+    Private Shared Sub UpdateShiftNotif(elapsed As TimeSpan)
+        Dim r = _shiftNotif
+        If r Is Nothing OrElse r.Bold.IsDisposed Then Return
+        Dim bold As String = If(elapsed.TotalMinutes <= 10, "Shift started", "Shift active:")
+        Dim normal As String = If(elapsed.TotalMinutes <= 10, " successfully. Have a great day!",
+            $" {CInt(Math.Floor(elapsed.TotalHours))}h {elapsed.Minutes}m elapsed.")
+        If r.Bold.Text = bold AndAlso r.Normal.Text = normal Then Return
+        r.Bold.Text = bold
+        r.Normal.Text = normal
+        r.Relayout()
+    End Sub
+
+    ' =========================================================================
+    '  LIVE
+    ' =========================================================================
+    Private Shared Sub StartLive(container As Panel, root As Panel, signature As String)
+        StopLive()
+        If signature = "" Then Return
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If LiveKit.PageGone(container, root) Then
+                    t.Stop()
+                    Return
+                End If
+                ' Never while a dialog (payment, approval...) is up.
+                If LiveKit.WindowIdle(container) Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = signature Then Return
+                t.Stop()
+                Dim y As Integer = -root.AutoScrollPosition.Y
+                container.SuspendLayout()
+                ScreenHost.Clear(container)
+                LoadHome(container, shiftStartTime)
+                container.ResumeLayout()
+                ' Keep the cashier's place on the page, then fade the new figures in.
+                Dim fresh = TryCast(If(container.Controls.Count > 0, container.Controls(0), Nothing), Panel)
+                If fresh IsNot Nothing Then
+                    If y > 0 Then fresh.AutoScrollPosition = New Point(0, y)
+                    Motion.Reveal(fresh)
+                End If
+            End Sub
+        t.Start()
+    End Sub
+
+    Private Shared Sub StopLive()
+        If liveTimer IsNot Nothing Then
+            liveTimer.Stop()
+            liveTimer.Dispose()
+            liveTimer = Nothing
+        End If
+    End Sub
+
+    ' What the page shows, in one string: when it changes, the page redraws.
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', " &
+                    "(SELECT COUNT(*) FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere & "), " &
+                    "(SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere & "), " &
+                    "(SELECT COALESCE(MAX(sale_id),0) FROM sales WHERE user_id = @uid), " &
+                    "(SELECT COUNT(*) FROM returns WHERE processed_by = @uid AND DATE(return_datetime) = CURDATE()), " &
+                    "(SELECT COALESCE(SUM(denomination * qty),0) FROM cash_counts WHERE shift_id = @sid))", conn)
+                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
+                    cmd.Parameters.AddWithValue("@sid", Session.ShiftId)
+                    Return LiveKit.SigText(cmd.ExecuteScalar()) & "|" & LowStockAlert.CountLowStock()
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("HomePanelBuilder.LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Function LoadWait() As WaitData
+        Dim w As New WaitData With {.HasShift = Session.ShiftId > 0}
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                If w.HasShift Then
+                    ' What the drawer count on Cash Drawer adds up to so far.
+                    Using cmd As New MySqlCommand(
+                        "SELECT COALESCE(SUM(denomination * qty),0) FROM cash_counts WHERE shift_id = @sid", conn)
+                        cmd.Parameters.AddWithValue("@sid", Session.ShiftId)
+                        w.Counted = Convert.ToDecimal(cmd.ExecuteScalar())
+                    End Using
+                    ' This shift's sales, net of refunds (the same rule as Sales today).
+                    Using cmd As New MySqlCommand(
+                        "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s " &
+                        "WHERE s.shift_id = @sid AND s.status IN ('Completed','Partially Refunded')", conn)
+                        cmd.Parameters.AddWithValue("@sid", Session.ShiftId)
+                        w.ShiftNet = Convert.ToDecimal(cmd.ExecuteScalar())
+                    End Using
+                End If
+                ' Refunds this cashier gave today (each one OK'd by an Admin).
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(total_refund),0) AS amt, " &
+                    "COALESCE(SUM(CASE WHEN refund_method = 'Cash' THEN total_refund END),0) AS cash " &
+                    "FROM returns WHERE processed_by = @uid AND DATE(return_datetime) = CURDATE()", conn)
+                    cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            w.Refunds = Convert.ToInt32(rdr("n"))
+                            w.RefundTotal = Convert.ToDecimal(rdr("amt"))
+                            w.CashRefunds = Convert.ToDecimal(rdr("cash"))
+                        End If
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("HomePanelBuilder.LoadWait", ex)
+        End Try
+        Return w
+    End Function
+
+    Private Shared Function BuildWaitingRow(w As WaitData, shiftStart As DateTime) As Control
+        ' 1. The drawer: count it before logging out.
+        Dim drawer As Card
+        If Not w.HasShift Then
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Danger, "No open shift",
+                "Sales can't be recorded - log out and back in", True, Sub() GoTo_("Cash Drawer"))
+        ElseIf w.Counted <= 0D Then
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Warning, "Drawer not counted yet",
+                "Count it before you log out", True, Sub() GoTo_("Cash Drawer"))
+        Else
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Success, "Drawer counted: " & Fmt.Peso(w.Counted),
+                "Count again at the end of your shift", False, Sub() GoTo_("Cash Drawer"))
+        End If
+
+        ' 2. Refunds given today. There is no approval queue: an Admin OKs each
+        '    one on the spot, so this is what came out of the till today.
+        Dim refunds As Card
+        If w.Refunds = 0 Then
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Info, "No refunds today",
+                "Each refund needs an Admin's OK", False, Sub() GoTo_("Returns"))
+        Else
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Info,
+                w.Refunds & If(w.Refunds = 1, " refund", " refunds") & " today  " & ChrW(183) & "  " & Fmt.Peso(w.RefundTotal),
+                If(w.CashRefunds > 0D, Fmt.Peso(w.CashRefunds) & " paid back in cash, out of the drawer",
+                   "None paid in cash"), True, Sub() GoTo_("Returns"))
+        End If
+
+        ' 3. The shift sales target (Admin > Users "Sales quota"; 0 = none).
+        Dim target As Card
+        Dim quota As Decimal = Session.UserQuota
+        If quota <= 0D Then
+            target = LiveKit.WaitTile(Icons.TrendUp, Tone.Brand, "No sales target set",
+                "An Admin can set one for your shift", False, Sub() GoTo_("New Sale"))
+        ElseIf w.ShiftNet >= quota Then
+            target = LiveKit.WaitTile(Icons.TrendUp, Tone.Success, "Sales target reached",
+                Fmt.Peso(w.ShiftNet) & " of " & Fmt.Peso(quota) & " this shift", False, Sub() GoTo_("New Sale"))
+        Else
+            Dim pct As Integer = CInt(Math.Floor(w.ShiftNet * 100D / quota))
+            target = LiveKit.WaitTile(Icons.TrendUp, Tone.Brand, Fmt.Peso(quota - w.ShiftNet) & " to reach your target",
+                Fmt.Peso(w.ShiftNet) & " of " & Fmt.Peso(quota) & " this shift  " & ChrW(183) & "  " & pct & "%", True,
+                Sub() GoTo_("New Sale"))
+        End If
+        Dim row = LiveKit.WaitRow({drawer, refunds, target})
+        ' The tile handlers need a control on the form; the row is one.
+        _waitHost = row
+        Return row
+    End Function
+
+    Private Shared _waitHost As Control
+
+    Private Shared Sub GoTo_(section As String)
+        If _waitHost Is Nothing OrElse _waitHost.IsDisposed Then Return
+        NavigateFromHome(_waitHost, section)
     End Sub
 
     ' ── Shift progress (a 4-hour shift; colour turns amber at 75%, red at 100%) ─
@@ -518,76 +730,10 @@ Public Class HomePanelBuilder
         Next
         card.Controls.Add(body)
 
-        ' Auto-refresh every 60 seconds (text only; a row that did not exist at
-        ' load, such as held orders, appears when the screen is opened again).
-        notifTimer = New Timer With {.Interval = 60000}
-        Dim thisNotifTimer As Timer = notifTimer
-        AddHandler thisNotifTimer.Tick,
-            Sub()
-                Try
-                    If card.IsDisposed Then
-                        thisNotifTimer.Stop()
-                        thisNotifTimer.Dispose()
-                        Return
-                    End If
-                    Dim newLowStock As Integer = 0
-                    Dim newSalesTotal As Decimal = 0D
-                    Dim newHeld As Integer = 0
-                    Using conn2 = Db.GetConnection()
-                        conn2.Open()
-                        newLowStock = Math.Max(0, LowStockAlert.CountLowStock())
-                        Using cmd As New MySqlCommand(
-                            "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s WHERE " & ReceiptDocs.MySalesTodayWhere, conn2)
-                            cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                            newSalesTotal = CDec(cmd.ExecuteScalar())
-                        End Using
-                        Using cmd As New MySqlCommand(
-                            "SELECT COUNT(*) FROM sales WHERE status='OnHold' AND DATE(sale_datetime)=CURDATE() AND user_id=@uid", conn2)
-                            cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
-                            newHeld = CInt(cmd.ExecuteScalar())
-                        End Using
-                    End Using
-
-                    Dim shiftAgeNow As TimeSpan = DateTime.Now - shiftStartTime
-                    Dim r As NotifRow = Nothing
-                    If byKey.TryGetValue("shift", r) Then
-                        r.Bold.Text = If(shiftAgeNow.TotalMinutes <= 10, "Shift started", "Shift active:")
-                        r.Normal.Text = If(shiftAgeNow.TotalMinutes <= 10, " successfully. Have a great day!",
-                            $" {CInt(Math.Floor(shiftAgeNow.TotalHours))}h {shiftAgeNow.Minutes}m elapsed.")
-                        r.Relayout()
-                    End If
-                    If byKey.TryGetValue("stock", r) Then
-                        r.Bold.Text = If(newLowStock = 0, "Stock OK:", If(newLowStock <= 3, "Stock alert:", "Urgent:"))
-                        r.Normal.Text = If(newLowStock = 0, " All items are well-stocked.",
-                            If(newLowStock <= 3, $" {newLowStock} item(s) need restocking.", $" {newLowStock} items below restock level!"))
-                        r.Relayout()
-                    End If
-                    If byKey.TryGetValue("sales", r) Then
-                        r.Bold.Text = If(newSalesTotal = 0, "No sales yet", If(newSalesTotal < 1000, "Today's sales:", "Great day!"))
-                        r.Normal.Text = If(newSalesTotal = 0, " today. Ready to start selling!",
-                            " " & Fmt.Peso(newSalesTotal) & " in completed sales.")
-                        r.Relayout()
-                    End If
-                    If byKey.TryGetValue("held", r) AndAlso newHeld > 0 Then
-                        r.Normal.Text = $" {newHeld} transaction(s) on hold."
-                        r.Relayout()
-                    End If
-                Catch swallowed As Exception
-                    ErrorLog.WarnUser("HomePanelBuilder.LoadHome", swallowed)
-                End Try
-            End Sub
-        thisNotifTimer.Start()
-
-        ' Stop the notification timer when the container is disposed
-        Dim capturedNotifTimer As Timer = thisNotifTimer
-        AddHandler container.Disposed,
-            Sub()
-                Try
-                    capturedNotifTimer.Stop()
-                    capturedNotifTimer.Dispose()
-                Catch
-                End Try
-            End Sub
+        ' The shift row is kept current by the clock; the other rows change
+        ' with the data, which the 30 s live check redraws (StartLive).
+        _shiftNotif = Nothing
+        byKey.TryGetValue("shift", _shiftNotif)
         Return card
     End Function
 
@@ -693,7 +839,8 @@ Public Class HomePanelBuilder
 
                 ' Items sold today
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(si.qty),0) FROM sale_items si " &
+                    "SELECT COALESCE(SUM(si.qty - COALESCE((SELECT SUM(ri.qty_returned) FROM return_items ri " &
+                    "WHERE ri.sale_item_id = si.sale_item_id), 0)),0) FROM sale_items si " &
                     "JOIN sales s ON si.sale_id=s.sale_id " &
                     "WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
@@ -743,6 +890,7 @@ Public Class HomePanelBuilder
                 Case "Price Check" : ScreenHost.Press(frm.transaction)
                 Case "Sales History" : ScreenHost.Press(frm.sales)
                 Case "Cash Drawer" : ScreenHost.Press(frm.Reports)
+                Case "Returns" : ScreenHost.Press(frm.returns)
                 Case Else
                     AppModal.Show(section & " isn't available from the cashier dashboard yet.",
                                   section, MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -754,6 +902,7 @@ Public Class HomePanelBuilder
     End Sub
 
     Public Shared Sub StopTimer()
+        StopLive()
         If clockTimer IsNot Nothing Then
             clockTimer.Stop()
             clockTimer.Dispose()

@@ -66,7 +66,8 @@ Public Class SalesPanelBuilder
                     End Using
                 End Using
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(si.qty),0) FROM sale_items si " &
+                    "SELECT COALESCE(SUM(si.qty - COALESCE((SELECT SUM(ri.qty_returned) FROM return_items ri " &
+                    "WHERE ri.sale_item_id = si.sale_item_id), 0)),0) FROM sale_items si " &
                     "JOIN sales s ON si.sale_id=s.sale_id " &
                     "WHERE " & ReceiptDocs.MySalesTodayWhere, conn)
                     cmd.Parameters.AddWithValue("@uid", Session.CurrentUserId)
@@ -149,7 +150,7 @@ Public Class SalesPanelBuilder
             New KpiCard With {.Caption = "Avg. order value", .Glyph = Icons.Calculator, .ChipTone = Tone.Neutral, .Formatter = peso,
                               .Footnote = If(summaryFailed, "Unavailable", "Today average"), .Value = dbAvg},
             New KpiCard With {.Caption = "Items sold", .Glyph = Icons.Box, .ChipTone = Tone.Warning, .Formatter = count,
-                              .Footnote = If(summaryFailed, "Unavailable", "Units today"), .Value = dbItems}}
+                              .Footnote = If(summaryFailed, "Unavailable", "Units today, less returns"), .Value = dbItems}}
         For i = 0 To 3
             kpis(i).Dock = DockStyle.Fill
             kpis(i).Margin = New Padding(0)

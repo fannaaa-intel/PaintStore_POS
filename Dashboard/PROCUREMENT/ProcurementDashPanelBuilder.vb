@@ -153,8 +153,7 @@ Public Class ProcurementDashPanelBuilder
                     t.Stop()
                     Return
                 End If
-                Dim f As Form = container.FindForm()
-                If f Is Nothing OrElse Form.ActiveForm IsNot f OrElse f.WindowState = FormWindowState.Minimized Then Return
+                If LiveKit.WindowIdle(container) Then Return   ' hidden, minimized, or a dialog is up
                 LoadData()
                 If signature <> seen Then
                     t.Stop()
@@ -338,7 +337,7 @@ Public Class ProcurementDashPanelBuilder
                     "(SELECT COUNT(*) FROM purchase_orders WHERE status NOT IN ('Received','Cancelled')), " &
                     "(SELECT COALESCE(MAX(po_id),0) FROM purchase_orders), " &
                     "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements WHERE reference_type = 'receive'))", conn)
-                    signature = Convert.ToString(cmd.ExecuteScalar()) & "|" & waitIssues & "|" & waitPayable.ToString()
+                    signature = LiveKit.SigText(cmd.ExecuteScalar()) & "|" & waitIssues & "|" & waitPayable.ToString()
                 End Using
 
                 ' ---- Pending requests list (newest first, max 8) ----

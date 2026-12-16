@@ -107,16 +107,23 @@ Public Class AccountantLedgerPanelBuilder
     Private Shared _btnPrev As Button
     Private Shared _btnNext As Button
 
+    ' showDeleted opens straight on "Deleted entries" (the Dashboard's
+    ' waiting tile), for those who may restore them and when there are any.
     Public Shared Sub LoadLedger(container As Panel,
-                                 Optional mainTab As String = TAB_JOURNAL)
+                                 Optional mainTab As String = TAB_JOURNAL,
+                                 Optional showDeleted As Boolean = False)
         _container = container
         _activeMainTab = If(mainTab = TAB_LEDGER, TAB_LEDGER, TAB_JOURNAL)
         _sourceFilter = "all"
-        _showExcluded = False
+        _showExcluded = showDeleted AndAlso _activeMainTab = TAB_JOURNAL AndAlso Permissions.Can(Permissions.EditLedger)
         _reflowAttached = False
         _currentPage = 0
 
         LoadData()
+        If _showExcluded AndAlso Not _allTxns.Any(Function(x) x.Excluded) Then
+            _showExcluded = False
+            ApplyFilters()
+        End If
         Render()
     End Sub
 

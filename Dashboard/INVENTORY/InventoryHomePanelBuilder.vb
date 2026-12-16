@@ -397,8 +397,7 @@ Public Class InventoryHomePanelBuilder
                     StopTimer()
                     Return
                 End If
-                Dim f As Form = container.FindForm()
-                If f Is Nothing OrElse Form.ActiveForm IsNot f OrElse f.WindowState = FormWindowState.Minimized Then Return
+                If LiveKit.WindowIdle(container) Then Return   ' hidden, minimized, or a dialog is up
                 Dim now = LoadSignature()
                 If now <> "" AndAlso now <> signature Then
                     ' Dispose the old page properly (handle leaks otherwise).

@@ -63,14 +63,94 @@ Public Class AccountantDashPanelBuilder
     Private Shared _vatCollected As Decimal
     Private Shared _inventoryValue As Decimal
 
+    ' ── WAITING ON YOU / LIVE (Dec 2026) ─────────────────────────────────────
+    Private Shared _owed As Decimal              ' unpaid supplier bills (Payables)
+    Private Shared _owedPos As Integer
+    Private Shared _deletedN As Integer          ' ledger entries deleted in the period
+    Private Shared _exported As Boolean          ' Income Statement for the period saved/printed
+    Private Shared _signature As String = ""
+    Private Shared _liveTimer As Timer
+    Private Shared _loadedAt As DateTime
+    Private Const LIVE_MS As Integer = 30000
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
     Public Shared Sub LoadDash(container As Panel)
+        StopLive()
         _container = container
         LoadData()
+        _loadedAt = DateTime.Now
         Render()
     End Sub
+
+    ' =========================================================================
+    '  LIVE
+    '  Every 30 s: read a small signature of the books and redraw only when
+    '  it changed. The old page is disposed through ScreenHost.Clear; the timer
+    '  stops itself once the Dashboard is no longer on screen.
+    ' =========================================================================
+    Private Shared Sub StartLive(container As Panel, root As Control)
+        StopLive()
+        If _signature = "" Then Return
+        Dim seen As String = _signature
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        _liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If LiveKit.PageGone(container, root) Then
+                    t.Stop()
+                    Return
+                End If
+                If LiveKit.WindowIdle(container) OrElse container.ContainsFocus AndAlso
+                   TypeOf container.FindForm()?.ActiveControl Is DateTimePicker Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = seen Then Return
+                t.Stop()
+                LoadDash(container)
+                Motion.Reveal(container)
+                Toast.Info(container, "The books changed - dashboard updated.")
+            End Sub
+        t.Start()
+    End Sub
+
+    Public Shared Sub StopLive()
+        If _liveTimer IsNot Nothing Then
+            _liveTimer.Stop()
+            _liveTimer.Dispose()
+            _liveTimer = Nothing
+        End If
+    End Sub
+
+    ' Everything the page shows that other people can change, in one string.
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Return LoadSignature(conn)
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AccountantDash LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    Private Shared Function LoadSignature(conn As MySqlConnection) As String
+        Using cmd As New MySqlCommand(
+            "SELECT CONCAT_WS('|', " &
+            "(SELECT COUNT(*) FROM sales), (SELECT COALESCE(MAX(sale_id),0) FROM sales), " &
+            "(SELECT COUNT(*) FROM sales WHERE status IN ('Completed','Partially Refunded','Refunded')), " &
+            "(SELECT COUNT(*) FROM returns), (SELECT COALESCE(MAX(return_id),0) FROM returns), " &
+            "(SELECT COALESCE(MAX(movement_id),0) FROM cash_movements), " &
+            "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements WHERE reference_type = 'receive'), " &
+            "(SELECT COUNT(*) FROM purchase_orders), (SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
+            "(SELECT COUNT(*) FROM supplier_payments), (SELECT COUNT(*) FROM purchase_orders WHERE paid_at IS NOT NULL), " &
+            If(LedgerExclusions.TableExists(conn), "(SELECT COUNT(*) FROM ledger_exclusions), ", "0, ") &
+            "(SELECT COUNT(*) FROM activity_logs WHERE action = 'REPORT_EXPORT'), " &
+            "(SELECT COALESCE(SUM(stock_qty),0) FROM products WHERE is_active = 1))", conn)
+            Return LiveKit.SigText(cmd.ExecuteScalar())
+        End Using
+    End Function
 
     ' =========================================================================
     '  DATA
@@ -132,12 +212,31 @@ Public Class AccountantDashPanelBuilder
 
 
 
-                ' VAT Collected
+                ' VAT Collected = the Ledger's Output Tax for the period: VAT on
+                ' every sale that counts as revenue, less the VAT inside the
+                ' period's refunds (AccountantLedgerPanelBuilder.ReturnVat, the
+                ' same split the journal posts). It used to leave fully refunded
+                ' sales out but keep the VAT of partly refunded ones whole, so it
+                ' ran above the Trial Balance whenever anything was returned.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(vat_amount),0) FROM sales s WHERE status IN ('Completed','Partially Refunded')" &
+                    "SELECT COALESCE(SUM(CASE WHEN vat_amount <= 0 THEN ROUND(total*12/112,2) ELSE vat_amount END),0) " &
+                    "FROM sales s WHERE status IN " & AccountantPeriod.RevenueStatusesSql &
                     LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, ""), conn)
                     _vatCollected = Convert.ToDecimal(cmd.ExecuteScalar())
+                End Using
+                Dim returnTax = AccountantLedgerPanelBuilder.ReturnVat(conn)
+                Using cmd As New MySqlCommand(
+                    "SELECT r.return_id FROM returns r WHERE 1=1" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id") &
+                    If(refundClause <> "", " AND " & refundClause, ""), conn)
+                    Using rdr = cmd.ExecuteReader()
+                        While rdr.Read()
+                            Dim tax As Decimal = 0D
+                            returnTax.TryGetValue(Convert.ToInt32(rdr("return_id")), tax)
+                            _vatCollected -= tax
+                        End While
+                    End Using
                 End Using
 
                 ' Transaction count
@@ -160,13 +259,16 @@ Public Class AccountantDashPanelBuilder
                     _topMethod = If(res IsNot Nothing AndAlso Not IsDBNull(res), res.ToString(), "N/A")
                 End Using
 
-                ' Recent Sales — filtered
+                ' Recent Sales: what each sale kept after refunds, and never one
+                ' the accountant deleted from the ledger (it used to show both
+                ' the full original total and deleted sales).
                 Using cmd As New MySqlCommand(
-                    "SELECT s.sale_no, u.full_name, pm.name AS method, s.total, s.sale_datetime " &
+                    "SELECT s.sale_no, u.full_name, pm.name AS method, " & ReceiptDocs.NetSaleSql & " AS total, s.sale_datetime " &
                     "FROM sales s " &
                     "JOIN users u ON s.user_id = u.user_id " &
                     "LEFT JOIN payment_methods pm ON s.method_id = pm.method_id " &
                     "WHERE s.status IN ('Completed','Partially Refunded')" &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     If(saleClause <> "", " AND " & saleClause, "") &
                     " ORDER BY s.sale_datetime DESC LIMIT 6", conn)
                     Using rdr = cmd.ExecuteReader()
@@ -202,11 +304,51 @@ Public Class AccountantDashPanelBuilder
                         End While
                     End Using
                 End Using
+
+                LoadWaiting(conn)
+                _signature = LoadSignature(conn)
             End Using
         Catch ex As Exception
+            _signature = ""
             ErrorLog.Write("AccountantDash LoadData error", ex)
             AppModal.Show("Dashboard data could not be loaded. Check your database connection and try again.", "Load Error")
         End Try
+    End Sub
+
+    ' "Waiting on you": supplier bills, deleted ledger entries, the export.
+    Private Shared Sub LoadWaiting(conn As MySqlConnection)
+        _owed = 0D : _owedPos = 0 : _deletedN = 0 : _exported = False
+
+        ' Unpaid supplier bills today: the Payables screen's figure (goods
+        ' received, not yet paid; operational, so deleted entries still count).
+        _owed = PurchaseCost.PayablesAsOf(conn, Date.Today).Payable
+        Using cmd As New MySqlCommand(
+            "SELECT COUNT(*) FROM purchase_orders po WHERE po.status IN ('Partially Received','Received') " &
+            "AND po.paid_at IS NULL AND " & PurchaseCost.ReceivedValueSql("po") &
+            " > COALESCE((SELECT SUM(sp.amount_paid) FROM supplier_payments sp WHERE sp.po_id = po.po_id), 0)", conn)
+            _owedPos = Convert.ToInt32(cmd.ExecuteScalar())
+        End Using
+
+        ' Ledger entries deleted that fall in the period (by the entry's own date).
+        If LedgerExclusions.TableExists(conn) Then
+            Using cmd As New MySqlCommand(
+                "SELECT COUNT(*) FROM ledger_exclusions le WHERE " &
+                "(le.source_type = 'sale' AND EXISTS (SELECT 1 FROM sales x WHERE x.sale_id = le.source_id AND " & BuildDateClause("x.sale_datetime") & ")) OR " &
+                "(le.source_type = 'return' AND EXISTS (SELECT 1 FROM returns x WHERE x.return_id = le.source_id AND " & BuildDateClause("x.return_datetime") & ")) OR " &
+                "(le.source_type = 'cash' AND EXISTS (SELECT 1 FROM cash_movements x WHERE x.movement_id = le.source_id AND " & BuildDateClause("x.created_at") & ")) OR " &
+                "(le.source_type = 'receipt' AND EXISTS (SELECT 1 FROM stock_movements x WHERE x.movement_id = le.source_id AND " & BuildDateClause("x.created_at") & "))", conn)
+                _deletedN = Convert.ToInt32(cmd.ExecuteScalar())
+            End Using
+        End If
+
+        ' Has the Income Statement for exactly this period left the system
+        ' (saved as PDF or printed - both log REPORT_EXPORT with the period)?
+        Using cmd As New MySqlCommand(
+            "SELECT COUNT(*) FROM activity_logs WHERE action = 'REPORT_EXPORT' " &
+            "AND details LIKE @d", conn)
+            cmd.Parameters.AddWithValue("@d", "Income Statement (%) - " & AccountantPeriod.Text())
+            _exported = Convert.ToInt32(cmd.ExecuteScalar()) > 0
+        End Using
     End Sub
 
     ' The From / To period shared by the Accountant screens.
@@ -219,7 +361,9 @@ Public Class AccountantDashPanelBuilder
     ' =========================================================================
     Private Shared Sub Render()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ' Dispose the old page (a period change or a live redraw comes from a
+        ' control on it, so ScreenHost waits until that click has finished).
+        ScreenHost.Clear(_container)
         _container.BackColor = MintBg
 
         ' Body fills remaining space
@@ -234,6 +378,7 @@ Public Class AccountantDashPanelBuilder
         _container.Controls.Add(body)
         _container.Controls.Add(topRegion)
         _container.ResumeLayout()
+        StartLive(_container, body)
     End Sub
 
     ' =========================================================================
@@ -268,19 +413,27 @@ Public Class AccountantDashPanelBuilder
             .Location = New Point(SIDE_PAD, If(shortScreen, 10, 16))
         }
 
-        titleBar.Controls.Add(lblTitle)
-
-        ' ── Row 2: Filter pills bar (Dock=Top, Height=52) ───────────────────
-        Dim pillBar As New Panel With {
-            .Height = 52,
-            .Dock = DockStyle.Top,
-            .BackColor = Theme.Clear
-        }
-
-        ' From / To replaces the old Today / This Week / This Month / All Time.
+        ' From / To sits at the right of the title row (it had a row of its
+        ' own; that room now holds the "Waiting on you" strip), with the
+        ' Live note under it.
         Dim period As Panel = AccountantPeriod.BuildFields(Sub() LoadDash(_container))
-        period.Location = New Point(SIDE_PAD, 9)
-        pillBar.Controls.Add(period)
+        Dim live = LiveKit.LiveNote(If(_loadedAt = DateTime.MinValue, DateTime.Now, _loadedAt))
+        titleBar.Controls.AddRange({lblTitle, period, live})
+        AddHandler titleBar.Resize,
+            Sub()
+                period.Location = New Point(titleBar.Width - SIDE_PAD - period.Width, If(shortScreen, 8, 12))
+                live.Location = New Point(titleBar.Width - SIDE_PAD - live.Width, period.Bottom + 4)
+            End Sub
+
+        ' ── Row 2: Waiting on you (Dock=Top) ────────────────────────────────
+        Dim inset As Integer = Card.Inset
+        Dim waitBar As New Panel With {
+            .Height = LiveKit.TileH + inset * 2,
+            .Dock = DockStyle.Top,
+            .BackColor = Theme.Clear,
+            .Padding = New Padding(SIDE_PAD, 0, SIDE_PAD, 0)
+        }
+        waitBar.Controls.Add(BuildWaitingRow())
 
         ' ── Row 3: KPI cards (Dock=Top, Height=165) ─────────────────────────
         ' Use Dock=Top + Padding for side gutters so width is always correct.
@@ -345,22 +498,75 @@ Public Class AccountantDashPanelBuilder
 
         ' In WinForms, Dock=Top controls stack so that the LAST added control
         ' appears at the TOP. So we add in reverse visual order:
-        ' kpiBar first (bottom), pillBar second (middle), titleBar last (top).
+        ' waitBar first (bottom), kpiBar second (middle), titleBar last (top).
+        region.Controls.Add(waitBar)
         region.Controls.Add(kpiBar)
-        region.Controls.Add(pillBar)
         region.Controls.Add(titleBar)
 
-        ' 72 + 52 + 165 = 289 at 100% scaling; each row grows if its text
-        ' is taller than that under Windows display scaling.
-        titleBar.Height = Math.Max(If(shortScreen, 52, 72), lblTitle.PreferredHeight + 2 * lblTitle.Top)
-        pillBar.Height = Math.Max(52, period.Height + 18)
+        ' Each row grows if its text is taller under Windows display scaling.
+        ' The title row also fits the From / To fields and the Live note.
+        titleBar.Height = Math.Max(Math.Max(If(shortScreen, 52, 72), lblTitle.PreferredHeight + 2 * lblTitle.Top),
+                                   If(shortScreen, 8, 12) + period.Height + 4 + live.Height + 4)
         Dim kpiText As Integer = Theme.Regular(11).Height + Theme.Bold(Theme.KpiValueSize).Height +
                                  Theme.Regular(10).Height
         kpiBar.Height = Math.Max(If(shortScreen, 140, 165) - Theme.KpiSaved, kpiText + 14 + 4 + 18 + kpiBar.Padding.Vertical)
-        region.Height = titleBar.Height + pillBar.Height + kpiBar.Height
+        region.Height = titleBar.Height + kpiBar.Height + waitBar.Height
 
         Return region
     End Function
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Function BuildWaitingRow() As Control
+        Dim bills As Card
+        If _owed <= 0D Then
+            bills = LiveKit.WaitTile(Icons.Card, Tone.Warning, "No unpaid supplier bills",
+                "Goods received are paid for", False, Sub() Navigate("payables"))
+        Else
+            bills = LiveKit.WaitTile(Icons.Card, Tone.Warning, Peso & _owed.ToString("N2") & " owed to suppliers",
+                "Unpaid bills for goods received, " & _owedPos & If(_owedPos = 1, " order", " orders"),
+                True, Sub() Navigate("payables"))
+        End If
+
+        Dim deleted As Card
+        If _deletedN = 0 Then
+            deleted = LiveKit.WaitTile(Icons.Delete, Tone.Danger, "No deleted ledger entries",
+                "Nothing taken out of the books this period", False, Sub() Navigate("ledger"))
+        Else
+            deleted = LiveKit.WaitTile(Icons.Delete, Tone.Danger,
+                _deletedN & If(_deletedN = 1, " deleted ledger entry", " deleted ledger entries"),
+                "Kept out of this period's totals", True, Sub() Navigate("deleted"))
+        End If
+
+        Dim export As Card
+        If _exported Then
+            export = LiveKit.WaitTile(Icons.Page, Tone.Info, "Income Statement exported",
+                "Saved or printed for this period", False, Sub() Navigate("reports"))
+        Else
+            export = LiveKit.WaitTile(Icons.Page, Tone.Info, "Income Statement not exported",
+                "Save or print it for " & AccountantPeriod.Text(), True, Sub() Navigate("reports"))
+        End If
+        Return LiveKit.WaitRow({bills, deleted, export})
+    End Function
+
+    Private Shared Sub Navigate(target As String)
+        Try
+            If _container Is Nothing OrElse _container.IsDisposed Then Return
+            Dim frm = TryCast(_container.FindForm(), ACCOUNTANT_STAFF)
+            If frm Is Nothing Then Return
+            StopLive()
+            Select Case target
+                Case "payables" : ScreenHost.Press(frm.payables)
+                Case "ledger" : ScreenHost.Press(frm.ledger)
+                Case "deleted" : frm.OpenDeletedEntries()
+                Case "reports" : ScreenHost.Press(frm.reports)
+            End Select
+        Catch ex As Exception
+            AppModal.Show("Could not open that section:" & Environment.NewLine & ErrorLog.ForUser(ex),
+                          "Navigation Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
 
     Private Shared Function MakeKpiCard(caption As String, value As String,
                                          valueClr As Color, subLabel As String) As Panel
@@ -444,13 +650,10 @@ Public Class AccountantDashPanelBuilder
 
         Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
         Dim chNo As New Label With {.Text = "RECEIPT #", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
-        Dim chMethod As New Label With {.Text = "METHOD", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear}
-        Dim chTotal As New Label With {.Text = "TOTAL", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
-        colHdr.Controls.AddRange({chNo, chMethod, chTotal})
+        Dim chTotal As New Label With {.Text = "NET", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        colHdr.Controls.AddRange({chNo, chTotal})
         AddHandler colHdr.Resize,
             Sub()
-                chMethod.Left = CInt(colHdr.Width * 0.48)
-                chMethod.Top = 9
                 chTotal.Left = colHdr.Width - chTotal.Width - 18
                 chTotal.Top = 9
             End Sub
@@ -516,20 +719,14 @@ Public Class AccountantDashPanelBuilder
             .Font = Theme.Bold(13),
             .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
         }
+        ' The payment method shares the second line: as a pill in its own
+        ' column it sat under the total, which ran over it ("P3,500" clipped).
         Dim lblDate As New Label With {
-            .Text = sale.SaleDate.ToString("MMM dd  hh:mm tt"),
+            .Text = sale.SaleDate.ToString("MMM dd  h:mm tt") & "  " & ChrW(183) & "  " & sale.PayMethod,
             .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
+            .UseMnemonic = False
         }
-        Dim methodBadge As New Label With {
-            .Text = sale.PayMethod,
-            .Font = Theme.Bold(10.0F),
-            .ForeColor = MintDeep,
-            .BackColor = Theme.SuccessBg,
-            .AutoSize = True,
-            .Padding = New Padding(7, 3, 7, 3)
-        }
-        RoundLabel(methodBadge, Theme.RadiusMd)
 
         Dim lblTotal As New Label With {
             .Text = Peso & sale.Total.ToString("N2"),
@@ -539,15 +736,15 @@ Public Class AccountantDashPanelBuilder
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
 
-        row.Controls.AddRange({lblNo, lblDate, methodBadge, lblTotal})
+        row.Controls.AddRange({lblNo, lblDate, lblTotal})
 
         AddHandler row.Resize,
             Sub()
                 Dim w As Integer = row.Width
                 lblNo.Left = 14 : lblNo.Top = 10
                 lblDate.Left = 14 : lblDate.Top = 32
-                methodBadge.Left = CInt(w * 0.48) : methodBadge.Top = (height - methodBadge.Height) \ 2
                 lblTotal.Left = w - lblTotal.Width - 16 : lblTotal.Top = (height - lblTotal.Height) \ 2
+                TextFit.Clamp(lblDate, lblTotal.Left - lblDate.Left - 10)
             End Sub
 
         PropagateHover(row)
@@ -802,6 +999,7 @@ Public Class AccountantDashPanelBuilder
         tipOpen.SetToolTip(lblRecvLbl, "Goods suppliers delivered in the period (accepted units x PO unit cost). Booked to Inventory, not to profit.")
         tipOpen.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
         tipOpen.SetToolTip(lblNetLbl, "Revenue less cost of sales and cash pay-outs - the same figure as Reports > Income Statement.")
+        tipOpen.SetToolTip(lblVatLbl, "Output VAT on the period's sales less the VAT given back in refunds - the Ledger's Output Tax.")
         tipOpen.SetToolTip(lblPayLbl, "Cash taken out of the drawer for store expenses (Cash Drawer > Pay Out).")
         AddHandler card.Disposed, Sub() tipOpen.Dispose()
 

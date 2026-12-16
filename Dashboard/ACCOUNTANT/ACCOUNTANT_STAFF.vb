@@ -114,6 +114,17 @@ Public Class ACCOUNTANT_STAFF
         MainContainer.Refresh()
     End Sub
 
+    ' Opener for the Dashboard's "Waiting on you" tile: the Ledger, straight
+    ' on Deleted entries.
+    Public Sub OpenDeletedEntries()
+        SetActive(ledger)
+        MainContainer.SuspendLayout()
+        ScreenHost.Clear(MainContainer)
+        AccountantLedgerPanelBuilder.LoadLedger(MainContainer, showDeleted:=True)
+        MainContainer.ResumeLayout()
+        MainContainer.Refresh()
+    End Sub
+
     Private Sub reports_Click(sender As Object, e As EventArgs) Handles reports.Click
         SetActive(reports)
         MainContainer.SuspendLayout()
