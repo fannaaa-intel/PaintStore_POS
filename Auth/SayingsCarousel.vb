@@ -11,8 +11,10 @@ Imports System.Windows.Forms
 '  and fades into the next while the active pill fills. Hover pauses it;
 '  clicking a pill jumps to that saying.
 '
-'  It paints its own background in the card's colour (opaque), so the
-'  cached brush-stroke art behind it is never repainted on each frame.
+'  Its background is TRANSPARENT: the card behind it paints first. It used
+'  to clear itself to the panel colour, and its rectangle reaches over the
+'  top of the paintbrush handle, which cut a notch out of the handle. The
+'  card's art is a cached bitmap, so letting it show through stays cheap.
 '  With motion off (Windows "show animations" off) it still rotates, with
 '  plain cuts and no fill.
 ' =============================================================================
@@ -50,8 +52,9 @@ Public Class SayingsCarousel
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
         SetStyle(ControlStyles.Selectable, False)
+        SetStyle(ControlStyles.SupportsTransparentBackColor, True)
         TabStop = False
-        BackColor = Theme.Sidebar
+        BackColor = Color.Transparent
         Cursor = Cursors.Default
         _index = (DateTime.Now.DayOfYear) Mod Items.Length   ' a different opener each day
         AddHandler _clock.Tick, AddressOf OnClock
@@ -161,7 +164,7 @@ Public Class SayingsCarousel
     ' ── Paint ────────────────────────────────────────────────────────────────
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
-        g.Clear(BackColor)
+        ' No Clear: the card (and the brush art) shows through.
         g.SmoothingMode = SmoothingMode.AntiAlias
 
         ' Out, then in: the old saying lifts and fades over the first half,
@@ -208,7 +211,7 @@ Public Class SayingsCarousel
 
     ' Colour faded towards the panel colour (text cannot take alpha cleanly).
     Private Function Blend(c As Color, a As Double) As Color
-        Dim b = BackColor
+        Dim b = Theme.Sidebar       ' the panel colour behind the text
         Dim mix = Function(x As Integer, y As Integer) Math.Max(0, Math.Min(255, CInt(x + (y - x) * a)))
         Return Color.FromArgb(mix(b.R, c.R), mix(b.G, c.G), mix(b.B, c.B))
     End Function
