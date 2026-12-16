@@ -5,7 +5,6 @@ Imports System.Drawing.Drawing2D
 '  PaintArt  —  the sign-in screen's paint-store artwork, drawn in code.
 '
 '  Left (dark) panel of the login card, top to bottom:
-'    · a fan of five paint chips under the tagline (FanPivot)
 '    · the three check-mark lines (ChecklistTop, placed by LogIn)
 '    · three wide, overlapping diagonal brush strokes (teal, warm yellow,
 '      coral) with bristle-streaked ends, drips under the coral one, and a
@@ -23,8 +22,6 @@ Public NotInheritable Class PaintArt
     Public Shared ReadOnly Teal As Color = Theme.FromRgb(0, 168, 142)       ' #00A88E
     Public Shared ReadOnly Yellow As Color = Theme.FromRgb(242, 193, 78)    ' #F2C14E
     Public Shared ReadOnly Coral As Color = Theme.FromRgb(231, 111, 81)     ' #E76F51
-    Private Shared ReadOnly Mint As Color = Theme.FromRgb(127, 209, 195)
-    Private Shared ReadOnly Orange As Color = Theme.FromRgb(244, 162, 97)
 
     Private Shared ReadOnly Bristle As Color = Theme.FromRgb(222, 196, 152)
     Private Shared ReadOnly WoodLight As Color = Theme.FromRgb(196, 138, 78)
@@ -34,10 +31,7 @@ Public NotInheritable Class PaintArt
     Private Shared ReadOnly MetalDark As Color = Theme.FromRgb(118, 126, 136)
 
     ''' <summary>Top of the first check-mark line on the left panel.</summary>
-    Public Const ChecklistTop As Integer = 262
-
-    ''' <summary>Rivet of the chip fan; chips fan upward from here.</summary>
-    Public Shared ReadOnly FanPivot As New PointF(86, 250)
+    Public Const ChecklistTop As Integer = 200
 
     Private Structure Stroke
         Public A As PointF
@@ -65,7 +59,6 @@ Public NotInheritable Class PaintArt
     ' ── Whole panel ──────────────────────────────────────────────────────────
     Public Shared Sub DrawPanel(g As Graphics, strokeP() As Double, dripP As Double)
         Surface.HighQuality(g)
-        DrawFan(g)
         For i As Integer = 0 To Strokes.Length - 1
             DrawStroke(g, Strokes(i), strokeP(i))
         Next
@@ -306,32 +299,6 @@ Public NotInheritable Class PaintArt
         ' A dab of paint where the tip touches.
         Using br As New SolidBrush(Theme.Alpha(clr, 170))
             g.FillEllipse(br, tip.X - 5.5F, tip.Y - 0.5F, 7.0F, 4.0F)
-        End Using
-    End Sub
-
-    ' ── Paint-chip fan ───────────────────────────────────────────────────────
-    Private Shared Sub DrawFan(g As Graphics)
-        Dim colors() As Color = {Teal, Mint, Yellow, Orange, Coral}
-        Const chipW As Integer = 18, chipH As Integer = 60
-        For i As Integer = 0 To colors.Length - 1
-            Dim state = g.Save()
-            g.TranslateTransform(FanPivot.X, FanPivot.Y)
-            g.RotateTransform(-36 + i * 18)
-            Dim chip As New Rectangle(-chipW \ 2, -chipH, chipW, chipH + 6)
-            Surface.Fill(g, chip, Theme.RadiusXs, colors(i))
-            ' Paler band at the top of each chip, as on a real fan deck.
-            Using br As New SolidBrush(Theme.Alpha(Theme.White, 60))
-                g.FillRectangle(br, chip.X + 2, chip.Y + 3, chip.Width - 4, 7)
-            End Using
-            Surface.Stroke(g, chip, Theme.RadiusXs, Theme.Alpha(Theme.N900, 70))
-            g.Restore(state)
-        Next
-        ' Rivet.
-        Using br As New SolidBrush(Theme.N200)
-            g.FillEllipse(br, FanPivot.X - 3.5F, FanPivot.Y - 3.5F, 7.0F, 7.0F)
-        End Using
-        Using br As New SolidBrush(Theme.N500)
-            g.FillEllipse(br, FanPivot.X - 1.5F, FanPivot.Y - 1.5F, 3.0F, 3.0F)
         End Using
     End Sub
 

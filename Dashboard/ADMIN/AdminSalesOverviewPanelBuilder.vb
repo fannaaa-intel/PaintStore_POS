@@ -81,6 +81,15 @@ Public Class AdminSalesOverviewPanelBuilder
     ' Sales that still carry money (the cashier's "Sales today" rule).
     Private Const KEPT_SQL As String = "s.status IN ('Completed','Partially Refunded')"
 
+    ' VAT a sale still carries after its refunds: the refunded share comes off,
+    ' worked out on the sale's refund total the way the Ledger posts it
+    ' (AccountantLedgerPanelBuilder.ReturnVat), so this card agrees with the
+    ' Ledger's Output Tax and the Accountant Dashboard's VAT Collected.
+    Private Const VAT_GROSS_SQL As String = "(CASE WHEN s.vat_amount <= 0 THEN ROUND(s.total*12/112,2) ELSE s.vat_amount END)"
+    Private Const REFUNDED_SQL As String = "COALESCE((SELECT SUM(r.total_refund) FROM returns r WHERE r.sale_id = s.sale_id), 0)"
+    Private Const KEPT_VAT_SQL As String =
+        "(" & VAT_GROSS_SQL & " - IF(s.total > 0, ROUND(" & VAT_GROSS_SQL & " * LEAST(" & REFUNDED_SQL & ", s.total) / s.total, 2), 0))"
+
     ' What a status is called on screen. "Partially Refunded" reads
     ' "Returned", as on the cashier's Sales History (owner's choice, Dec 2026);
     ' the database value is unchanged.
@@ -261,7 +270,7 @@ Public Class AdminSalesOverviewPanelBuilder
                     "SELECT COUNT(*) AS n_rows, " &
                     "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN 1 ELSE 0 END),0) AS n, " &
                     "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN " & ReceiptDocs.NetSaleSql & " ELSE 0 END),0) AS sum_total, " &
-                    "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN s.vat_amount ELSE 0 END),0) AS sum_vat " &
+                    "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN " & KEPT_VAT_SQL & " ELSE 0 END),0) AS sum_vat " &
                     joins & BuildWhere(), conn)
                     AddWhereParams(cmd)
                     Using rdr = cmd.ExecuteReader()
@@ -636,7 +645,7 @@ Public Class AdminSalesOverviewPanelBuilder
         Dim c3 = MakeSummaryCard("Average Sale", MintDeep, _lblSumAvg,
                                  "net sales per transaction")
         Dim c4 = MakeSummaryCard("Total VAT", MintDeep, _lblSumVat,
-                                 "included in sales kept")
+                                 "in net sales, after refunds")
 
         c1.Margin = New Padding(0)
         c2.Margin = New Padding(0)

@@ -190,9 +190,8 @@ Public Class LogIn
         }
         loginCard.Controls.Add(lblSub)
 
-        ' Under the tagline: the paint-chip fan (PaintArt.FanPivot, painted by
-        ' the card). The checklist sits between the fan and the brush strokes
-        ' that fill the lower part of the panel.
+        ' Under the tagline: the checklist, above the brush strokes that fill
+        ' the lower part of the panel.
         Dim features() As String = {"Real-time inventory sync", "Role-based dashboards", "Built for branch staff"}
         Dim featY As Integer = PaintArt.ChecklistTop
         For Each f As String In features
