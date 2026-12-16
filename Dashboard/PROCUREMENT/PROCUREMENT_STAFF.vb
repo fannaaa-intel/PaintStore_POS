@@ -221,6 +221,19 @@ Public Class PROCUREMENT_STAFF
         MainContainer.Refresh()
     End Sub
 
+    ' Openers for the dashboard's "Waiting on you" tiles.
+    Public Sub OpenRequests()
+        requests_Click(_btnRequests, EventArgs.Empty)
+    End Sub
+
+    Public Sub OpenIssues()
+        issues_Click(_btnIssues, EventArgs.Empty)
+    End Sub
+
+    Public Sub OpenPayments()
+        payments_Click(_btnPayments, EventArgs.Empty)
+    End Sub
+
     ' Recounts the Delivery Issues badge after one is settled.
     Public Sub RefreshIssueBadge()
         _chrome.SetBadge(_btnIssues, DeliveryIssues.OpenCount())

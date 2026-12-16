@@ -19,6 +19,18 @@ Imports MySql.Data.MySqlClient
 '  and how long ago. Its "Review" link jumps to the Purchase Orders screen with
 '  that request pre-loaded via PROCUREMENT_STAFF.OpenPOWithRequest(requestId).
 '
+'  Dec 2026 pass:
+'    * "Waiting on you" strip under the KPIs: stock requests from Inventory
+'      to turn into purchase requests, delivery issues to settle, and money
+'      owed for goods already received (PurchaseCost.PayablesAsOf - the
+'      Accountant's Accounts Payable). Breathing dot when there is work.
+'    * Figures fixed: "Due within 7 days" now counts the same orders the
+'      list shows (Ordered AND Partially Received, overdue included - it used
+'      to drop overdue ones and count Drafts); "Value on order" is what open
+'      orders will still cost when the rest arrives, net of supplier credits
+'      (PurchaseCost.OpenCommitted) - it used to add Drafts and full totals.
+'    * Live: checks every 30 s, redraws only when something changed.
+'
 '  Same Shared-only, no-instance-state pattern as the inventory builders. The
 '  look (greeting, KpiCards, Card lists, StatusBadges) matches the other homes.
 ' =============================================================================
@@ -53,6 +65,16 @@ Public Class ProcurementDashPanelBuilder
     Private Shared kpiActivePOs As Integer
     Private Shared kpiExpectedWeek As Integer
     Private Shared kpiTotalValue As Decimal
+    Private Shared kpiOverdue As Integer
+    Private Shared kpiDrafts As Integer
+    Private Shared waitStock As Integer        ' Inventory stock requests to convert
+    Private Shared waitIssues As Integer       ' delivery issues to settle
+    Private Shared waitPayable As Decimal      ' owed for goods received
+    Private Shared waitPayableN As Integer
+    Private Shared signature As String = ""
+    Private Shared liveTimer As Timer
+    Private Shared loadedAt As DateTime
+    Private Const LIVE_MS As Integer = 30000
 
     ' =========================================================================
     '  ENTRY POINT
@@ -75,18 +97,21 @@ Public Class ProcurementDashPanelBuilder
 
         Dim headerH As Integer = Theme.Dense(68, 60)
         Dim kpiH As Integer = Theme.KpiH + inset * 2
+        Dim todoH As Integer = 64 + inset * 2
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 3, .BackColor = Theme.PageBg,
+            .Dock = DockStyle.Top, .ColumnCount = 1, .RowCount = 4, .BackColor = Theme.PageBg,
             .Margin = New Padding(0), .Padding = New Padding(0),
-            .Height = headerH + kpiH + LIST_MIN_H}
+            .Height = headerH + kpiH + todoH + LIST_MIN_H}
         grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         grid.RowStyles.Add(New RowStyle(SizeType.Absolute, headerH))
         grid.RowStyles.Add(New RowStyle(SizeType.Absolute, kpiH))
+        grid.RowStyles.Add(New RowStyle(SizeType.Absolute, todoH))
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         scroll.Controls.Add(grid)
 
         grid.Controls.Add(BuildGreeting(inset), 0, 0)
         grid.Controls.Add(BuildKpiRow(), 0, 1)
+        grid.Controls.Add(BuildWaitingRow(), 0, 2)
 
         Dim lists As New TableLayoutPanel With {
             .Dock = DockStyle.Fill, .ColumnCount = 2, .RowCount = 1, .BackColor = Theme.PageBg,
@@ -96,19 +121,140 @@ Public Class ProcurementDashPanelBuilder
         lists.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
         lists.Controls.Add(BuildPendingCard(), 0, 0)
         lists.Controls.Add(BuildDueSoonCard(), 1, 0)
-        grid.Controls.Add(lists, 0, 2)
+        grid.Controls.Add(lists, 0, 3)
 
         Dim layoutAll As Action =
             Sub()
                 Dim avail As Integer = scroll.ClientSize.Height - scroll.Padding.Vertical
-                grid.Height = Math.Max(headerH + kpiH + LIST_MIN_H, avail)
+                grid.Height = Math.Max(headerH + kpiH + todoH + LIST_MIN_H, avail)
             End Sub
         AddHandler scroll.Resize, Sub() layoutAll()
         layoutAll()
 
         container.ResumeLayout(True)
         layoutAll()
+        loadedAt = DateTime.Now
+        StartLive(container, scroll)
     End Sub
+
+    ' Every 30 s: reload quietly and redraw only when the signature changed.
+    ' Stops by itself once the dashboard is no longer on screen.
+    Private Shared Sub StartLive(container As Panel, root As Control)
+        If liveTimer IsNot Nothing Then
+            liveTimer.Stop()
+            liveTimer.Dispose()
+        End If
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        liveTimer = t
+        Dim seen As String = signature
+        AddHandler t.Tick,
+            Sub()
+                If root.IsDisposed OrElse container.IsDisposed OrElse Not container.Contains(root) Then
+                    t.Stop()
+                    Return
+                End If
+                Dim f As Form = container.FindForm()
+                If f Is Nothing OrElse Form.ActiveForm IsNot f OrElse f.WindowState = FormWindowState.Minimized Then Return
+                LoadData()
+                If signature <> seen Then
+                    t.Stop()
+                    container.SuspendLayout()
+                    ScreenHost.Clear(container)
+                    LoadDash(container)
+                    container.ResumeLayout()
+                    Toast.Info(container, "Something changed - dashboard updated.")
+                End If
+            End Sub
+        t.Start()
+    End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Function BuildWaitingRow() As TableLayoutPanel
+        Dim row As New TableLayoutPanel With {
+            .Dock = DockStyle.Fill, .ColumnCount = 3, .RowCount = 1, .BackColor = Theme.PageBg,
+            .Margin = New Padding(0), .Padding = New Padding(0)}
+        For i = 0 To 2
+            row.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.33F))
+        Next
+        row.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+        row.Controls.Add(WaitTile(Icons.Box, Tone.Warning,
+            If(waitStock = 0, "No stock requests",
+               waitStock & If(waitStock = 1, " stock request", " stock requests") & " from Inventory"),
+            If(waitStock = 0, "Inventory has asked for nothing new",
+               If(waitStock = 1, "Turn it into a purchase request", "Turn them into purchase requests")),
+            waitStock > 0, "requests"), 0, 0)
+        row.Controls.Add(WaitTile(Icons.Warning, Tone.Danger,
+            If(waitIssues = 0, "No delivery issues",
+               waitIssues & If(waitIssues = 1, " delivery issue", " delivery issues") & " to settle"),
+            If(waitIssues = 0, "Every problem is settled", "Missing or faulty goods to sort with suppliers"),
+            waitIssues > 0, "issues"), 1, 0)
+        row.Controls.Add(WaitTile(Icons.Card, Tone.Info,
+            If(waitPayable <= 0D, "Nothing owed to suppliers", Fmt.Peso(waitPayable) & " to pay suppliers"),
+            If(waitPayable <= 0D, "Goods received are paid for",
+               "For goods already received, " & waitPayableN & If(waitPayableN = 1, " order", " orders")),
+            waitPayable > 0D, "payments"), 2, 0)
+        Return row
+    End Function
+
+    ' A slim action tile: icon chip, one line of what is waiting, a grey hint,
+    ' a breathing dot while there is work, a check when there is none.
+    Private Shared Function WaitTile(glyph As String, tone As Tone, title As String, hint As String,
+                                     pending As Boolean, target As String) As Card
+        Dim card As New Card With {.Dock = DockStyle.Fill, .Margin = New Padding(0), .Clickable = True}
+        Dim c = StatusBadge.Colors(If(pending, tone, Tone.Neutral))
+        Dim ic As New BufferedPanel With {.Size = New Size(36, 36), .BackColor = Theme.Clear}
+        AddHandler ic.Paint,
+            Sub(sn, ev)
+                ev.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using br As New SolidBrush(c.bg)
+                    ev.Graphics.FillRoundedRectangle(br, New Rectangle(0, 0, 35, 35), Theme.RadiusMd)
+                End Using
+                TextRenderer.DrawText(ev.Graphics, If(pending, glyph, Icons.Check), Icons.IconFont(16),
+                                      New Rectangle(0, 0, 36, 36), c.text,
+                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            End Sub
+        Dim lblTitle As New Label With {
+            .Text = title, .Font = Theme.Semibold(10.5F), .ForeColor = If(pending, Theme.N900, Theme.N600),
+            .AutoSize = False, .AutoEllipsis = True, .Height = 20, .BackColor = Theme.Clear, .UseMnemonic = False}
+        Dim lblHint As New Label With {
+            .Text = hint, .Font = Theme.Regular(8.5F), .ForeColor = Theme.N500,
+            .AutoSize = False, .AutoEllipsis = True, .Height = 16, .BackColor = Theme.Clear, .UseMnemonic = False}
+        Dim dot As New BufferedPanel With {.Size = New Size(16, 16), .BackColor = Theme.Clear, .Visible = pending}
+        AddHandler dot.Paint,
+            Sub(sn, ev)
+                Dim g = ev.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Dim solid As Color = StatusBadge.Colors(tone).solid
+                If Motion.Enabled Then
+                    Dim ph As Double = Motion.Phase(1600)
+                    Dim r As Single = CSng(3 + 4 * ph)
+                    Using br As New SolidBrush(Theme.Alpha(solid, CInt(110 * (1 - ph))))
+                        g.FillEllipse(br, 8 - r, 8 - r, r * 2, r * 2)
+                    End Using
+                End If
+                Using br As New SolidBrush(solid)
+                    g.FillEllipse(br, 4.0F, 4.0F, 8, 8)
+                End Using
+            End Sub
+        If pending Then Motion.Ticker(dot, 60)
+        card.Controls.AddRange({ic, lblTitle, lblHint, dot})
+        AddHandler card.Resize,
+            Sub()
+                Dim pad = card.Padding
+                Dim h As Integer = card.Height - pad.Vertical
+                ic.Location = New Point(pad.Left, pad.Top + (h - ic.Height) \ 2)
+                Dim tx As Integer = ic.Right + 12
+                Dim w As Integer = Math.Max(40, card.Width - pad.Right - tx - 22)
+                lblTitle.SetBounds(tx, pad.Top + (h - 36) \ 2, w, 20)
+                lblHint.SetBounds(tx, lblTitle.Bottom, w, 16)
+                dot.Location = New Point(card.Width - pad.Right - dot.Width, pad.Top + (h - dot.Height) \ 2)
+            End Sub
+        AddHandler card.Click, Sub(sn, ev) Navigate(card, target)
+        Tips.Set(card, title & " - click to open")
+        Return card
+    End Function
 
     ' =========================================================================
     '  DATA
@@ -120,6 +266,8 @@ Public Class ProcurementDashPanelBuilder
         kpiActivePOs = 0
         kpiExpectedWeek = 0
         kpiTotalValue = 0D
+        kpiOverdue = 0 : kpiDrafts = 0
+        waitStock = 0 : waitIssues = 0 : waitPayable = 0D : waitPayableN = 0
 
         Try
             Using conn = Db.GetConnection()
@@ -141,20 +289,56 @@ Public Class ProcurementDashPanelBuilder
                     kpiActivePOs = Convert.ToInt32(cmd.ExecuteScalar())
                 End Using
 
-                ' ---- KPI 3: Expected deliveries this week ----
                 Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) FROM purchase_orders " &
-                    "WHERE status NOT IN ('Received','Cancelled') " &
-                    "AND expected_date IS NOT NULL " &
-                    "AND expected_date BETWEEN CURDATE() AND CURDATE() + INTERVAL 7 DAY", conn)
-                    kpiExpectedWeek = Convert.ToInt32(cmd.ExecuteScalar())
+                    "SELECT COUNT(*) FROM purchase_orders WHERE status = 'Draft'", conn)
+                    kpiDrafts = Convert.ToInt32(cmd.ExecuteScalar())
                 End Using
 
-                ' ---- KPI 4: Total value of active POs ----
+                ' ---- KPI 3: due within 7 days - the SAME orders the list
+                ' shows: placed with the supplier, goods still to come,
+                ' overdue included.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_cost), 0) FROM purchase_orders " &
-                    "WHERE status NOT IN ('Received','Cancelled')", conn)
-                    kpiTotalValue = Convert.ToDecimal(cmd.ExecuteScalar())
+                    "SELECT COUNT(*) AS n, " &
+                    "COALESCE(SUM(expected_date < CURDATE()), 0) AS overdue " &
+                    "FROM purchase_orders " &
+                    "WHERE status IN ('Ordered','Partially Received') " &
+                    "AND expected_date IS NOT NULL " &
+                    "AND expected_date <= CURDATE() + INTERVAL 7 DAY", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            kpiExpectedWeek = SafeInt(rdr("n"))
+                            kpiOverdue = SafeInt(rdr("overdue"))
+                        End If
+                    End Using
+                End Using
+
+                ' ---- KPI 4: value still on order (net of supplier credits) ----
+                kpiTotalValue = PurchaseCost.OpenCommitted(conn)
+
+                ' ---- Waiting on you ----
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM purchase_requests pr WHERE pr.status = 'Pending'" &
+                    StockRequests.StockOnly(conn, "pr"), conn)
+                    waitStock = Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+                waitIssues = DeliveryIssues.OpenCount()
+                Dim ap = PurchaseCost.PayablesAsOf(conn, Date.Today)
+                waitPayable = ap.Payable
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM purchase_orders po WHERE po.status IN ('Partially Received','Received') " &
+                    "AND po.paid_at IS NULL AND " & PurchaseCost.ReceivedValueSql("po") &
+                    " > COALESCE((SELECT SUM(sp.amount_paid) FROM supplier_payments sp WHERE sp.po_id = po.po_id), 0)", conn)
+                    waitPayableN = Convert.ToInt32(cmd.ExecuteScalar())
+                End Using
+
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', " &
+                    "(SELECT COUNT(*) FROM purchase_requests), (SELECT COALESCE(MAX(request_id),0) FROM purchase_requests), " &
+                    "(SELECT COUNT(*) FROM purchase_requests WHERE status IN ('Pending','Approved')), " &
+                    "(SELECT COUNT(*) FROM purchase_orders WHERE status NOT IN ('Received','Cancelled')), " &
+                    "(SELECT COALESCE(MAX(po_id),0) FROM purchase_orders), " &
+                    "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements WHERE reference_type = 'receive'))", conn)
+                    signature = Convert.ToString(cmd.ExecuteScalar()) & "|" & waitIssues & "|" & waitPayable.ToString()
                 End Using
 
                 ' ---- Pending requests list (newest first, max 8) ----
@@ -201,7 +385,7 @@ Public Class ProcurementDashPanelBuilder
                     "(SELECT COUNT(*) FROM po_items pi WHERE pi.po_id = po.po_id) AS item_count " &
                     "FROM purchase_orders po " &
                     "JOIN suppliers s ON po.supplier_id = s.supplier_id " &
-                    "WHERE po.status = 'Ordered' AND po.expected_date IS NOT NULL " &
+                    "WHERE po.status IN ('Ordered','Partially Received') AND po.expected_date IS NOT NULL " &
                     "AND po.expected_date <= CURDATE() + INTERVAL 7 DAY " &
                     "ORDER BY po.expected_date ASC " &
                     "LIMIT 8", conn)
@@ -255,12 +439,34 @@ Public Class ProcurementDashPanelBuilder
             badgeTone = Tone.Warning
         End If
         Dim badge As New StatusBadge With {.Text = badgeText, .BadgeTone = badgeTone}
-        header.Controls.AddRange({lblGreet, lblSub, badge})
+        Dim live As New BufferedPanel With {.Size = New Size(200, 18), .BackColor = Theme.Clear}
+        AddHandler live.Paint,
+            Sub(sn, ev)
+                Dim g = ev.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Dim txt As String = "Live  ·  updated " & If(loadedAt = DateTime.MinValue, DateTime.Now, loadedAt).ToString("h:mm tt")
+                Dim tw As Integer = TextRenderer.MeasureText(txt, Theme.Regular(8.5F)).Width
+                Dim tx As Integer = live.Width - tw
+                TextRenderer.DrawText(g, txt, Theme.Regular(8.5F), New Point(tx, 1), Theme.N500)
+                If Motion.Enabled Then
+                    Dim ph As Double = Motion.Phase(1800)
+                    Dim r As Single = CSng(3 + 4 * ph)
+                    Using br As New SolidBrush(Theme.Alpha(Theme.Success, CInt(120 * (1 - ph))))
+                        g.FillEllipse(br, tx - 9 - r, 9 - r, r * 2, r * 2)
+                    End Using
+                End If
+                Using br As New SolidBrush(Theme.Success)
+                    g.FillEllipse(br, tx - 13.0F, 5.0F, 8, 8)
+                End Using
+            End Sub
+        Motion.Ticker(live, 60)
+        header.Controls.AddRange({lblGreet, lblSub, badge, live})
         AddHandler header.Resize,
             Sub()
                 lblSub.Top = lblGreet.Bottom + 2
                 badge.Location = New Point(header.Width - badge.Width,
                                            lblGreet.Top + (lblGreet.Height - badge.Height) \ 2)
+                live.Location = New Point(header.Width - live.Width, badge.Bottom + 6)
             End Sub
         Return header
     End Function
@@ -280,9 +486,13 @@ Public Class ProcurementDashPanelBuilder
 
         Dim kpis() As (caption As String, value As Decimal, foot As String, glyph As String, tone As Tone, target As String, money As Boolean) = {
             ("Approved requests", kpiPending, "Approved by admin, ready to order", Icons.Checklist, Tone.Warning, "", False),
-            ("Active POs", kpiActivePOs, "Not received or cancelled", Icons.Document, Tone.Brand, "po", False),
-            ("Expected this week", kpiExpectedWeek, "Due within 7 days", Icons.Truck, Tone.Info, "delivery", False),
-            ("Total PO value", kpiTotalValue, "Active purchase orders", Icons.Calculator, Tone.Success, "po", True)
+            ("Active POs", kpiActivePOs,
+             If(kpiDrafts > 0, "Incl. " & kpiDrafts & If(kpiDrafts = 1, " draft", " drafts") & " not sent yet", "Not yet fully received"),
+             Icons.Document, Tone.Brand, "po", False),
+            ("Due within 7 days", kpiExpectedWeek,
+             If(kpiOverdue > 0, kpiOverdue & " already overdue", "Deliveries expected soon"),
+             Icons.Truck, If(kpiOverdue > 0, Tone.Danger, Tone.Info), "delivery", False),
+            ("Value on order", kpiTotalValue, "Still to arrive, after credits", Icons.Calculator, Tone.Success, "po", True)
         }
         For i As Integer = 0 To 3
             Dim k = kpis(i)
@@ -454,8 +664,10 @@ Public Class ProcurementDashPanelBuilder
     End Function
 
     Private Shared Function BuildDueSoonCard() As Panel
-        Dim card As Card = MakeListCard("POs Due Soon",
-            If(dueSoon.Count = 0, "Nothing due in the next 7 days", dueSoon.Count & If(dueSoon.Count = 1, " order", " orders") & " expected within 7 days"),
+        Dim card As Card = MakeListCard("Deliveries Due",
+            If(dueSoon.Count = 0, "Nothing due in the next 7 days",
+               dueSoon.Count & If(dueSoon.Count = 1, " order", " orders") & " due within 7 days" &
+               If(kpiOverdue > 0, ", " & kpiOverdue & " overdue", "")),
             Icons.Truck, Tone.Info)
 
         If dueSoon.Count = 0 Then
@@ -555,9 +767,10 @@ Public Class ProcurementDashPanelBuilder
     Private Shared Function DueBadge(po As DuePO) As (text As String, tone As Tone)
         If Not po.HasExpected Then Return ("No date", Tone.Neutral)
         Dim days As Integer = CInt(Math.Floor((po.ExpectedDate.Date - DateTime.Today).TotalDays))
-        If days < 0 Then Return ("Overdue", Tone.Danger)
-        If days <= 2 Then Return ("Due soon", Tone.Warning)
-        Return ("Ordered", Tone.Info)
+        If days < 0 Then Return ("Overdue " & -days & "d", Tone.Danger)
+        If days = 0 Then Return ("Due today", Tone.Warning)
+        If days <= 2 Then Return ("Due in " & days & "d", Tone.Warning)
+        Return (If(po.Status = "Partially Received", "Partial", "In " & days & " days"), Tone.Info)
     End Function
 
     ' =========================================================================
@@ -570,6 +783,9 @@ Public Class ProcurementDashPanelBuilder
             Select Case target
                 Case "po" : ScreenHost.Press(frm.purchaseOrders)
                 Case "delivery" : ScreenHost.Press(frm.deliveryTracking)
+                Case "requests" : frm.OpenRequests()
+                Case "issues" : frm.OpenIssues()
+                Case "payments" : frm.OpenPayments()
             End Select
         Catch ex As Exception
             AppModal.Show("Could not open that section:" & Environment.NewLine & ErrorLog.ForUser(ex),
