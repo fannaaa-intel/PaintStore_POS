@@ -341,6 +341,7 @@
     <Compile Include="UI\StatusBadge.vb" />
     <Compile Include="UI\RoleStyle.vb" />
     <Compile Include="UI\LiveKit.vb" />
+    <Compile Include="Auth\SayingsCarousel.vb" />
     <Compile Include="UI\Card.vb" />
     <Compile Include="UI\Surface.vb" />
     <Compile Include="UI\Motion.vb" />

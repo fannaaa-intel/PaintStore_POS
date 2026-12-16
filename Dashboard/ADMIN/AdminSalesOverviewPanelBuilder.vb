@@ -27,6 +27,12 @@ Imports MySql.Data.MySqlClient
 '
 '  The summary strip aggregates the WHOLE filtered set in its own query — not
 '  the current page — so the totals do not change as you page through.
+'
+'  Dec 2026: a "Waiting on you" strip under the summary (voided sales,
+'  refunded / returned sales, drawer short or over at shift close - each
+'  tile filters the table to what it counted) and a 30 s live check that
+'  refreshes the rows, figures and strip in place when sales changed,
+'  keeping the filters. Range = the From / To on screen.
 ' =============================================================================
 Public Class AdminSalesOverviewPanelBuilder
 
@@ -78,6 +84,8 @@ Public Class AdminSalesOverviewPanelBuilder
     ' ── STATE ─────────────────────────────────────────────────────────────────
     Private Const ALL_CASHIERS As String = "All cashiers"
     Private Const ALL_STATUS As String = "All statuses"
+    ' Pseudo-status (the refunds tile): fully Refunded and Returned together.
+    Private Const ANY_REFUND As String = "Any refund"
     ' Sales that still carry money (the cashier's "Sales today" rule).
     Private Const KEPT_SQL As String = "s.status IN ('Completed','Partially Refunded')"
 
@@ -114,7 +122,9 @@ Public Class AdminSalesOverviewPanelBuilder
     '   topRegion 128 + summary (140+12) + spacers 16+16 + card padding 2
     '   + colHeader 44 + pagerBar 52 + bottomPad 12
     ' Keep this in step with SUMMARY_H or the table misjudges its viewport.
-    Private Shared ReadOnly CHROME_H As Integer = 422 - Theme.KpiSaved
+    ' + the Waiting strip (spelled out: WAIT_H is declared further down, and a
+    ' shared field set from a later one reads 0).
+    Private Shared ReadOnly CHROME_H As Integer = 422 - Theme.KpiSaved + LiveKit.TileH + Card.Inset * 2 + Theme.S2
     Private Shared _pageSize As Integer = MAX_PAGE_SIZE
 
     Private Shared _container As Panel
@@ -144,6 +154,23 @@ Public Class AdminSalesOverviewPanelBuilder
     Private Shared _btnPrev, _btnNext As Button
     Private Shared _searchTimer As Timer
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    Private Shared _voidN As Integer
+    Private Shared _voidAmt As Decimal
+    Private Shared _refundN As Integer
+    Private Shared _refundAmt As Decimal
+    Private Shared _diffN As Integer                 ' shifts closed short / over
+    Private Shared _diffWorst As Decimal
+    Private Shared _diffUserId As Integer
+    Private Shared _diffName As String = ""
+    Private Shared _diffDay As Date
+    Private Shared _waitHost As Panel
+    Private Shared _liveHost As Panel
+    Private Shared _liveTimer As Timer
+    Private Shared _signature As String = ""
+    Private Shared ReadOnly WAIT_H As Integer = LiveKit.TileH + Card.Inset * 2 + Theme.S2
+    Private Const LIVE_MS As Integer = 30000
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
@@ -158,6 +185,162 @@ Public Class AdminSalesOverviewPanelBuilder
 
         ComputePageSize()
         LoadFilterOptions()
+        LoadPage()
+        Render()
+    End Sub
+
+    ' =========================================================================
+    '  LIVE  -  every 30 s, refresh in place when the sales changed
+    ' =========================================================================
+    Private Shared Sub StartLive()
+        StopLive()
+        _signature = LoadSignature()
+        If _signature = "" Then Return
+        Dim container As Panel = _container
+        Dim root As Control = _waitHost
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        _liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If root Is Nothing OrElse root.IsDisposed OrElse container.IsDisposed OrElse Not container.Contains(root) Then
+                    t.Stop()
+                    Return
+                End If
+                If LiveKit.WindowIdle(container) Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = _signature Then Return
+                _signature = now
+                ' Same filters and page; new rows, figures and strip.
+                ReQuery(resetPage:=False)
+                Toast.Info(container, "New sales activity - list updated.")
+            End Sub
+        t.Start()
+    End Sub
+
+    Public Shared Sub StopLive()
+        If _liveTimer IsNot Nothing Then
+            _liveTimer.Stop()
+            _liveTimer.Dispose()
+            _liveTimer = Nothing
+        End If
+    End Sub
+
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM sales), (SELECT COALESCE(MAX(sale_id),0) FROM sales), " &
+                    "(SELECT COUNT(*) FROM sales WHERE status IN ('Completed','Partially Refunded')), " &
+                    "(SELECT COUNT(*) FROM returns), (SELECT COALESCE(MAX(return_id),0) FROM returns), " &
+                    "(SELECT COUNT(*) FROM shifts WHERE ended_at IS NOT NULL))", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminSalesOverview LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Sub LoadWaiting(conn As MySqlConnection)
+        _voidN = 0 : _voidAmt = 0D : _refundN = 0 : _refundAmt = 0D
+        _diffN = 0 : _diffWorst = 0D : _diffUserId = 0 : _diffName = ""
+
+        Using cmd As New MySqlCommand(
+            "SELECT COALESCE(SUM(s.status = 'Voided'),0) AS vn, " &
+            "COALESCE(SUM(CASE WHEN s.status = 'Voided' THEN s.total END),0) AS va, " &
+            "COALESCE(SUM(s.status IN ('Refunded','Partially Refunded')),0) AS rn, " &
+            "COALESCE(SUM(CASE WHEN s.status IN ('Refunded','Partially Refunded') THEN " & REFUNDED_SQL & " END),0) AS ra " &
+            "FROM sales s WHERE s.sale_datetime >= @fromD AND s.sale_datetime < @toD", conn)
+            cmd.Parameters.AddWithValue("@fromD", _fromDate.Date)
+            cmd.Parameters.AddWithValue("@toD", _toDate.Date.AddDays(1))
+            Using rdr = cmd.ExecuteReader()
+                If rdr.Read() Then
+                    _voidN = SafeInt(rdr("vn")) : _voidAmt = SafeDec(rdr("va"))
+                    _refundN = SafeInt(rdr("rn")) : _refundAmt = SafeDec(rdr("ra"))
+                End If
+            End Using
+        End Using
+
+        ' Drawers counted short or over when the shift closed (Cash Drawer).
+        Using cmd As New MySqlCommand(
+            "SELECT sh.user_id, COALESCE(u.full_name,'') AS fname, sh.variance, sh.ended_at, " &
+            "COUNT(*) OVER () AS n " &
+            "FROM shifts sh LEFT JOIN users u ON u.user_id = sh.user_id " &
+            "WHERE sh.ended_at >= @fromD AND sh.ended_at < @toD " &
+            "AND sh.variance IS NOT NULL AND ABS(sh.variance) >= 0.01 " &
+            "ORDER BY ABS(sh.variance) DESC, sh.ended_at DESC LIMIT 1", conn)
+            cmd.Parameters.AddWithValue("@fromD", _fromDate.Date)
+            cmd.Parameters.AddWithValue("@toD", _toDate.Date.AddDays(1))
+            Using rdr = cmd.ExecuteReader()
+                If rdr.Read() Then
+                    _diffN = SafeInt(rdr("n"))
+                    _diffUserId = SafeInt(rdr("user_id"))
+                    _diffName = SafeStr(rdr("fname"))
+                    _diffWorst = SafeDec(rdr("variance"))
+                    _diffDay = Convert.ToDateTime(rdr("ended_at")).Date
+                End If
+            End Using
+        End Using
+    End Sub
+
+    Private Shared Function BuildWaitingRow() As Control
+        Dim voids As Card
+        If _voidN = 0 Then
+            voids = LiveKit.WaitTile(Icons.Cancel, Tone.Danger, "No voided sales",
+                "In the dates shown", False, Sub() ShowOnly(ALL_STATUS))
+        Else
+            voids = LiveKit.WaitTile(Icons.Cancel, Tone.Danger,
+                _voidN & If(_voidN = 1, " voided sale", " voided sales") & "  " & ChrW(183) & "  " & Money(_voidAmt),
+                "Each one OK'd by an Admin - click to list them", True, Sub() ShowOnly("Voided"))
+        End If
+
+        Dim refunds As Card
+        If _refundN = 0 Then
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Warning, "No refunds",
+                "Nothing returned in the dates shown", False, Sub() ShowOnly(ALL_STATUS))
+        Else
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Warning,
+                _refundN & If(_refundN = 1, " sale", " sales") & " refunded  " & ChrW(183) & "  " & Money(_refundAmt) & " back",
+                "Refunded or returned - click to list them", True, Sub() ShowOnly(ANY_REFUND))
+        End If
+
+        Dim drawer As Card
+        If _diffN = 0 Then
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Info, "Drawers balanced",
+                "No shift closed short or over", False, Sub() ShowOnly(ALL_STATUS))
+        Else
+            Dim first As String = _diffName.Split(" "c)(0)
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Info,
+                _diffN & If(_diffN = 1, " drawer", " drawers") & " short or over",
+                "Largest: " & first & " " & If(_diffWorst < 0, "short ", "over ") & Money(Math.Abs(_diffWorst)) &
+                " on " & _diffDay.ToString("MMM d"), True, Sub() ShowShift())
+        End If
+        Return LiveKit.WaitRow({voids, refunds, drawer})
+    End Function
+
+    ' Tile click: filter the table to what the tile counted.
+    Private Shared Sub ShowOnly(status As String)
+        _statusFilter = status
+        _currentPage = 0
+        RebuildKeepingFilters()
+    End Sub
+
+    Private Shared Sub ShowShift()
+        _statusFilter = ALL_STATUS
+        If _cashiers.Any(Function(c) c.UserId = _diffUserId) Then _cashierId = _diffUserId
+        _fromDate = _diffDay : _toDate = _diffDay
+        _currentPage = 0
+        RebuildKeepingFilters()
+    End Sub
+
+    ' Redraw the whole page (the filter fields show the new picks).
+    Private Shared Sub RebuildKeepingFilters()
+        If _container Is Nothing OrElse _container.IsDisposed Then Return
         LoadPage()
         Render()
     End Sub
@@ -180,6 +363,21 @@ Public Class AdminSalesOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        RefreshWaiting()
+    End Sub
+
+    ' The strip and the Live note, redrawn in place (old controls disposed).
+    Private Shared Sub RefreshWaiting()
+        If _waitHost IsNot Nothing AndAlso Not _waitHost.IsDisposed Then
+            ScreenHost.Clear(_waitHost)
+            _waitHost.Controls.Add(BuildWaitingRow())
+        End If
+        If _liveHost IsNot Nothing AndAlso Not _liveHost.IsDisposed Then
+            ScreenHost.Clear(_liveHost)
+            Dim note = LiveKit.LiveNote(DateTime.Now)
+            note.Dock = DockStyle.Fill
+            _liveHost.Controls.Add(note)
+        End If
     End Sub
 
     ' =========================================================================
@@ -190,6 +388,7 @@ Public Class AdminSalesOverviewPanelBuilder
         _cashiers.Add(New CashierOption With {.UserId = 0, .Name = ALL_CASHIERS})
         _statuses.Clear()
         _statuses.Add(ALL_STATUS)
+        _statuses.Add(ANY_REFUND)
 
         Try
             Using conn = Db.GetConnection()
@@ -231,7 +430,11 @@ Public Class AdminSalesOverviewPanelBuilder
         Dim sb As New System.Text.StringBuilder(
             "WHERE s.sale_datetime >= @fromD AND s.sale_datetime < @toD ")
         If _cashierId > 0 Then sb.Append("AND s.user_id = @uid ")
-        If _statusFilter <> ALL_STATUS Then sb.Append("AND s.status = @st ")
+        If _statusFilter = ANY_REFUND Then
+            sb.Append("AND s.status IN ('Refunded','Partially Refunded') ")
+        ElseIf _statusFilter <> ALL_STATUS Then
+            sb.Append("AND s.status = @st ")
+        End If
         If _searchQuery <> "" Then
             sb.Append("AND (s.sale_no LIKE @q OR COALESCE(u.full_name,'') LIKE @q) ")
         End If
@@ -243,7 +446,7 @@ Public Class AdminSalesOverviewPanelBuilder
         ' Exclusive upper bound one day past "To" so same-day sales are kept.
         cmd.Parameters.AddWithValue("@toD", _toDate.Date.AddDays(1))
         If _cashierId > 0 Then cmd.Parameters.AddWithValue("@uid", _cashierId)
-        If _statusFilter <> ALL_STATUS Then cmd.Parameters.AddWithValue("@st", _statusFilter)
+        If _statusFilter <> ALL_STATUS AndAlso _statusFilter <> ANY_REFUND Then cmd.Parameters.AddWithValue("@st", _statusFilter)
         If _searchQuery <> "" Then cmd.Parameters.AddWithValue("@q", "%" & _searchQuery & "%")
     End Sub
 
@@ -288,6 +491,8 @@ Public Class AdminSalesOverviewPanelBuilder
                     Math.Max(1, CInt(Math.Ceiling(_totalRows / _pageSize)))
                 If _currentPage > totalPages - 1 Then _currentPage = totalPages - 1
                 If _currentPage < 0 Then _currentPage = 0
+
+                LoadWaiting(conn)
 
                 ' 2) Just this page.
                 Using cmd As New MySqlCommand(
@@ -352,7 +557,7 @@ Public Class AdminSalesOverviewPanelBuilder
     ' =========================================================================
     Private Shared Sub Render()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -401,10 +606,16 @@ Public Class AdminSalesOverviewPanelBuilder
         Dim summary As Panel = BuildSummaryStrip()
         summary.Dock = DockStyle.Top
 
+        ' Waiting on you, under the figures.
+        _waitHost = New Panel With {
+            .Dock = DockStyle.Top, .Height = WAIT_H, .BackColor = MintBg,
+            .Padding = New Padding(SIDE_PAD - Card.Inset, 0, SIDE_PAD - Card.Inset, Theme.S2)}
+
         Dim topRegion As Panel = BuildTopRegion()
         topRegion.Dock = DockStyle.Top
 
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(_waitHost)
         _container.Controls.Add(summary)
         _container.Controls.Add(topRegion)
 
@@ -413,6 +624,8 @@ Public Class AdminSalesOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        RefreshWaiting()
+        StartLive()
     End Sub
 
     ' =========================================================================
@@ -474,8 +687,8 @@ Public Class AdminSalesOverviewPanelBuilder
             .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
-            .ForeColor = SubText,
-            .Text = SEARCH_PLACEHOLDER,
+            .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
+            .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
             .Location = New Point(34, 9),
             .Width = 204
         }
@@ -584,7 +797,8 @@ Public Class AdminSalesOverviewPanelBuilder
         For Each c In _cashiers
             cashierNames.Add(c.Name)
         Next
-        Dim boxCashier As Panel = FilterFields.MakeSelectField(cashierNames, 186, 0,
+        Dim boxCashier As Panel = FilterFields.MakeSelectField(cashierNames, 186,
+            Math.Max(0, _cashiers.FindIndex(Function(c) c.UserId = _cashierId)),
             Sub(i As Integer)
                 _cashierId = If(i >= 0 AndAlso i < _cashiers.Count, _cashiers(i).UserId, 0)
                 ReQuery()
@@ -598,7 +812,8 @@ Public Class AdminSalesOverviewPanelBuilder
         }
         ' Picked index maps back to the raw value in _statuses.
         Dim statusNames As List(Of String) = _statuses.Select(Function(st) If(st = ALL_STATUS, st, ShownStatus(st))).ToList()
-        Dim boxStatus As Panel = FilterFields.MakeSelectField(statusNames, 158, 0,
+        Dim boxStatus As Panel = FilterFields.MakeSelectField(statusNames, 158,
+            Math.Max(0, _statuses.IndexOf(_statusFilter)),
             Sub(i As Integer)
                 _statusFilter = If(i >= 0 AndAlso i < _statuses.Count,
                                    _statuses(i), ALL_STATUS)
@@ -606,8 +821,16 @@ Public Class AdminSalesOverviewPanelBuilder
             End Sub)
         boxStatus.Location = New Point(boxCashier.Right + 72, 11)
 
+        ' "Live - updated" at the right end of the filter row.
+        _liveHost = New Panel With {.Size = New Size(200, 18), .BackColor = Theme.Clear}
+        AddHandler filterBar.Resize,
+            Sub()
+                _liveHost.Location = New Point(Math.Max(boxStatus.Right + 16, filterBar.Width - SIDE_PAD - _liveHost.Width),
+                                               boxStatus.Top + (boxStatus.Height - _liveHost.Height) \ 2)
+            End Sub
+
         filterBar.Controls.AddRange({lblFrom, boxFrom, lblTo, boxTo,
-                                     lblCashier, boxCashier, lblStatus, boxStatus})
+                                     lblCashier, boxCashier, lblStatus, boxStatus, _liveHost})
 
         region.Controls.Add(filterBar)
         region.Controls.Add(titleBar)
@@ -718,7 +941,9 @@ Public Class AdminSalesOverviewPanelBuilder
         If _scrollHost Is Nothing Then Return
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ' Dispose the old rows (Controls.Clear alone leaked their handles on
+        ' every filter change).
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost

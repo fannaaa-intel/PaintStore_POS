@@ -5,7 +5,7 @@ Imports System.Drawing.Drawing2D
 '  PaintArt  —  the sign-in screen's paint-store artwork, drawn in code.
 '
 '  Left (dark) panel of the login card, top to bottom:
-'    · the three check-mark lines (ChecklistTop, placed by LogIn)
+'    · the rotating sayings (SayingsTop, SayingsCarousel placed by LogIn)
 '    · three wide, overlapping diagonal brush strokes (teal, warm yellow,
 '      coral) with bristle-streaked ends, drips under the coral one, and a
 '      flat brush resting at the end of the teal stroke.
@@ -30,8 +30,8 @@ Public NotInheritable Class PaintArt
     Private Shared ReadOnly MetalMid As Color = Theme.FromRgb(176, 184, 192)
     Private Shared ReadOnly MetalDark As Color = Theme.FromRgb(118, 126, 136)
 
-    ''' <summary>Top of the first check-mark line on the left panel.</summary>
-    Public Const ChecklistTop As Integer = 200
+    ''' <summary>Top of the rotating sayings on the left panel.</summary>
+    Public Const SayingsTop As Integer = 194
 
     Private Structure Stroke
         Public A As PointF

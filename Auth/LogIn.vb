@@ -190,30 +190,12 @@ Public Class LogIn
         }
         loginCard.Controls.Add(lblSub)
 
-        ' Under the tagline: the checklist, above the brush strokes that fill
-        ' the lower part of the panel.
-        Dim features() As String = {"Real-time inventory sync", "Role-based dashboards", "Built for branch staff"}
-        Dim featY As Integer = PaintArt.ChecklistTop
-        For Each f As String In features
-            Dim text As String = f
-            Dim row As New Panel With {
-                .Size = New Size(splitX - pad * 2, 26),
-                .Location = New Point(pad, featY),
-                .BackColor = Theme.Clear
-            }
-            AddHandler row.Paint,
-                Sub(s As Object, pe As PaintEventArgs)
-                    Dim g = pe.Graphics
-                    Surface.HighQuality(g)
-                    Dim chip As New Rectangle(0, 3, 20, 20)
-                    Surface.Fill(g, chip, 10, Theme.SidebarActive)
-                    Icons.Draw(g, Icons.Check, chip, Theme.Brand300, 11)
-                    TextRenderer.DrawText(g, text, Theme.Semibold(9.5F),
-                        New Rectangle(30, 0, row.Width - 30, row.Height), Theme.SidebarText, Surface.TextLeft)
-                End Sub
-            loginCard.Controls.Add(row)
-            featY += 28
-        Next
+        ' Under the tagline: rotating sayings (SayingsCarousel), above the
+        ' brush strokes that fill the lower part of the panel.
+        Dim sayings As New SayingsCarousel With {
+            .Bounds = New Rectangle(pad, PaintArt.SayingsTop, splitX - pad * 2, 134)
+        }
+        loginCard.Controls.Add(sayings)
     End Sub
 
     ' ===== RIGHT PANEL (form) =====
