@@ -487,31 +487,30 @@ Public Class LogIn
 
     ' ===== ROLE ROUTING ===== (CHANGE THIS IF ADMIN IS ON DEVELOPMENT)
     Private Sub RouteByRole(role As String)
+        Dim dash As Form
         Select Case role
-            Case "Admin"
-                Dim adminForm As New ADMIN_STAFF()
-                adminForm.Show()
-                Me.Hide()
-            Case "Cashier"
-                Dim staff As New POS_STAFF()
-                staff.Show()
-                Me.Hide()
-            Case "Inventory"
-                Dim inv As New INVENTORY_STAFF()
-                inv.Show()
-                Me.Hide()
-            Case "Procurement"
-                Dim proc As New PROCUREMENT_STAFF()
-                proc.Show()
-                Me.Hide()
-            Case "Accountant"
-                Dim accForm As New ACCOUNTANT_STAFF()
-                accForm.Show()
-                Me.Hide()
+            Case "Admin" : dash = New ADMIN_STAFF()
+            Case "Cashier" : dash = New POS_STAFF()
+            Case "Inventory" : dash = New INVENTORY_STAFF()
+            Case "Procurement" : dash = New PROCUREMENT_STAFF()
+            Case "Accountant" : dash = New ACCOUNTANT_STAFF()
             Case Else
                 AppModal.Show("Unknown role: " & role, "Login",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                Return
         End Select
+
+        ' Hide BEFORE Show: a dashboard's Load can open a modal and wait there
+        ' (the cashier's Start of Shift), and Show() does not return until it
+        ' closes - hiding afterwards left this screen up behind the dashboard.
+        Me.Hide()
+        Try
+            dash.Show()
+        Catch
+            ' Never leave the app with no window on screen.
+            Me.Show()
+            Throw
+        End Try
     End Sub
 
     ' =========================================================================
