@@ -1187,7 +1187,7 @@ Public Class SettingsPanelBuilder
         card.Controls.Add(New Label With {
             .Text = "These names are printed at the bottom of every report you print or save as " &
                     "PDF. Leave a name blank to get an empty line to sign by hand. " &
-                    "(Inventory reports have no Checked by line.)",
+                    "(Accountant reports print Verified by and Approved by only; Inventory reports have no Verified by line.)",
             .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = False,
             .Size = New Size(820, 40), .Location = New Point(24, 52), .BackColor = Theme.Clear})
 
@@ -1214,14 +1214,17 @@ Public Class SettingsPanelBuilder
         ' Prepared by is always whoever generates the report.
         addCaption("Prepared by")
         card.Controls.Add(New Label With {
-            .Text = "Filled in automatically: " & Session.CurrentFullName & "  (" &
+            .Text = If(ReportSignatories.IsAccountantReport(),
+                    "Not a signature line on your reports: your name prints in the " &
+                    "Generated ... by line at the foot of each page.",
+                    "Filled in automatically: " & Session.CurrentFullName & "  (" &
                     ReportSignatories.PositionTitle(Session.CurrentRole) & ")" &
-                    " - or whoever is signed in when the report is made.",
+                    " - or whoever is signed in when the report is made."),
             .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
             .Location = New Point(24, y + 30), .BackColor = Theme.Clear})
         y += 70
 
-        addCaption("Checked by")
+        addCaption("Verified by")
         Dim txtCheckedName As TextBox = addField("Name", 24, s.CheckedName)
         Dim txtCheckedPos As TextBox = addField("Position", 344, s.CheckedPosition)
         y += 100

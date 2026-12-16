@@ -303,13 +303,8 @@ Public Class ReportPrinter
             Dim y As Integer = startY
             Dim centerX As Single = bounds.Left + bounds.Width / 2.0F
 
-            Dim genText As String = "Generated " & DateTime.Now.ToString("MMM d, yyyy h:mm tt")
-            If _preparedBy <> "" Then genText &= " by " & _preparedBy
-            Dim fGen As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Italic)
-            Dim szGen = g.MeasureString(genText, fGen)
-            DrawInk(g, genText, fGen, InkFaint, bounds.Right - szGen.Width, y)
-            ' Its own line: sharing one with a long store name made them overlap.
-            y += 18
+            ' The "Generated ... by" line is in the page footer (owner's
+            ' revision, Dec 2026), so the letterhead starts at the top.
 
             ' Company name — centered, bold, formal letterhead style
             Dim fCompany As Font = Theme.GetFont(ReportFont, 18, FontStyle.Bold)
@@ -360,12 +355,22 @@ Public Class ReportPrinter
             Using rule As New Pen(RuleLight, 0.75F)
                 g.DrawLine(rule, bounds.Left, bounds.Bottom + 4, bounds.Right, bounds.Bottom + 4)
             End Using
-            Dim footerText As String = "Page " & pageNo.ToString()
             Dim f As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Italic)
-                Dim sz = g.MeasureString(footerText, f)
-                DrawInk(g, footerText, f, InkFaint,
-                    bounds.Left + (bounds.Width - sz.Width) / 2, bounds.Bottom + 12)
+            ' Left: when and by whom the report was made; right: the page.
+            DrawInk(g, GeneratedText(), f, InkFaint, bounds.Left, bounds.Bottom + 12)
+            Dim footerText As String = "Page " & pageNo.ToString()
+            Dim sz = g.MeasureString(footerText, f)
+            DrawInk(g, footerText, f, InkFaint, bounds.Right - sz.Width, bounds.Bottom + 12)
         End Sub
+
+        ' Fixed once per job, so every page shows the same time.
+        Private _generatedAt As DateTime = DateTime.Now
+
+        Private Function GeneratedText() As String
+            Dim t As String = "Generated " & _generatedAt.ToString("MMM d, yyyy h:mm tt")
+            If _preparedBy <> "" Then t &= " by " & _preparedBy
+            Return t
+        End Function
 
         Private Function MeasureRowHeight(row As Row) As Integer
             Select Case row.Kind
