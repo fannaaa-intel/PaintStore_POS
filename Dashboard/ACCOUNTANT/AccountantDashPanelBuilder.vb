@@ -729,7 +729,12 @@ Public Class AccountantDashPanelBuilder
         Dim content As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .AutoScroll = True}
         card.Controls.Add(content)
 
-        Dim netProfit As Decimal = _revenue - _expenses
+        ' Net Profit = revenue - cost of what was SOLD, the Income Statement's
+        ' figure. Goods received are booked to Inventory (Ledger: Dr Inventory /
+        ' Cr Accounts Payable) and only become cost when sold, so subtracting
+        ' every delivery here showed restocking as a loss and disagreed with
+        ' the Gross Profit card above and with Reports > Income Statement.
+        Dim netProfit As Decimal = _revenue - _cogs
         Dim netClr As Color
         Dim netSign As String
         If netProfit > 0 Then
@@ -761,11 +766,11 @@ Public Class AccountantDashPanelBuilder
         Dim lblMethod = MakeLbl(_topMethod, methodFonts(0), MintDeep)
         Dim lblCapTxn = MakeLbl("TRANSACTIONS", capFont, FaintText)
         Dim lblTxnBig = MakeLbl(_txnCount.ToString("N0"), txnFonts(0), MintPrimary)
-        Dim lblCapBars = MakeLbl("REVENUE VS EXPENSES", capFont, FaintText)
+        Dim lblCapBars = MakeLbl("REVENUE VS COST OF SALES", capFont, FaintText)
         Dim lblRevLbl = MakeLbl("Revenue", rowFont, SubText)
         Dim lblRevVal = MakeLbl(Peso & _revenue.ToString("N2"), rowBold, MintPrimary)
-        Dim lblExpLbl = MakeLbl("Expenses", rowFont, SubText)
-        Dim lblExpVal = MakeLbl(Peso & _expenses.ToString("N2"), rowBold, AccentOrange)
+        Dim lblExpLbl = MakeLbl("Cost of sales", rowFont, SubText)
+        Dim lblExpVal = MakeLbl(Peso & _cogs.ToString("N2"), rowBold, AccentOrange)
         Dim lblCapSummary = MakeLbl("NET SUMMARY", capFont, FaintText)
         Dim lblNetLbl = MakeLbl("Net Profit", rowFont, SubText)
         Dim lblNetVal = MakeLbl(netSign & Peso & Math.Abs(netProfit).ToString("N2"), rowBold, netClr)
@@ -775,22 +780,42 @@ Public Class AccountantDashPanelBuilder
         Dim lblVatVal = MakeLbl(Peso & _vatCollected.ToString("N2"), rowBold, MintPrimary)
         ' Committed to suppliers but not delivered yet: kept apart so it is
         ' never read as spent.
-        Dim lblCapOpen = MakeLbl("OPEN PURCHASE ORDERS", capFont, FaintText)
-        Dim lblOpenLbl = MakeLbl("Committed, not yet received", rowFont, SubText)
+        ' Stock bought from suppliers: received in the period (added to
+        ' Inventory) and still on order. Money spent on stock, not profit or loss.
+        Dim lblCapOpen = MakeLbl("STOCK PURCHASES", capFont, FaintText)
+        Dim lblRecvLbl = MakeLbl("Received this period", rowFont, SubText)
+        Dim lblRecvVal = MakeLbl(Peso & _expenses.ToString("N2"), rowBold, AccentOrange)
+        Dim lblOpenLbl = MakeLbl("Ordered, not yet received", rowFont, SubText)
         Dim lblOpenVal = MakeLbl(Peso & _openCommitted.ToString("N2"), rowBold, AccentBlue)
-        Dim lblOpenNote = MakeLbl("Not in Expenses or Net Profit", Theme.Regular(9), FaintText)
+        Dim lblOpenNote = MakeLbl("Added to Inventory; a cost only once sold", Theme.Regular(9), FaintText)
         Dim tipOpen As New ToolTip()
+        tipOpen.SetToolTip(lblRecvLbl, "Goods suppliers delivered in the period (accepted units x PO unit cost). Booked to Inventory, not to profit.")
         tipOpen.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
+        tipOpen.SetToolTip(lblNetLbl, "Revenue less the cost of what was sold - the same figure as Reports > Income Statement.")
         AddHandler card.Disposed, Sub() tipOpen.Dispose()
 
         content.Controls.AddRange({lblH, lblCapMethod, lblMethod, lblCapTxn, lblTxnBig,
                                    lblCapBars, lblRevLbl, lblRevVal, lblExpLbl, lblExpVal,
                                    lblCapSummary, lblNetLbl, lblNetVal, lblInvLbl, lblInvVal,
-                                   lblVatLbl, lblVatVal, lblCapOpen, lblOpenLbl, lblOpenVal, lblOpenNote})
+                                   lblVatLbl, lblVatVal, lblCapOpen, lblRecvLbl, lblRecvVal,
+                                   lblOpenLbl, lblOpenVal, lblOpenNote})
 
         Const BAR_H As Integer = 8
         Dim dividers As New List(Of Integer)    ' y of each section divider, unscrolled
-        Dim barY As Integer() = {0, 0}           ' revenue bar, expenses bar
+        Dim barY As Integer() = {0, 0}           ' revenue bar, cost-of-sales bar
+        ' The bars grow in once when the card first shows (0..1).
+        Dim barGrow As Double() = {If(Motion.Enabled, 0.0, 1.0)}
+        AddHandler content.HandleCreated,
+            Sub()
+                content.BeginInvoke(New MethodInvoker(
+                    Sub()
+                        Motion.Run(Motion.CountUpMs,
+                            Sub(t)
+                                barGrow(0) = t
+                                If Not content.IsDisposed Then content.Invalidate()
+                            End Sub, owner:=content, key:="bars")
+                    End Sub))
+            End Sub
 
         ' Places everything top to bottom and returns the height used.
         Dim Place As Func(Of Integer, Integer, Integer) =
@@ -855,6 +880,7 @@ Public Class AccountantDashPanelBuilder
                 dividers.Add(y) : y += gap
 
                 PutLeft(lblCapOpen, y) : y += lblCapOpen.Height + gap \ 2
+                y = PutRow(lblRecvLbl, lblRecvVal, y) + gap \ 2 + 2
                 y = PutRow(lblOpenLbl, lblOpenVal, y) + 2
                 PutLeft(lblOpenNote, y) : y += lblOpenNote.Height + gap
                 Return y
@@ -899,21 +925,22 @@ Public Class AccountantDashPanelBuilder
 
                 Dim bw As Integer = w - 36
                 If bw < 4 Then Return
-                Dim maxVal As Decimal = Math.Max(_revenue, Math.Max(_expenses, 1))
+                Dim maxVal As Decimal = Math.Max(_revenue, Math.Max(_cogs, 1))
+                g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim DrawBar As Action(Of Integer, Decimal, Color, Color) =
                     Sub(top, value, track, fill)
                         Using br As New SolidBrush(track)
-                            g.FillRectangle(br, New Rectangle(18, top, bw, BAR_H))
+                            g.FillRoundedRectangle(br, New Rectangle(18, top, bw, BAR_H), BAR_H \ 2)
                         End Using
-                        Dim fw As Integer = CInt(bw * CSng(Math.Max(0D, value) / maxVal))
-                        If fw > 0 Then
+                        Dim fw As Integer = CInt(bw * CSng(Math.Max(0D, value) / maxVal) * barGrow(0))
+                        If fw >= BAR_H Then
                             Using br As New SolidBrush(fill)
-                                g.FillRectangle(br, New Rectangle(18, top, fw, BAR_H))
+                                g.FillRoundedRectangle(br, New Rectangle(18, top, fw, BAR_H), BAR_H \ 2)
                             End Using
                         End If
                     End Sub
                 DrawBar(barY(0), _revenue, Theme.Brand100, MintPrimary)
-                DrawBar(barY(1), _expenses, Theme.WarningBg, AccentOrange)
+                DrawBar(barY(1), _cogs, Theme.WarningBg, AccentOrange)
             End Sub
 
         Return card

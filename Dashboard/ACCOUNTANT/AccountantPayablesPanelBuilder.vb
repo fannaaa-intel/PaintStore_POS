@@ -71,6 +71,7 @@ Public Class AccountantPayablesPanelBuilder
         Public IsPaid As Boolean
         Public PaidAt As DateTime?
         Public AmountPaid As Decimal?      ' from supplier_payments, when recorded
+        Public Credited As Decimal         ' value of units the supplier credited (not owed)
         Public Received As Decimal         ' accepted units received x PO unit cost
 
         ' Owed for goods received and not yet paid for.
@@ -108,6 +109,11 @@ Public Class AccountantPayablesPanelBuilder
     Private Shared _rows As New List(Of PayableRow)        ' after the Paid / Unpaid tab
     Private Shared _unpaidAllDates As Decimal               ' payable regardless of period
     Private Shared _advanceAllDates As Decimal              ' advances regardless of period
+    ' Goods delivered IN the period (by receive date) - the same figure as
+    ' Dashboard and Income & Expenses "Purchases received". The list itself
+    ' is by ORDER date, so summing its rows gave a different number whenever
+    ' an order and its delivery fell in different periods.
+    Private Shared _receivedInPeriod As Decimal
     Private Shared _loadError As String = ""
 
     Private Shared _rowsHost As Panel
@@ -164,12 +170,15 @@ Public Class AccountantPayablesPanelBuilder
         _rows.Clear()
         _unpaidAllDates = 0D
         _advanceAllDates = 0D
+        _receivedInPeriod = 0D
         _loadError = ""
 
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
                 _hasPaidAt = HasPaidAtColumn(conn)
+                ' Orders a supplier credit left fully paid get stamped Paid first.
+                SupplierPayments.SettleCoveredOrders(conn)
                 _hasPayments = SchemaHas(conn,
                     "SELECT COUNT(*) FROM information_schema.tables " &
                     "WHERE table_schema = DATABASE() AND table_name = 'supplier_payments'")
@@ -179,7 +188,8 @@ Public Class AccountantPayablesPanelBuilder
                 Using cmd As New MySqlCommand(
                     "SELECT po.po_id, po.po_no, s.name AS sname, po.order_date, po.expected_date, " &
                     "po.total_cost, po.status, (" & paidExpr & ") AS is_paid, " &
-                    PurchaseCost.ReceivedValueSql("po") & " AS received_value" &
+                    PurchaseCost.ReceivedValueSql("po") & " AS received_value, " &
+                    SupplierPayments.CreditedValueSql(conn, "po") & " AS credited" &
                     If(_hasPaidAt, ", po.paid_at", ", NULL AS paid_at") &
                     If(_hasPayments, ", sp.amount_paid", ", NULL AS amount_paid") & " " &
                     "FROM purchase_orders po " &
@@ -202,6 +212,7 @@ Public Class AccountantPayablesPanelBuilder
                                 .ExpectedDate = If(hasExp, Convert.ToDateTime(rdr("expected_date")), DateTime.MinValue),
                                 .TotalCost = Convert.ToDecimal(rdr("total_cost")),
                                 .Received = Convert.ToDecimal(rdr("received_value")),
+                                .Credited = Convert.ToDecimal(rdr("credited")),
                                 .Delivery = rdr("status").ToString(),
                                 .IsPaid = Convert.ToInt32(rdr("is_paid")) = 1,
                                 .PaidAt = If(IsDBNull(rdr("paid_at")), CType(Nothing, DateTime?), Convert.ToDateTime(rdr("paid_at"))),
@@ -217,6 +228,7 @@ Public Class AccountantPayablesPanelBuilder
                 Dim ap = PurchaseCost.PayablesAsOf(conn, Date.Today)
                 _unpaidAllDates = ap.Payable
                 _advanceAllDates = ap.Advance
+                _receivedInPeriod = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
             End Using
         Catch ex As Exception
             _loadError = "Could not load payables: " & ErrorLog.ForUser(ex)
@@ -424,15 +436,16 @@ Public Class AccountantPayablesPanelBuilder
         Dim unpaidTotal As Decimal = _allRows.Sum(Function(r) r.Payable)
         Dim advanceTotal As Decimal = _allRows.Sum(Function(r) r.Advance)
         Dim paidTotal As Decimal = paid.Sum(Function(r) If(r.AmountPaid, r.TotalCost))
-        ' Total Purchases counts goods RECEIVED only (PurchaseCost rule): an
-        ' order still "Ordered" adds nothing, a partial delivery adds only the
-        ' accepted units received so far x PO unit cost.
-        Dim allTotal As Decimal = _allRows.Sum(Function(r) r.Received)
+        ' Goods received counts deliveries made IN the period (PurchaseCost
+        ' rule): an order still "Ordered" adds nothing, a partial delivery adds
+        ' only the accepted units received so far x PO unit cost.
+        Dim allTotal As Decimal = _receivedInPeriod
         Dim overdue As Integer = unpaid.Where(Function(r) r.IsOverdue).Count()
         Dim owingN As Integer = _allRows.Where(Function(r) r.Payable > 0D).Count()
 
-        Dim unpaidSub As String = "for goods received, " & owingN & If(owingN = 1, " order", " orders") &
-                                  If(overdue > 0, ", " & overdue & " overdue", "")
+        Dim unpaidSub As String = If(owingN = 0, "nothing owed for goods in",
+                                     "goods in, " & owingN & If(owingN = 1, " order", " orders")) &
+                                  If(overdue > 0, " · " & overdue & " late", "")
         ' Owed from outside the period too? Say so, so it is never missed.
         If _unpaidAllDates > unpaidTotal Then
             unpaidSub = Peso & _unpaidAllDates.ToString("N2") & " payable across all dates"
@@ -466,8 +479,8 @@ Public Class AccountantPayablesPanelBuilder
                              If(advanceTotal > 0, AccentBlue, FaintText), advanceSub)
         Dim c2 = MakeKpiCard("Paid", Peso & paidTotal.ToString("N2"), MintDeep,
                              paid.Count & If(paid.Count = 1, " order", " orders") & " settled")
-        Dim c3 = MakeKpiCard("Total Purchases", Peso & allTotal.ToString("N2"), MintPrimary,
-                             "Goods received, ordered " & AccountantPeriod.Text())
+        Dim c3 = MakeKpiCard("Goods Received", Peso & allTotal.ToString("N2"), MintPrimary,
+                             "delivered " & AccountantPeriod.Text())
 
         c1.Margin = New Padding(0, 0, 6, 0)
         c4.Margin = New Padding(6, 0, 6, 0)
@@ -640,7 +653,8 @@ Public Class AccountantPayablesPanelBuilder
             Select Case _filter
                 Case TAB_UNPAID : msg = "No unpaid purchase orders from " & AccountantPeriod.Text() & "."
                 Case TAB_PAID : msg = "No paid purchase orders from " & AccountantPeriod.Text() & "."
-                Case Else : msg = "No purchase orders from " & AccountantPeriod.Text() & "."
+                Case Else : msg = "No purchase orders were placed from " & AccountantPeriod.Text() &
+                                  ". This list goes by order date; deliveries in the period are in Goods Received."
             End Select
             _rowsHost.Controls.Add(BuildEmptyRow(msg))
             UpdatePager()
@@ -718,6 +732,39 @@ Public Class AccountantPayablesPanelBuilder
         }
         RoundLabel(delivery, Theme.RadiusMd)
 
+        ' Under the delivery stage: how much of the order has arrived, as a thin
+        ' bar (green = received, grey = credited by the supplier, not owed).
+        Dim ordered As Decimal = Math.Max(row.TotalCost, 0.01D)
+        Dim recvText As String = If(row.Credited > 0D,
+            Peso & row.Received.ToString("N0") & " in · " & Peso & row.Credited.ToString("N0") & " credited",
+            Peso & row.Received.ToString("N0") & " of " & Peso & row.TotalCost.ToString("N0") & " received")
+        Dim lblRecv As New Label With {
+            .Text = recvText, .Font = Theme.Regular(8.5F), .ForeColor = FaintText,
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Const BAR_W As Integer = 120
+        AddHandler p.Paint,
+            Sub(s, e)
+                Dim g = e.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Dim bx As Integer = delivery.Left, by As Integer = lblRecv.Bottom + 3
+                Using br As New SolidBrush(Theme.N150)
+                    g.FillRoundedRectangle(br, New Rectangle(bx, by, BAR_W, 5), 2)
+                End Using
+                Dim rw As Integer = CInt(BAR_W * Math.Min(1D, row.Received / ordered))
+                Dim cw As Integer = CInt(BAR_W * Math.Min(1D, row.Credited / ordered))
+                If cw > 0 Then
+                    Using br As New SolidBrush(Theme.N350)
+                        g.FillRoundedRectangle(br, New Rectangle(bx + Math.Min(rw, BAR_W - cw), by, cw, 5), 2)
+                    End Using
+                End If
+                If rw >= 4 Then
+                    Using br As New SolidBrush(Theme.Success)
+                        g.FillRoundedRectangle(br, New Rectangle(bx, by, rw, 5), 2)
+                    End Using
+                End If
+            End Sub
+
         ' Paid / Partial / Unpaid -- the same rule as Procurement's Payment Records.
         Dim payStatus As String = SupplierPayments.StatusOf(row.IsPaid, If(row.AmountPaid, 0D))
         Dim payClr = SupplierPayments.StatusColors(payStatus)
@@ -749,7 +796,7 @@ Public Class AccountantPayablesPanelBuilder
             .AutoSize = True, .BackColor = Theme.Clear, .Visible = (oweText <> "")
         }
 
-        p.Controls.AddRange({lblPo, lblSupplier, lblOrdered, lblExpected, delivery, status, lblAmount, lblOwe})
+        p.Controls.AddRange({lblPo, lblSupplier, lblOrdered, lblExpected, delivery, lblRecv, status, lblAmount, lblOwe})
 
         AddHandler p.Resize,
             Sub()
@@ -761,7 +808,11 @@ Public Class AccountantPayablesPanelBuilder
                 lblSupplier.Top = (height - lblSupplier.Height) \ 2
                 lblOrdered.Left = CInt(w * ColX(2)) : lblOrdered.Top = (height - lblOrdered.Height) \ 2
                 lblExpected.Left = CInt(w * ColX(3)) : lblExpected.Top = (height - lblExpected.Height) \ 2
-                delivery.Left = CInt(w * ColX(4)) : delivery.Top = (height - delivery.Height) \ 2
+                delivery.Left = CInt(w * ColX(4))
+                Dim blockH As Integer = delivery.Height + 2 + lblRecv.Height + 8
+                delivery.Top = (height - blockH) \ 2
+                lblRecv.Left = delivery.Left : lblRecv.Top = delivery.Bottom + 2
+                TextFit.Clamp(lblRecv, CInt(w * ColX(5)) - delivery.Left - 10)
                 status.Left = CInt(w * ColX(5)) : status.Top = (height - status.Height) \ 2
                 lblAmount.Left = w - lblAmount.Width - 24
                 If lblOwe.Visible Then
@@ -782,7 +833,7 @@ Public Class AccountantPayablesPanelBuilder
                 Dim canSettle As Boolean = _hasPaidAt AndAlso Not row.IsPaid
                 Dim note As String = Nothing
                 If canSettle Then
-                    Dim balance As Decimal = row.TotalCost - If(row.AmountPaid, 0D)
+                    Dim balance As Decimal = Math.Max(0D, row.TotalCost - row.Credited - If(row.AmountPaid, 0D))
                     note = Peso & row.Received.ToString("N2") & " of goods received; " &
                            If(row.Payable > 0D, Peso & row.Payable.ToString("N2") & " payable now",
                               If(row.Advance > 0D, Peso & row.Advance.ToString("N2") & " paid in advance", "nothing payable yet")) &

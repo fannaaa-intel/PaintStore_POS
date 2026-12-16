@@ -70,6 +70,10 @@ Public Class AccountantIncomePanelBuilder
     ' Money handed back to customers in the period. Sales are recorded gross, so
     ' without this Net Profit ignored refunds entirely.
     Private Shared _totalRefunds As Decimal
+    ' Cost of what was SOLD in the period (the Income Statement's rule).
+    ' Profit is measured against this, not against purchases received:
+    ' received goods go to Inventory and only become cost when sold.
+    Private Shared _cogs As Decimal
 
     Private Shared _rowsHost As Panel
 
@@ -100,6 +104,7 @@ Public Class AccountantIncomePanelBuilder
         _totalIncome = 0
         _totalExpenses = 0
         _totalRefunds = 0
+        _cogs = 0
         _loadError = ""   ' FIX 2: reset each load
 
         Dim dateWhere As String = BuildDateWhere()
@@ -119,6 +124,7 @@ Public Class AccountantIncomePanelBuilder
                     "JOIN users u ON s.user_id = u.user_id " &
                     "LEFT JOIN payment_methods pm ON s.method_id = pm.method_id " &
                     "WHERE s.status IN ('Completed','Partially Refunded','Refunded')" & dateWhere &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id") &
                     " ORDER BY s.sale_datetime DESC", conn)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
@@ -137,7 +143,9 @@ Public Class AccountantIncomePanelBuilder
                 ' A purchase is an expense only once Inventory receives it
                 ' (accepted units x PO unit cost, dated when received); a
                 ' Draft or Ordered PO costs nothing yet. PurchaseCost.vb.
-                Dim receipts = PurchaseCost.Receipts(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                ' booksOnly: deliveries deleted in Accountant > Ledger stay out,
+                ' as on the Dashboard and in the Income Statement.
+                Dim receipts = PurchaseCost.Receipts(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
                 For i As Integer = receipts.Count - 1 To 0 Step -1
                     Dim rc = receipts(i)
                     _expenseRows.Add(New ExpenseRow With {
@@ -152,20 +160,26 @@ Public Class AccountantIncomePanelBuilder
 
                 ' ── Totals ──
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) FROM sales " &
-                    "WHERE status IN ('Completed','Partially Refunded','Refunded')" & dateWhere, conn)
+                    "SELECT COALESCE(SUM(s.total),0) FROM sales s " &
+                    "WHERE s.status IN ('Completed','Partially Refunded','Refunded')" & dateWhere &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeSale, "s.sale_id"), conn)
                     _totalIncome = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
 
                 ' Received purchase cost - the one rule (PurchaseCost.vb).
-                _totalExpenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate)
+                _totalExpenses = PurchaseCost.ReceivedCost(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
+
+                ' Cost of goods sold, less the cost of units returned - the one
+                ' rule shared with the Dashboard, Income Statement and Ledger.
+                _cogs = AccountantPeriod.CostOfGoodsSold(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
 
                 ' Refunds for the same period. Sales are stored gross, so money
                 ' handed back has to come off the top or Net Profit reports a
                 ' store that refunded heavily as having earned just as much.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total_refund),0) FROM returns " &
-                    "WHERE 1=1" & BuildRefundDateWhere(), conn)
+                    "SELECT COALESCE(SUM(r.total_refund),0) FROM returns r " &
+                    "WHERE 1=1" & BuildRefundDateWhere() &
+                    LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeReturn, "r.return_id"), conn)
                     _totalRefunds = Convert.ToDecimal(cmd.ExecuteScalar())
                 End Using
 
@@ -293,7 +307,7 @@ Public Class AccountantIncomePanelBuilder
         ' FIX 4: tabs created WITHOUT capturing isActive as a bool —
         '         hover handlers check _activeTab at call time instead
         _tabIncome = MakeTabButton("Income", "income")
-        _tabExpenses = MakeTabButton("Expenses", "expenses")
+        _tabExpenses = MakeTabButton("Purchases received", "expenses")
 
         AddHandler _tabIncome.Click, Sub() LoadIncome(_container, "income")
         AddHandler _tabExpenses.Click, Sub() LoadIncome(_container, "expenses")
@@ -337,7 +351,7 @@ Public Class AccountantIncomePanelBuilder
             .Text = text,
             .FlatStyle = FlatStyle.Flat,
             .Cursor = Cursors.Hand,
-            .Size = New Size(110, 32),
+            .Size = New Size(If(tabKey = "income", 110, 160), 32),
             .Margin = New Padding(0)
         }
         b.FlatAppearance.BorderSize = 0
@@ -426,7 +440,7 @@ Public Class AccountantIncomePanelBuilder
                 MakeColLabel("RECEIVED", New Point(0, 13)),
                 MakeColLabel("SUPPLIER", New Point(0, 13)),
                 MakeColLabel("PO STATUS", New Point(0, 13)),
-                MakeColLabel("TOTAL COST", New Point(0, 13), AnchorStyles.Top Or AnchorStyles.Right)
+                MakeColLabel("VALUE RECEIVED", New Point(0, 13), AnchorStyles.Top Or AnchorStyles.Right)
             }
             hdr.Controls.AddRange(labels)
             AddHandler hdr.Resize,
@@ -454,7 +468,11 @@ Public Class AccountantIncomePanelBuilder
     Private Shared Function BuildKpiBar() As Panel
         Const SIDE_PAD As Integer = 24
 
-        Dim net As Decimal = _totalIncome - _totalRefunds - _totalExpenses
+        ' Net Profit = income less refunds less the cost of what was sold: the
+        ' Income Statement's Net Income. Purchases received are NOT taken off -
+        ' they are stock on the shelf (Ledger: Dr Inventory), shown on their
+        ' own card. Subtracting them made every restock look like a loss.
+        Dim net As Decimal = _totalIncome - _totalRefunds - _cogs
         Dim netColor As Color
         Dim netSign As String
         Dim netSub As String
@@ -462,15 +480,15 @@ Public Class AccountantIncomePanelBuilder
         If net > 0 Then
             netColor = MintDeep
             netSign = "+"
-            netSub = "Profitable — earning more than spending"
+            netSub = "Income less cost of what was sold"
         ElseIf net < 0 Then
             netColor = AccentRed
             netSign = "-"
-            netSub = "At a loss — spending more than earning"
+            netSub = "Loss: sold below cost"
         Else
             netColor = FaintText
             netSign = ""
-            netSub = "Break-even — income equals expenses"
+            netSub = "Break-even on goods sold"
         End If
 
         Dim bar As New Panel With {
@@ -481,13 +499,13 @@ Public Class AccountantIncomePanelBuilder
 
         Dim kpiRow As New TableLayoutPanel With {
             .Dock = DockStyle.Fill,
-            .ColumnCount = 3,
+            .ColumnCount = 4,
             .RowCount = 1,
             .BackColor = Theme.Clear,
             .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
-        For i = 0 To 2
-            kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 33.33F))
+        For i = 0 To 3
+            kpiRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
         Next
         kpiRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
@@ -497,16 +515,20 @@ Public Class AccountantIncomePanelBuilder
             "Gross sales, less " & Peso & _totalRefunds.ToString("N2") & " refunded",
             "From completed sales")
         Dim c1 = MakeKpiCard("Total Income", Peso & (_totalIncome - _totalRefunds).ToString("N2"), MintPrimary, incomeSub)
-        Dim c2 = MakeKpiCard("Total Expenses", Peso & _totalExpenses.ToString("N2"), AccentOrange, "Goods received from suppliers")
+        Dim c2 = MakeKpiCard("Cost of Sales", Peso & _cogs.ToString("N2"), AccentOrange, "Cost of the goods sold")
         Dim c3 = MakeKpiCard("Net Profit", netSign & Peso & Math.Abs(net).ToString("N2"), netColor, netSub)
+        Dim c4 = MakeKpiCard("Purchases Received", Peso & _totalExpenses.ToString("N2"), Theme.Info,
+                             "Stock delivered, added to Inventory")
 
         c1.Margin = New Padding(0, 0, 6, 0)
         c2.Margin = New Padding(6, 0, 6, 0)
-        c3.Margin = New Padding(6, 0, 0, 0)
+        c3.Margin = New Padding(6, 0, 6, 0)
+        c4.Margin = New Padding(6, 0, 0, 0)
 
         kpiRow.Controls.Add(c1, 0, 0)
         kpiRow.Controls.Add(c2, 1, 0)
         kpiRow.Controls.Add(c3, 2, 0)
+        kpiRow.Controls.Add(c4, 3, 0)
 
         bar.Controls.Add(kpiRow)
         Return bar
@@ -663,7 +685,7 @@ Public Class AccountantIncomePanelBuilder
             End If
         Else
             If _expenseRows.Count = 0 Then
-                _rowsHost.Controls.Add(BuildEmptyRow("No expense records found for this period."))
+                _rowsHost.Controls.Add(BuildEmptyRow("No goods were received from suppliers in this period."))
                 UpdatePager(0)
             Else
                 Dim pageRows = _expenseRows.Skip(_currentPage * PAGE_SIZE).Take(PAGE_SIZE).ToList()

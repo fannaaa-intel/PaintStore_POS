@@ -192,6 +192,8 @@ Public Class ProcurementPaymentsPanelBuilder
             Using conn = Db.GetConnection()
                 conn.Open()
                 _hasInvoice = SupplierPayments.HasInvoiceColumns(conn)
+                ' Orders a supplier credit left fully paid get stamped Paid first.
+                SupplierPayments.SettleCoveredOrders(conn)
 
                 Using cmd As New MySqlCommand(
                     "SELECT COALESCE(SUM(sp.amount_paid), 0) " & FROM_SQL & WhereClause(False), conn)
@@ -199,10 +201,12 @@ Public Class ProcurementPaymentsPanelBuilder
                     _sumPaid = SafeDec(cmd.ExecuteScalar())
                 End Using
 
-                ' Owed on every placed, not-yet-settled order, whatever the dates.
+                ' Owed on every placed, not-yet-settled order, whatever the dates:
+                ' the total less units the supplier credited, less what was paid.
                 Using cmd As New MySqlCommand(
                     "SELECT COUNT(*) AS n, " &
-                    "COALESCE(SUM(po.total_cost - COALESCE(p.paid, 0)), 0) AS owed, " &
+                    "COALESCE(SUM(GREATEST(0, po.total_cost - " & SupplierPayments.CreditedValueSql(conn, "po") &
+                    " - COALESCE(p.paid, 0))), 0) AS owed, " &
                     "SUM(COALESCE(p.paid, 0) > 0) AS n_partial " &
                     "FROM purchase_orders po " &
                     "LEFT JOIN (SELECT po_id, SUM(amount_paid) AS paid FROM supplier_payments GROUP BY po_id) p " &

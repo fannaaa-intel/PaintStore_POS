@@ -1,4 +1,4 @@
-Imports MySql.Data.MySqlClient
+﻿Imports MySql.Data.MySqlClient
 
 ' =============================================================================
 '  DeliveryIssues — problems found when a delivery is checked in.
@@ -323,7 +323,12 @@ Public Module DeliveryIssues
                         cmd.ExecuteNonQuery()
                     End Using
 
-                    If newStatus = STATUS_CREDITED Then poClosed = CloseIfNothingOwed(conn, tx, poId)
+                    If newStatus = STATUS_CREDITED Then
+                        poClosed = CloseIfNothingOwed(conn, tx, poId)
+                        ' The credit lowers what can be billed; payments made
+                        ' may now cover it all, so the PO becomes Paid.
+                        If SupplierPayments.SettleIfCovered(conn, tx, poId) Then poClosed = True
+                    End If
                     tx.Commit()
                 End Using
             End Using

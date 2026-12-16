@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Windows.Forms
 Imports MySql.Data.MySqlClient
 
@@ -182,13 +182,17 @@ Public Module SupplierPaymentModal
             End Sub
         Dim factCaps = {"PO TOTAL", "PAID SO FAR", "BALANCE", "STATUS NOW"}
         Dim factVals(3) As Label
+        Dim factCapLbls(3) As Label
+        Dim factTip As New ToolTip()
+        AddHandler facts.Disposed, Sub() factTip.Dispose()
         Dim factW As Integer = innerW \ 4
         For i As Integer = 0 To 3
-            facts.Controls.Add(New Label With {
+            factCapLbls(i) = New Label With {
                 .Text = factCaps(i), .Font = TableStyle.HeaderFont,
                 .ForeColor = Theme.N600, .AutoSize = True,
                 .Location = New Point(14 + i * factW, 8), .BackColor = Theme.Clear
-            })
+            }
+            facts.Controls.Add(factCapLbls(i))
             factVals(i) = New Label With {
                 .Font = Theme.Semibold(10.5F), .ForeColor = TitleClr,
                 .AutoSize = False, .AutoEllipsis = True, .Size = New Size(factW - 20, 20),
@@ -393,7 +397,12 @@ Public Module SupplierPaymentModal
             Sub()
                 If cboPo.SelectedIndex < 0 Then Return
                 current = choices(cboPo.SelectedIndex)
+                ' After a supplier credit the PO total is what is still billable.
                 factVals(0).Text = Peso & current.Total.ToString("N2")
+                factCapLbls(0).Text = If(current.Credited > 0D, "PO TOTAL (AFTER CREDIT)", "PO TOTAL")
+                factTip.SetToolTip(factVals(0), If(current.Credited > 0D,
+                    "Ordered total less " & Peso & current.Credited.ToString("N2") & " the supplier credited (never delivered).",
+                    "Ordered total"))
                 factVals(1).Text = Peso & current.Paid.ToString("N2")
                 factVals(2).Text = Peso & current.Balance.ToString("N2")
                 factVals(3).Text = current.Status
@@ -552,11 +561,12 @@ Public Module SupplierPaymentModal
                         cmd.Parameters.AddWithValue("@po", po.PoId)
                         Using rdr = cmd.ExecuteReader()
                             If rdr.Read() Then
-                                total = Convert.ToDecimal(rdr("total_cost"))
                                 alreadyPaid = Convert.ToInt32(rdr("is_paid")) = 1
                             End If
                         End Using
                     End Using
+                    ' What can be billed: the total less units the supplier credited.
+                    total = SupplierPayments.BillableTotal(conn, tx, po.PoId)
                     Dim paidBefore As Decimal
                     Using cmd As New MySqlCommand(
                         "SELECT COALESCE(SUM(amount_paid), 0) FROM supplier_payments WHERE po_id = @po", conn, tx)
