@@ -6,8 +6,8 @@ Imports System.Windows.Forms
 '  SayingsCarousel  -  the rotating "sayings" on the sign-in screen's dark
 '  panel (Dec 2026; replaced the static three-line checklist).
 '
-'  Like a web hero carousel: a small coloured label, the saying, who it is
-'  for, and a row of progress pills. Every few seconds the saying slides up
+'  Like a web hero carousel: a coloured quote mark, a general saying (no
+'  role or category - owner, Dec 2026), and a row of progress pills. Every few seconds the saying slides up
 '  and fades into the next while the active pill fills. Hover pauses it;
 '  clicking a pill jumps to that saying.
 '
@@ -20,23 +20,17 @@ Public Class SayingsCarousel
     Inherits Control
 
     Private Structure Saying
-        Public Label As String
         Public Text As String
-        Public Credit As String
         Public Accent As Color
     End Structure
 
+    ' General sayings for everyone who signs in - no role, no category.
     Private Shared ReadOnly Items() As Saying = {
-        New Saying With {.Label = "TODAY'S MOTTO", .Text = "Every colour tells a story. Help each customer find theirs.",
-                         .Credit = "For the whole team", .Accent = PaintArt.Teal},
-        New Saying With {.Label = "SHOP RULE", .Text = "Measure twice, mix once - a perfect match starts at the counter.",
-                         .Credit = "Paint mixing", .Accent = PaintArt.Yellow},
-        New Saying With {.Label = "PAINT TIP", .Text = "A good wall starts with the right primer. Offer one with every gallon.",
-                         .Credit = "Selling tip", .Accent = PaintArt.Coral},
-        New Saying With {.Label = "REMINDER", .Text = "Watch the low-stock badge before the weekend rush.",
-                         .Credit = "Inventory", .Accent = PaintArt.Teal},
-        New Saying With {.Label = "END OF SHIFT", .Text = "Count the drawer before you log out - every peso tells the truth.",
-                         .Credit = "Cashiers", .Accent = PaintArt.Yellow}}
+        New Saying With {.Text = "Every colour tells a story. Help each customer find theirs.", .Accent = PaintArt.Teal},
+        New Saying With {.Text = "Measure twice, mix once - a perfect match starts with care.", .Accent = PaintArt.Yellow},
+        New Saying With {.Text = "Small details make the finest finish.", .Accent = PaintArt.Coral},
+        New Saying With {.Text = "Good service is the best coat of paint a store can have.", .Accent = PaintArt.Teal},
+        New Saying With {.Text = "Together we turn blank walls into something beautiful.", .Accent = PaintArt.Yellow}}
 
     Private Const HOLD_MS As Integer = 6000
     Private Const SWAP_MS As Integer = 520
@@ -49,9 +43,8 @@ Public Class SayingsCarousel
     Private _pausedFor As TimeSpan
     Private ReadOnly _clock As New Timer With {.Interval = 40}
 
-    Private ReadOnly _labelFont As Font = Theme.Semibold(8.0F)
-    Private ReadOnly _textFont As Font = Theme.Semibold(12.5F)
-    Private ReadOnly _creditFont As Font = Theme.Regular(9.0F)
+    Private ReadOnly _quoteFont As Font = Theme.Bold(30.0F)
+    Private ReadOnly _textFont As Font = Theme.Semibold(13.0F)
 
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
@@ -199,34 +192,18 @@ Public Class SayingsCarousel
         Next
     End Sub
 
-    ' One saying at a vertical offset, faded towards the background by alpha.
+    ' One saying at a vertical offset, faded towards the background by alpha:
+    ' a large quote mark in the accent colour, then the saying.
     Private Sub DrawSaying(g As Graphics, s As Saying, dy As Integer, alpha As Double)
         If alpha <= 0.01 Then Return
         Dim a As Double = Math.Max(0.0, Math.Min(1.0, alpha))
-        Dim y As Integer = 2 + dy
-
-        ' Label: a small dot in the accent colour, then the label.
-        Using br As New SolidBrush(Blend(s.Accent, a))
-            g.FillEllipse(br, 0, y + 4, 7, 7)
-        End Using
-        TextRenderer.DrawText(g, s.Label, _labelFont, New Point(13, y), Blend(s.Accent, a),
+        Dim y As Integer = dy
+        TextRenderer.DrawText(g, ChrW(&H201C), _quoteFont, New Point(-3, y - 6), Blend(s.Accent, a),
                               TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding)
-        y += 22
-
-        ' The saying, wrapped to the width.
-        Dim textRect As New Rectangle(0, y, Width, 60)
+        y += 34
         Dim flags As TextFormatFlags = TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or
                                        TextFormatFlags.NoPadding Or TextFormatFlags.EndEllipsis
-        Dim sz As Size = TextRenderer.MeasureText(g, s.Text, _textFont, New Size(Width, 60), flags)
-        TextRenderer.DrawText(g, s.Text, _textFont, textRect, Blend(Theme.White, a), flags)
-        y += Math.Min(60, sz.Height) + 8
-
-        ' Credit line: a short accent rule, then who it is for.
-        Using p As New Pen(Blend(s.Accent, a), 2)
-            g.DrawLine(p, 0, y + 7, 14, y + 7)
-        End Using
-        TextRenderer.DrawText(g, s.Credit, _creditFont, New Point(22, y), Blend(Theme.SidebarText, a),
-                              TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding)
+        TextRenderer.DrawText(g, s.Text, _textFont, New Rectangle(0, y, Width, 66), Blend(Theme.White, a), flags)
     End Sub
 
     ' Colour faded towards the panel colour (text cannot take alpha cleanly).

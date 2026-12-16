@@ -30,6 +30,11 @@ Imports MySql.Data.MySqlClient
 '  Note this predicate is also true at stock_qty = 0, so the Low Stock count
 '  deliberately INCLUDES out-of-stock items — that is what makes it match the
 '  dashboard tile. The per-row badge resolves the overlap by checking Out first.
+'
+'  Dec 2026: a "Waiting on you" strip under the figures (items out of stock
+'  and how many are not on order, purchase requests waiting for the admin's
+'  approval, deliveries on the way with the overdue ones) and a 30 s live
+'  check that refreshes rows, figures and strip in place, keeping filters.
 ' =============================================================================
 Public Class AdminInventoryOverviewPanelBuilder
 
@@ -95,7 +100,9 @@ Public Class AdminInventoryOverviewPanelBuilder
     ' topRegion 128 + summary (140+12) + spacers 16+16 + card padding 2
     ' + colHeader 44 + pagerBar 52 + bottomPad 12
     ' Keep in step with SUMMARY_H or the table misjudges its viewport.
-    Private Shared ReadOnly CHROME_H As Integer = 422 - Theme.KpiSaved
+    ' + the Waiting strip (spelled out: a shared field set from one declared
+    ' further down reads 0).
+    Private Shared ReadOnly CHROME_H As Integer = 422 - Theme.KpiSaved + LiveKit.TileH + Card.Inset * 2 + Theme.S2
     Private Shared _pageSize As Integer = MAX_PAGE_SIZE
 
     Private Shared _container As Panel
@@ -120,6 +127,18 @@ Public Class AdminInventoryOverviewPanelBuilder
     Private Shared _btnPrev, _btnNext As Button
     Private Shared _searchTimer As Timer
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    Private Shared _outN As Integer
+    Private Shared _outNotOrdered As Integer
+    Private Shared _requestsN As Integer
+    Private Shared _onWayN As Integer
+    Private Shared _overdueN As Integer
+    Private Shared _waitHost As Panel
+    Private Shared _liveHost As Panel
+    Private Shared _liveTimer As Timer
+    Private Shared _signature As String = ""
+    Private Const LIVE_MS As Integer = 30000
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
@@ -136,6 +155,7 @@ Public Class AdminInventoryOverviewPanelBuilder
         LoadCategories()
         LoadSummary()
         LoadPage()
+        LoadWaiting()
         Render()
     End Sub
 
@@ -155,6 +175,177 @@ Public Class AdminInventoryOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        LoadWaiting()
+        RefreshWaiting()
+    End Sub
+
+    ' =========================================================================
+    '  LIVE  -  every 30 s, refresh in place when stock or orders changed
+    ' =========================================================================
+    Private Shared Sub StartLive()
+        StopLive()
+        _signature = LoadSignature()
+        If _signature = "" Then Return
+        Dim container As Panel = _container
+        Dim root As Control = _waitHost
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        _liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If root Is Nothing OrElse root.IsDisposed OrElse container.IsDisposed OrElse Not container.Contains(root) Then
+                    t.Stop()
+                    Return
+                End If
+                If LiveKit.WindowIdle(container) Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = _signature Then Return
+                _signature = now
+                ReQuery(resetPage:=False)
+                Toast.Info(container, "Stock changed - list updated.")
+            End Sub
+        t.Start()
+    End Sub
+
+    Public Shared Sub StopLive()
+        If _liveTimer IsNot Nothing Then
+            _liveTimer.Stop()
+            _liveTimer.Dispose()
+            _liveTimer = Nothing
+        End If
+    End Sub
+
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM products WHERE is_active = 1), " &
+                    "(SELECT COALESCE(SUM(stock_qty),0) FROM products WHERE is_active = 1), " &
+                    "(SELECT COALESCE(SUM(reorder_level),0) FROM products WHERE is_active = 1), " &
+                    "(SELECT COALESCE(SUM(unit_price),0) FROM products WHERE is_active = 1), " &
+                    "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements), " &
+                    "(SELECT COUNT(*) FROM purchase_requests WHERE status = 'Pending'), " &
+                    "(SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
+                    "(SELECT COALESCE(MAX(po_id),0) FROM purchase_orders))", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminInventoryOverview LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    ' =========================================================================
+    '  WAITING ON YOU  (store-wide, not the filters)
+    ' =========================================================================
+    Private Shared Sub LoadWaiting()
+        _outN = 0 : _outNotOrdered = 0 : _requestsN = 0 : _onWayN = 0 : _overdueN = 0
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                ' Out of stock, and how many of those no open order will refill.
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(NOT EXISTS (" &
+                    "  SELECT 1 FROM po_items pi JOIN purchase_orders po ON po.po_id = pi.po_id " &
+                    "  WHERE pi.product_id = p.product_id AND po.status IN ('Ordered','Partially Received'))),0) AS loose " &
+                    "FROM products p WHERE p.is_active = 1 AND p.stock_qty <= 0", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            _outN = SafeInt(rdr("n"))
+                            _outNotOrdered = SafeInt(rdr("loose"))
+                        End If
+                    End Using
+                End Using
+                ' Purchase requests reach Procurement only once the admin
+                ' approves them (same count as the Admin Dashboard).
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM purchase_requests pr WHERE pr.status = 'Pending'" &
+                    StockRequests.PrOnly(conn, "pr"), conn)
+                    _requestsN = SafeInt(cmd.ExecuteScalar())
+                End Using
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(expected_date IS NOT NULL AND expected_date < CURDATE()),0) AS late " &
+                    "FROM purchase_orders WHERE status IN ('Ordered','Partially Received')", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            _onWayN = SafeInt(rdr("n"))
+                            _overdueN = SafeInt(rdr("late"))
+                        End If
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminInventoryOverview LoadWaiting", ex)
+        End Try
+    End Sub
+
+    Private Shared Function BuildWaitingRow() As Control
+        Dim outTile As Card
+        If _outN = 0 Then
+            outTile = LiveKit.WaitTile(Icons.Box, Tone.Danger, "Nothing out of stock",
+                "Every active item has stock on hand", False, Sub() ShowStock(STOCK_ALL))
+        Else
+            outTile = LiveKit.WaitTile(Icons.Box, Tone.Danger,
+                _outN & If(_outN = 1, " item", " items") & " out of stock",
+                If(_outNotOrdered = 0, "All on order - click to list them",
+                   _outNotOrdered & " not on order yet - click to list them"),
+                True, Sub() ShowStock(STOCK_OUT))
+        End If
+
+        Dim reqTile As Card
+        If _requestsN = 0 Then
+            reqTile = LiveKit.WaitTile(Icons.Checklist, Tone.Warning, "No requests to approve",
+                "Purchase requests are all reviewed", False, Sub() Navigate("requests"))
+        Else
+            reqTile = LiveKit.WaitTile(Icons.Checklist, Tone.Warning,
+                _requestsN & If(_requestsN = 1, " purchase request", " purchase requests") & " to approve",
+                "Procurement can't order until you do", True, Sub() Navigate("requests"))
+        End If
+
+        Dim wayTile As Card
+        If _onWayN = 0 Then
+            wayTile = LiveKit.WaitTile(Icons.Truck, Tone.Info, "No deliveries on the way",
+                "No open purchase orders", False, Sub() Navigate("openpos"))
+        Else
+            wayTile = LiveKit.WaitTile(Icons.Truck, Tone.Info,
+                _onWayN & If(_onWayN = 1, " delivery", " deliveries") & " on the way",
+                If(_overdueN = 0, "None overdue", _overdueN & " overdue - click to see them"),
+                _overdueN > 0, Sub() Navigate("openpos"))
+        End If
+        Return LiveKit.WaitRow({outTile, reqTile, wayTile})
+    End Function
+
+    ' Tile click: filter the table to what the tile counted.
+    Private Shared Sub ShowStock(filter As String)
+        _stockFilter = filter
+        _categoryId = 0
+        _currentPage = 0
+        If _container Is Nothing OrElse _container.IsDisposed Then Return
+        LoadSummary()
+        LoadPage()
+        Render()
+    End Sub
+
+    ' The Admin Dashboard's hook (ADMIN_STAFF) opens the Procurement Overview
+    ' already filtered.
+    Private Shared Sub Navigate(key As String)
+        StopLive()
+        If AdminDashPanelBuilder.NavigateTo IsNot Nothing Then AdminDashPanelBuilder.NavigateTo(key)
+    End Sub
+
+    ' The strip and the Live note, redrawn in place (old controls disposed).
+    Private Shared Sub RefreshWaiting()
+        If _waitHost IsNot Nothing AndAlso Not _waitHost.IsDisposed Then
+            ScreenHost.Clear(_waitHost)
+            _waitHost.Controls.Add(BuildWaitingRow())
+        End If
+        If _liveHost IsNot Nothing AndAlso Not _liveHost.IsDisposed Then
+            ScreenHost.Clear(_liveHost)
+            Dim note = LiveKit.LiveNote(DateTime.Now)
+            note.Dock = DockStyle.Fill
+            _liveHost.Controls.Add(note)
+        End If
     End Sub
 
     ' Filters change the figures, so the labels are updated in place rather
@@ -338,7 +529,7 @@ Public Class AdminInventoryOverviewPanelBuilder
     ' =========================================================================
     Private Shared Sub Render()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -387,10 +578,16 @@ Public Class AdminInventoryOverviewPanelBuilder
         Dim summary As Panel = BuildSummaryStrip()
         summary.Dock = DockStyle.Top
 
+        ' Waiting on you, under the figures.
+        _waitHost = New Panel With {
+            .Dock = DockStyle.Top, .Height = LiveKit.TileH + Card.Inset * 2 + Theme.S2, .BackColor = MintBg,
+            .Padding = New Padding(SIDE_PAD - Card.Inset, 0, SIDE_PAD - Card.Inset, Theme.S2)}
+
         Dim topRegion As Panel = BuildTopRegion()
         topRegion.Dock = DockStyle.Top
 
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(_waitHost)
         _container.Controls.Add(summary)
         _container.Controls.Add(topRegion)
 
@@ -399,6 +596,8 @@ Public Class AdminInventoryOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        RefreshWaiting()
+        StartLive()
     End Sub
 
     ' =========================================================================
@@ -458,8 +657,8 @@ Public Class AdminInventoryOverviewPanelBuilder
             .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
-            .ForeColor = SubText,
-            .Text = SEARCH_PLACEHOLDER,
+            .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
+            .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
             .Location = New Point(34, 9),
             .Width = 204
         }
@@ -530,7 +729,8 @@ Public Class AdminInventoryOverviewPanelBuilder
         For Each c In _categories
             catNames.Add(c.ToString())
         Next
-        Dim boxCat As Panel = FilterFields.MakeSelectField(catNames, 196, 0,
+        Dim boxCat As Panel = FilterFields.MakeSelectField(catNames, 196,
+            Math.Max(0, _categories.FindIndex(Function(c) c.CategoryId = _categoryId)),
             Sub(i As Integer)
                 _categoryId = If(i >= 0 AndAlso i < _categories.Count,
                                  _categories(i).CategoryId, 0)
@@ -555,7 +755,15 @@ Public Class AdminInventoryOverviewPanelBuilder
             End Sub)
         boxStock.Location = New Point(boxCat.Right + 76, 11)
 
-        filterBar.Controls.AddRange({lblCat, boxCat, lblStock, boxStock})
+        ' "Live - updated" at the right end of the filter row.
+        _liveHost = New Panel With {.Size = New Size(200, 18), .BackColor = Theme.Clear}
+        AddHandler filterBar.Resize,
+            Sub()
+                _liveHost.Location = New Point(Math.Max(boxStock.Right + 16, filterBar.Width - SIDE_PAD - _liveHost.Width),
+                                               boxStock.Top + (boxStock.Height - _liveHost.Height) \ 2)
+            End Sub
+
+        filterBar.Controls.AddRange({lblCat, boxCat, lblStock, boxStock, _liveHost})
 
         region.Controls.Add(filterBar)
         region.Controls.Add(titleBar)
@@ -657,7 +865,8 @@ Public Class AdminInventoryOverviewPanelBuilder
         If _scrollHost Is Nothing Then Return
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ' Dispose the old rows (Controls.Clear alone leaked their handles).
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost
