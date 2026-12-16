@@ -52,7 +52,7 @@ Public Class ProcurementPOPanelBuilder
     Private Shared ReadOnly TotalDeep As Color = Theme.Brand900
     Private Shared ReadOnly Peso As String = ChrW(8369)
 
-    Private Shared ReadOnly InputBorder As Color = Theme.N200
+    Private Shared ReadOnly InputBorder As Color = Theme.N400   ' same rest border as the painted selects
     Private Shared ReadOnly InputFocus As Color = Theme.Primary
     Private Shared ReadOnly MintHover As Color = Theme.Brand600
     Private Shared ReadOnly DeepHover As Color = Theme.Brand700
@@ -1070,33 +1070,20 @@ Public Class ProcurementPOPanelBuilder
 
     ' ── Inline Quote Panel — appears below Order Details card ───────────────────
     Private Shared Function BuildQuotePanel() As Panel
-        Dim quoteCard As New BufferedPanel With {.Height = 300, .BackColor = MintBg}
+        ' Same card + header as Order Details and Line Items (Dec 2026).
+        Dim quoteCard As New BufferedPanel With {.Height = 300, .BackColor = MintBg,
+                                                 .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler quoteCard.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
-
-        ' Header — generous top padding, bigger title, clearly separated subtitle
-        Dim lblHead As New Label With {
-            .Text = "Price Quote Details",
-            .Font = Theme.FontH2,
-            .ForeColor = Theme.N900, .AutoSize = True,
-            .Location = New Point(24, 20), .BackColor = Theme.Clear
-        }
-        Dim lblSubHead As New Label With {
-            .Text = "Record the supplier's quoted price before placing the order.",
-            .Font = Theme.FontSmall, .ForeColor = Theme.N500, .AutoSize = True,
-            .Location = New Point(24, 46), .BackColor = Theme.Clear
-        }
-        Dim divider As New Panel With {
-            .Height = 1, .BackColor = RowDivider,
-            .Location = New Point(20, 74), .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-        }
+        Dim qHeader As Panel = CardHeader.Create("Price Quote", Icons.Tag,
+            "Record the supplier's quoted price before placing the order.")
+        quoteCard.Controls.Add(qHeader)
 
         ' Row 1 — Request picker + Valid Until
         Dim lblReq As Label = MakeFieldLabel("Approved Request")
         Dim lblValid As Label = MakeFieldLabel("Valid Until")
 
         Dim cmbReq As New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Regular(10.5F), .BackColor = CardBg
+            .DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.FontBody
         }
 
         ' Re-queries 'Approved' requests and refills the picker. Called on build
@@ -1117,7 +1104,7 @@ Public Class ProcurementPOPanelBuilder
             End Sub
         ReloadRequestPicker()
 
-        Dim reqField As Panel = FilterFields.BindSelect(cmbReq, 340, 44)
+        Dim reqField As Panel = FilterFields.BindSelect(cmbReq, 340, FLD_H)
 
         Dim dtValid As New DateTimePicker With {
             .Format = DateTimePickerFormat.Custom, .CustomFormat = "MMM d, yyyy",
@@ -1125,42 +1112,39 @@ Public Class ProcurementPOPanelBuilder
             .Value = DateTime.Today.AddDays(14)
         }
         ThemeCalendar(dtValid)
-        Dim validField As Panel = FilterFields.BindDate(dtValid, 170, 44)
+        Dim validField As Panel = FilterFields.BindDate(dtValid, 170, FLD_H)
 
         ' Row 2 — Unit Price + running Total label
         Dim lblPrice As Label = MakeFieldLabel("Quoted Unit Price (" & Peso & ")")
+        ' Running total: caption, the amount, and "qty x price" under it.
+        Dim lblTotalCap As Label = MakeFieldLabel("Quote total")
         Dim lblTotal As New Label With {
-            .Text = "Total:  " & Peso & "0.00",
-            .Font = Theme.Semibold(11),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = Peso & "0.00", .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False
+        }
+        Dim lblTotalDetail As New Label With {
+            .Text = "Pick a request to see the quantity", .Font = Theme.FontSmall,
+            .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False
         }
 
         Dim txtPrice As New TextBox With {
-            .Font = Theme.Regular(12), .ForeColor = MintDark,
+            .Font = Theme.FontMedium, .ForeColor = Theme.N900,
             .BackColor = CardBg, .BorderStyle = BorderStyle.None,
-            .Text = "0.00"
+            .Text = "0.00", .TextAlign = HorizontalAlignment.Right
         }
-        Dim priceField As Panel = MakeField(txtPrice, 160, 44)
+        Dim priceField As Panel = MakeField(txtPrice, 160, FLD_H)
 
         ' Notes
         Dim lblNotes As Label = MakeFieldLabel("Notes (optional)")
         Dim txtNotes As New TextBox With {
-            .Font = Theme.Regular(10.5F), .ForeColor = MintDark,
+            .Font = Theme.FontMedium, .ForeColor = Theme.N900,
             .BackColor = CardBg, .BorderStyle = BorderStyle.None,
             .Text = ""
         }
-        Dim notesField As Panel = MakeField(txtNotes, 340, 44)
+        Dim notesField As Panel = MakeField(txtNotes, 340, FLD_H)
 
-        ' Save Quote button
-        Dim btnSaveQuote As New Button With {
-            .Text = "Save Price Quote", .Size = New Size(170, 44),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(11), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-        btnSaveQuote.FlatAppearance.BorderSize = 0
-        RoundControl(btnSaveQuote, Theme.RadiusMd)
-        AddHover(btnSaveQuote, MintDeep, DeepHover)
+        ' Save: the panel's one primary action.
+        Dim btnSaveQuote As AppButton = AppButton.Create("Save Price Quote", ButtonVariant.Primary, Icons.Save)
 
         ' Live total update
         Dim updateTotal As Action =
@@ -1172,8 +1156,9 @@ Public Class ProcurementPOPanelBuilder
                 Dim price As Decimal = 0D
                 Decimal.TryParse(txtPrice.Text, price)
                 Dim tot As Decimal = Math.Round(price * qty, 2)
-                lblTotal.Text = "Total:  " & Peso & tot.ToString("N2")
-                If qty > 0 Then lblTotal.Text &= "   (" & qty & " " & ChrW(215) & " " & Peso & price.ToString("N2") & ")"
+                lblTotal.Text = Peso & tot.ToString("N2")
+                lblTotalDetail.Text = If(qty > 0, qty & " " & ChrW(215) & " " & Peso & price.ToString("N2"),
+                                         "Pick a request to see the quantity")
             End Sub
 
         AddHandler cmbReq.SelectedIndexChanged, Sub() updateTotal()
@@ -1303,54 +1288,50 @@ Public Class ProcurementPOPanelBuilder
                 End Try
             End Sub
 
-        quoteCard.Controls.AddRange({lblHead, lblSubHead, divider,
-                                     lblReq, reqField, lblValid, validField,
-                                     lblPrice, priceField, lblTotal,
+        quoteCard.Controls.AddRange({lblReq, reqField, lblValid, validField,
+                                     lblPrice, priceField, lblTotalCap, lblTotal, lblTotalDetail,
                                      lblNotes, notesField, btnSaveQuote})
 
         ' Layout inside quote card
         Dim doQLayout As Action =
             Sub()
                 If quoteCard.Width < 120 Then Return
-                Const padL As Integer = 22
-                Const padR As Integer = 22
-                Const gap As Integer = 14
+                ' Same grid as Order Details: S4 sides, S3 gaps, 22px captions.
+                Dim padL As Integer = Theme.S4 + PanelRenderer.ContentInset
+                Dim padR As Integer = Theme.S4 + PanelRenderer.ContentInset
+                Dim gap As Integer = Theme.S3
                 Dim w As Integer = quoteCard.Width
+                Dim avail As Integer = w - padL - padR
 
-                ' Divider
-                divider.Width = w - 40
-
-                ' Row 1 — label at 90, field at 112 (18px gap after divider at 74)
-                Const r1LabelY As Integer = 90
-                Const r1FieldY As Integer = 110
-                Dim reqW As Integer = CInt((w - padL - padR - gap) * 0.6)
-                Dim valW As Integer = w - padL - padR - gap - reqW
-                If valW < 160 Then valW = 160 : reqW = w - padL - padR - gap - valW
+                ' Row 1 — request + valid until
+                Dim r1LabelY As Integer = CardHeader.Height + Theme.S4
+                Dim r1FieldY As Integer = r1LabelY + 22
+                Dim reqW As Integer = CInt((avail - gap) * 0.62)
+                Dim valW As Integer = avail - gap - reqW
+                If valW < 160 Then valW = 160 : reqW = avail - gap - valW
                 lblReq.Location = New Point(padL, r1LabelY)
-                reqField.SetBounds(padL, r1FieldY, reqW, 44)
+                reqField.SetBounds(padL, r1FieldY, reqW, FLD_H)
                 lblValid.Location = New Point(reqField.Right + gap, r1LabelY)
-                validField.SetBounds(reqField.Right + gap, r1FieldY, valW, 44)
+                validField.SetBounds(reqField.Right + gap, r1FieldY, valW, FLD_H)
 
-                ' Row 2 — 20px breathing gap after row 1 fields
-                Const r2LabelY As Integer = 172
-                Const r2FieldY As Integer = 192
-                Dim priceW As Integer = 180
-                Dim notesW As Integer = w - padL - padR - gap - priceW - gap - 140
-                If notesW < 120 Then notesW = 120
+                ' Row 2 — unit price + notes
+                Dim r2LabelY As Integer = r1FieldY + FLD_H + Theme.S3
+                Dim r2FieldY As Integer = r2LabelY + 22
+                Dim priceW As Integer = 170
                 lblPrice.Location = New Point(padL, r2LabelY)
-                priceField.SetBounds(padL, r2FieldY, priceW, 44)
+                priceField.SetBounds(padL, r2FieldY, priceW, FLD_H)
                 lblNotes.Location = New Point(priceField.Right + gap, r2LabelY)
-                notesField.SetBounds(priceField.Right + gap, r2FieldY, notesW, 44)
+                notesField.SetBounds(priceField.Right + gap, r2FieldY, Math.Max(120, avail - priceW - gap), FLD_H)
 
-                ' Total label — vertically centred beside notes
-                lblTotal.Location = New Point(notesField.Right + gap,
-                                              r2FieldY + (44 - lblTotal.Height) \ 2)
-
-                ' Save button — 18px below row 2 fields
+                ' Footer — the running total on the left, Save on the right.
+                Dim fy As Integer = r2FieldY + FLD_H + Theme.S4
+                lblTotalCap.Location = New Point(padL, fy)
+                lblTotal.Location = New Point(padL - 1, lblTotalCap.Bottom)
+                lblTotalDetail.Location = New Point(padL, lblTotal.Bottom)
                 btnSaveQuote.Left = w - padR - btnSaveQuote.Width
-                btnSaveQuote.Top = r2FieldY + 44 + 18
+                btnSaveQuote.Top = lblTotal.Top + (lblTotal.Height - btnSaveQuote.Height) \ 2
 
-                quoteCard.Height = btnSaveQuote.Bottom + 22
+                quoteCard.Height = Math.Max(lblTotalDetail.Bottom, btnSaveQuote.Bottom) + Theme.S4
             End Sub
 
         AddHandler quoteCard.Resize, Sub() doQLayout()

@@ -96,10 +96,10 @@ Public Module OpeningCashModal
         dlg.Body.Controls.AddRange({lastBand, lblHow})
 
         ' Two columns: bills left, coins right.
-        Dim rowH As Integer = Theme.Dense(36, 34)
+        Dim rowH As Integer = Theme.Dense(38, 35)
         Dim fieldH As Integer = Theme.ButtonSmH
         Dim gridTop As Integer = lblHow.Bottom + Theme.S3
-        Dim colGap As Integer = Theme.S6
+        Dim colGap As Integer = Theme.S5
         Dim colW As Integer = (bw - colGap) \ 2
         Dim addColumn =
             Sub(caption As String, values() As Decimal, x As Integer)
@@ -110,7 +110,7 @@ Public Module OpeningCashModal
                 Dim y As Integer = gridTop + 22
                 For Each v In values
                     Dim chipText As String = Peso & If(v < 1D, v.ToString("0.00"), v.ToString("N0"))
-                    Dim chip As New Panel With {.Size = New Size(84, Theme.BadgeH + 4), .BackColor = Theme.Clear}
+                    Dim chip As New Panel With {.Size = New Size(72, Theme.BadgeH + 4), .BackColor = Theme.Clear}
                     chip.Location = New Point(x, y + (rowH - chip.Height) \ 2)
                     AddHandler chip.Paint,
                         Sub(s As Object, e As PaintEventArgs)
@@ -120,31 +120,64 @@ Public Module OpeningCashModal
                             TextRenderer.DrawText(e.Graphics, chipText, Theme.FontBodyStrong, r, Theme.Brand800,
                                 TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
                         End Sub
-                    Dim lblX As New Label With {
-                        .Text = "×", .Font = Theme.FontBody, .ForeColor = Theme.N500,
-                        .AutoSize = True, .BackColor = Theme.Clear}
-                    lblX.Location = New Point(x + colW - 80 - Theme.S2 - lblX.PreferredWidth, y + (rowH - lblX.PreferredHeight) \ 2)
 
-                    ' A borderless box inside a painted field, as on the Cash Drawer.
-                    Dim fieldBox As New Panel With {.Size = New Size(80, fieldH), .BackColor = Theme.Clear, .Cursor = Cursors.IBeam}
-                    fieldBox.Location = New Point(x + colW - fieldBox.Width, y + (rowH - fieldH) \ 2)
+                    ' Stepper pill (Dec 2026): − [count] +, one rounded border,
+                    ' the same control idea as the Cash Count rows. The box is
+                    ' still a TextBox, so the whole drawer can be typed.
+                    Dim btnW As Integer = fieldH
+                    Dim numW As Integer = 46
+                    Dim pill As New Panel With {.Size = New Size(btnW * 2 + numW, fieldH), .BackColor = Theme.Clear}
+                    pill.Location = New Point(x + colW - pill.Width, y + (rowH - fieldH) \ 2)
                     Dim tb As New TextBox With {
-                        .Font = Theme.Semibold(10.5F), .Width = fieldBox.Width - Theme.S4, .Text = "0",
-                        .TextAlign = HorizontalAlignment.Right, .MaxLength = 5,
+                        .Font = Theme.Semibold(10.5F), .Width = numW - 4, .Text = "0",
+                        .TextAlign = HorizontalAlignment.Center, .MaxLength = 5,
                         .BorderStyle = BorderStyle.None, .BackColor = Theme.N0, .ForeColor = Theme.N900}
-                    fieldBox.Controls.Add(tb)
-                    tb.Location = New Point(Theme.S2, (fieldH - tb.Height) \ 2 + 1)
-                    AddHandler fieldBox.Paint,
+                    tb.Location = New Point(btnW + 2, (fieldH - tb.Height) \ 2 + 1)
+                    Dim bump As Action(Of Integer) =
+                        Sub(d As Integer)
+                            Dim n As Integer
+                            Integer.TryParse(tb.Text, n)
+                            tb.Text = Math.Max(0, Math.Min(99999, n + d)).ToString()
+                            tb.Focus()
+                            tb.SelectAll()
+                        End Sub
+                    ' Buttons sit 3px inside the pill so they never cover its border.
+                    Dim bs As Integer = fieldH - 6
+                    Dim btnMinus = AppButton.IconOnly(Icons.Minus, "One less", ButtonVariant.Ghost, Sub() bump(-1), bs)
+                    Dim btnPlus = AppButton.IconOnly(Icons.Add, "One more", ButtonVariant.Ghost, Sub() bump(1), bs)
+                    For Each b In {btnMinus, btnPlus}
+                        b.TabStop = False          ' Tab / Enter walk the counts only
+                        b.SurfaceColor = Theme.N0
+                        b.Radius = Theme.RadiusSm
+                    Next
+                    btnMinus.Location = New Point(3, 3)
+                    btnPlus.Location = New Point(pill.Width - 3 - bs, 3)
+                    pill.Controls.AddRange({btnMinus, tb, btnPlus})
+                    AddHandler pill.Paint,
                         Sub(s As Object, e As PaintEventArgs)
                             Surface.HighQuality(e.Graphics)
-                            Dim r As New Rectangle(0, 0, fieldBox.Width - 1, fieldBox.Height - 1)
-                            Surface.Fill(e.Graphics, r, Theme.RadiusSm, Theme.N0)
-                            Surface.Stroke(e.Graphics, r, Theme.RadiusSm, If(tb.Focused, Theme.Brand600, Theme.N400),
+                            Dim r As New Rectangle(0, 0, pill.Width - 1, pill.Height - 1)
+                            Surface.Fill(e.Graphics, r, Theme.RadiusMd, Theme.N0)
+                            Surface.Stroke(e.Graphics, r, Theme.RadiusMd, If(tb.Focused, Theme.Brand600, Theme.N400),
                                            If(tb.Focused, 1.5F, 1.0F))
                         End Sub
-                    AddHandler fieldBox.Click, Sub() tb.Focus()
-                    AddHandler tb.GotFocus, Sub() fieldBox.Invalidate()
-                    AddHandler tb.LostFocus, Sub() fieldBox.Invalidate()
+                    AddHandler pill.Click, Sub() tb.Focus()
+                    AddHandler tb.GotFocus, Sub() pill.Invalidate()
+                    AddHandler tb.LostFocus, Sub() pill.Invalidate()
+
+                    ' This row's value (count x denomination), small, before the pill.
+                    Dim lblSub As New Label With {
+                        .Font = Theme.FontSmall, .ForeColor = Theme.N500, .AutoSize = False,
+                        .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear,
+                        .Size = New Size(pill.Left - chip.Right - Theme.S2 * 2, rowH),
+                        .Location = New Point(chip.Right + Theme.S2, y), .UseMnemonic = False}
+                    Dim denom As Decimal = v
+                    AddHandler tb.TextChanged,
+                        Sub()
+                            Dim n As Integer
+                            Integer.TryParse(tb.Text, n)
+                            lblSub.Text = If(n > 0, "= " & Peso & (denom * n).ToString("#,##0.##"), "")
+                        End Sub
 
                     ' Whole numbers only: a count of notes cannot be fractional.
                     AddHandler tb.KeyPress,
@@ -153,15 +186,20 @@ Public Module OpeningCashModal
                         End Sub
                     ' Enter moves to the next count, so the whole drawer is typed
                     ' from the keyboard. (It never starts the shift by accident.)
+                    ' Up / Down step the count, like the − and + buttons.
                     AddHandler tb.KeyDown,
                         Sub(s As Object, e As KeyEventArgs)
                             If e.KeyCode = Keys.Enter Then
                                 e.SuppressKeyPress = True
                                 f.SelectNextControl(tb, True, True, True, True)
+                            ElseIf e.KeyCode = Keys.Up Then
+                                e.SuppressKeyPress = True : bump(1)
+                            ElseIf e.KeyCode = Keys.Down Then
+                                e.SuppressKeyPress = True : bump(-1)
                             End If
                         End Sub
                     AddHandler tb.Enter, Sub() tb.SelectAll()
-                    dlg.Body.Controls.AddRange({chip, lblX, fieldBox})
+                    dlg.Body.Controls.AddRange({chip, lblSub, pill})
                     boxes.Add((v, tb))
                     y += rowH
                 Next
@@ -170,25 +208,37 @@ Public Module OpeningCashModal
         addColumn("Coins", coins, colW + colGap)
 
         ' Counted total, large, with a plain-words comparison under it.
+        ' On a soft band, like the Cash Count footer: caption left, the
+        ' figure right, the comparison underneath.
         Dim totalTop As Integer = gridTop + 22 + bills.Length * rowH + Theme.S3
+        Dim band As New Panel With {.Location = New Point(0, totalTop), .Size = New Size(bw, 74), .BackColor = Theme.Clear}
+        AddHandler band.Paint,
+            Sub(s As Object, e As PaintEventArgs)
+                Surface.HighQuality(e.Graphics)
+                Dim r As New Rectangle(0, 0, band.Width - 1, band.Height - 1)
+                Surface.Fill(e.Graphics, r, Theme.RadiusMd, Theme.N25)
+                Surface.Stroke(e.Graphics, r, Theme.RadiusMd, Theme.N150)
+            End Sub
         Dim lblTotalCap As New Label With {
-            .Text = "Counted", .Font = Theme.Semibold(10.5F), .ForeColor = Theme.N700,
-            .AutoSize = True, .Location = New Point(0, totalTop + 8), .BackColor = Theme.Clear}
+            .Text = "COUNTED", .Font = Theme.FontH3, .ForeColor = Theme.N600,
+            .AutoSize = True, .Location = New Point(Theme.S3, Theme.S3 + 6), .BackColor = Theme.Clear}
         Dim lblTotal As New Label With {
             .Font = Theme.FontDisplayKpi, .ForeColor = Theme.N900, .TextAlign = ContentAlignment.MiddleRight,
-            .AutoSize = False, .Size = New Size(bw - 120, 36), .Location = New Point(120, totalTop), .BackColor = Theme.Clear}
+            .AutoSize = False, .Size = New Size(bw - 140 - Theme.S3, 36), .Location = New Point(140, Theme.S2),
+            .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim lblDiff As New Label With {
-            .Font = Theme.FontBodyStrong, .AutoSize = False,
-            .Size = New Size(bw, 22), .Location = New Point(0, lblTotal.Bottom + Theme.S1),
-            .BackColor = Theme.Clear}
-        dlg.Body.Controls.AddRange({lblTotalCap, lblTotal, lblDiff})
+            .Font = Theme.FontSmall, .AutoSize = False,
+            .Size = New Size(bw - Theme.S3 * 2, 20), .Location = New Point(Theme.S3, lblTotal.Bottom + 2),
+            .BackColor = Theme.Clear, .UseMnemonic = False}
+        band.Controls.AddRange({lblTotalCap, lblTotal, lblDiff})
+        dlg.Body.Controls.Add(band)
 
         ' The "cannot start" message is a danger banner, so a blocked start
         ' reads as blocked. Its space is kept even when empty, so the window
         ' does not jump when it appears.
         Dim errText As String = ""
         Dim errBand As New Panel With {
-            .Size = New Size(bw, 44), .Location = New Point(0, lblDiff.Bottom + Theme.S2),
+            .Size = New Size(bw, 44), .Location = New Point(0, band.Bottom + Theme.S2),
             .BackColor = Theme.Clear}
         AddHandler errBand.Paint,
             Sub(s As Object, e As PaintEventArgs)

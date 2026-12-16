@@ -853,54 +853,97 @@ Public Class TransactionPanelBuilder
         End If
         Dim textX As Integer = If(media IsNot Nothing, media.Right + Theme.S3, Theme.S2)
 
-        ' Name, then "unit × qty = line total" under it.
+        ' Name, then the unit price; the line total has its own column on the
+        ' right (Dec 2026: "unit x qty = total" in one grey line was hard to scan).
         Dim lblName As New Label With {
             .Text = line.Name, .Font = Theme.Semibold(10), .ForeColor = Theme.N900,
             .AutoSize = False, .BackColor = Theme.Clear, .TextAlign = ContentAlignment.BottomLeft,
             .AutoEllipsis = True, .UseMnemonic = False}
         Dim lblUnit As New Label With {
-            .Text = Fmt.Peso(line.UnitPrice) & "  ×  " & line.Qty & "  =  " & Fmt.Peso(line.UnitPrice * line.Qty),
+            .Text = Fmt.Peso(line.UnitPrice) & " each",
             .Font = Theme.FontSmall, .ForeColor = Theme.N500, .AutoSize = False,
             .BackColor = Theme.Clear, .TextAlign = ContentAlignment.TopLeft,
             .AutoEllipsis = True, .UseMnemonic = False}
+        Dim lblLine As New Label With {
+            .Text = Fmt.Peso(line.UnitPrice * line.Qty), .Font = Theme.FontBodyStrong, .ForeColor = Theme.N900,
+            .AutoSize = False, .BackColor = Theme.Clear, .TextAlign = ContentAlignment.MiddleRight,
+            .UseMnemonic = False}
 
-        ' Stepper: − qty +. Minus is disabled at 1 -- the cashier cannot take a
-        ' line out of the cart; that is a Void (F6/F8) and needs an Admin. Plus
-        ' stays clickable at the stock cap so SetQty can say why it stops.
+        ' Stepper pill: − qty +, drawn as ONE control so the two sides match -
+        ' the same stroke length, weight and colour for minus and plus (two
+        ' icon buttons drew a faint minus beside a bold green plus). Minus fades
+        ' only when it cannot be used: the cashier cannot take a line out of
+        ' the cart below 1; that is a Void (F6/F8) and needs an Admin. Plus
+        ' stays live at the stock cap so SetQty can say why it stops. A panel
+        ' never takes focus, so a scan after a click still lands in the search.
         Dim btnH As Integer = Theme.Dense(28, 26)
-        Dim stepPanel As New Panel With {.Size = New Size(btnH * 2 + 34, btnH), .BackColor = Theme.N0}
+        Const QTY_W As Integer = 30
+        Dim stepPanel As New BufferedPanel With {.Size = New Size(btnH * 2 + QTY_W, btnH), .BackColor = Theme.N0,
+                                                 .Cursor = Cursors.Hand}
+        Dim canMinus As Boolean = line.Qty > 1
+        Dim hotSide As Integer = 0          ' -1 minus, +1 plus, 0 none
+        Dim SideAt As Func(Of Integer, Integer) =
+            Function(x As Integer) If(x < btnH, -1, If(x >= stepPanel.Width - btnH, 1, 0))
         AddHandler stepPanel.Paint,
             Sub(s, e)
-                Surface.HighQuality(e.Graphics)
+                Dim g = e.Graphics
+                Surface.HighQuality(g)
                 Dim r As New Rectangle(0, 0, stepPanel.Width - 1, stepPanel.Height - 1)
-                Surface.Fill(e.Graphics, r, Theme.RadiusSm, Theme.N0)
-                Surface.Stroke(e.Graphics, r, Theme.RadiusSm, Theme.N300)
+                Surface.Fill(g, r, btnH \ 2, Theme.N25)
+                Surface.Stroke(g, r, btnH \ 2, Theme.N300)
+                Dim cy As Single = stepPanel.Height / 2.0F
+                Dim arm As Single = 4.5F
+                Dim DrawSide As Action(Of Integer, Boolean) =
+                    Sub(side As Integer, enabled As Boolean)
+                        Dim cx As Single = If(side < 0, btnH / 2.0F + 1, stepPanel.Width - btnH / 2.0F - 1)
+                        If hotSide = side AndAlso enabled Then
+                            Using hb As New SolidBrush(Theme.N150)
+                                g.FillEllipse(hb, cx - btnH / 2.0F + 3, 3, btnH - 6, btnH - 6)
+                            End Using
+                        End If
+                        Using pen As New Pen(If(enabled, Theme.N700, Theme.N300), 1.6F)
+                            pen.StartCap = LineCap.Round : pen.EndCap = LineCap.Round
+                            g.DrawLine(pen, cx - arm, cy, cx + arm, cy)
+                            If side > 0 Then g.DrawLine(pen, cx, cy - arm, cx, cy + arm)
+                        End Using
+                    End Sub
+                DrawSide(-1, canMinus)
+                DrawSide(1, True)
+                TextRenderer.DrawText(g, line.Qty.ToString(), Theme.Semibold(10),
+                    New Rectangle(btnH, 0, QTY_W, stepPanel.Height), Theme.N900,
+                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
             End Sub
-        Dim btnMinus = AppButton.IconOnly(Icons.Minus, "One less", ButtonVariant.Ghost,
-                                          Sub() SetQty(line.ProductId, line.Qty - 1), btnH)
-        Dim lblQty As New Label With {
-            .Text = line.Qty.ToString(), .Size = New Size(34, btnH), .Location = New Point(btnH, 0),
-            .TextAlign = ContentAlignment.MiddleCenter, .Font = Theme.Semibold(10),
-            .ForeColor = Theme.N900, .BackColor = Theme.Clear}
-        Dim btnPlus = AppButton.IconOnly(Icons.Add, If(line.Qty >= line.Stock, "Only " & line.Stock & " in stock", "One more"),
-                                         ButtonVariant.Ghost, Sub() SetQty(line.ProductId, line.Qty + 1), btnH)
-        btnMinus.Location = New Point(0, 0)
-        btnPlus.Location = New Point(btnH + 34, 0)
-        btnMinus.Enabled = line.Qty > 1
-        stepPanel.Controls.AddRange({btnMinus, lblQty, btnPlus})
-
-        ' Cart buttons never take focus, so a scan after a click still lands in
-        ' the search box.
-        For Each b As AppButton In {btnMinus, btnPlus}
-            ScreenHost.MakeNavButton(b)
-        Next
+        AddHandler stepPanel.MouseMove,
+            Sub(s, e)
+                Dim side As Integer = SideAt(e.X)
+                If side <> hotSide Then
+                    hotSide = side
+                    stepPanel.Cursor = If(side = 0 OrElse (side < 0 AndAlso Not canMinus), Cursors.Default, Cursors.Hand)
+                    stepPanel.Invalidate()
+                End If
+            End Sub
+        AddHandler stepPanel.MouseLeave,
+            Sub()
+                hotSide = 0
+                stepPanel.Invalidate()
+            End Sub
+        AddHandler stepPanel.MouseClick,
+            Sub(s, e)
+                Dim side As Integer = SideAt(e.X)
+                If side < 0 AndAlso canMinus Then SetQty(line.ProductId, line.Qty - 1)
+                If side > 0 Then SetQty(line.ProductId, line.Qty + 1)
+            End Sub
+        Tips.Set(stepPanel, If(line.Qty >= line.Stock, "Only " & line.Stock & " in stock", "− one less   + one more"))
 
         If media IsNot Nothing Then row.Controls.Add(media)
-        row.Controls.AddRange({lblName, lblUnit, stepPanel})
+        row.Controls.AddRange({lblName, lblUnit, stepPanel, lblLine})
 
         Dim DoLayout As Action =
             Sub()
-                Dim stepX = row.Width - Theme.S2 - stepPanel.Width
+                Dim lineW As Integer = Math.Max(76, TextRenderer.MeasureText(lblLine.Text, lblLine.Font).Width + 4)
+                Dim lineX = row.Width - Theme.S2 - lineW
+                lblLine.SetBounds(lineX, 0, lineW, row.Height)
+                Dim stepX = lineX - Theme.S3 - stepPanel.Width
                 Dim tw = Math.Max(40, stepX - textX - Theme.S2)
                 lblName.SetBounds(textX, 0, tw, row.Height \ 2)
                 lblUnit.SetBounds(textX, row.Height \ 2 + 2, tw, row.Height \ 2 - 2)
@@ -960,10 +1003,21 @@ Public Class TransactionPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(0, 0, size - 1, size - 1)
+                If p.IsPaint Then
+                    ' A paint is a colour, so it shows as a round swatch with a
+                    ' light ring and a soft highlight - a grey square read as a
+                    ' missing picture (Dec 2026).
+                    Dim dot As New Rectangle(2, 2, size - 5, size - 5)
+                    Using br As New SolidBrush(chipColor) : g.FillEllipse(br, dot) : End Using
+                    Using br As New SolidBrush(Theme.Alpha(Theme.White, 70))
+                        g.FillEllipse(br, New Rectangle(dot.X + dot.Width \ 5, dot.Y + dot.Height \ 6, dot.Width \ 3, dot.Height \ 4))
+                    End Using
+                    Using pen As New Pen(Theme.Alpha(Theme.Shadow, 70), 1.0F) : g.DrawEllipse(pen, dot) : End Using
+                    Using pen As New Pen(Theme.N150, 1.5F) : g.DrawEllipse(pen, New Rectangle(0, 0, size - 1, size - 1)) : End Using
+                    Return
+                End If
                 Using path = Surface.RoundRect(r, Theme.RadiusMd)
-                    If p.IsPaint Then
-                        Using br As New SolidBrush(chipColor) : g.FillPath(br, path) : End Using
-                    ElseIf img IsNot Nothing Then
+                    If img IsNot Nothing Then
                         Dim oldClip = g.Clip
                         g.SetClip(path, CombineMode.Replace)
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic
