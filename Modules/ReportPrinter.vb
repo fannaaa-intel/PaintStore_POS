@@ -146,7 +146,14 @@ Public Class ReportPrinter
     Private Shared ReadOnly InkFaint As Color = Theme.PrintInkFaint    ' meta text (generated, page no.)
     Private Shared ReadOnly RuleMedium As Color = Theme.PrintRuleMedium     ' subtotal / section rules
     Private Shared ReadOnly RuleLight As Color = Theme.PrintRuleLight   ' minor separators
-    Private Shared ReadOnly ReportFont As String = "Times New Roman"
+    ' Segoe UI (Dec 2026 refresh): a clean sans reads as a modern business
+    ' document; Times read as a typed form. Ships with every Windows.
+    Private Shared ReadOnly ReportFont As String = "Segoe UI"
+    ' One restrained accent - the store's dark green - for the letterhead rule
+    ' and section headings. It prints as near-black on a mono printer.
+    Private Shared ReadOnly Accent As Color = Theme.Sidebar
+    ' Light bands behind table headers and totals.
+    Private Shared ReadOnly Band As Color = Color.FromArgb(238, 242, 240)
 
     ' ── ENTRY POINT ──────────────────────────────────────────────────────
     ' NOTE on the "Print" button: it reuses this same PrintDocument/OnPrintPage
@@ -265,10 +272,11 @@ Public Class ReportPrinter
                 y = DrawContinuationHeader(g, bounds, y)
             End If
 
-            Using rule As New Pen(Ink, 1.25F)
+            ' Letterhead rule: the one accent line on the page.
+            Using rule As New Pen(Accent, If(_pageNo = 1, 2.0F, 1.0F))
                 g.DrawLine(rule, bounds.Left, y, bounds.Right, y)
             End Using
-            y += 20
+            y += 18
 
             ' A table that runs onto this page gets its column captions again,
             ' so the figures on page 2 are not left without headings.
@@ -299,63 +307,86 @@ Public Class ReportPrinter
             e.HasMorePages = False
         End Sub
 
+        ' Letterhead: logo and store details on the left, the report's title
+        ' and period on the right, like a business document - not a centred
+        ' typed form.
         Private Function DrawFullHeader(g As Graphics, bounds As Rectangle, startY As Integer) As Integer
             Dim y As Integer = startY
-            Dim centerX As Single = bounds.Left + bounds.Width / 2.0F
-
             ' The "Generated ... by" line is in the page footer (owner's
             ' revision, Dec 2026), so the letterhead starts at the top.
 
-            ' Company name — centered, bold, formal letterhead style
-            Dim fCompany As Font = Theme.GetFont(ReportFont, 18, FontStyle.Bold)
-            Dim szCompany = g.MeasureString(_company, fCompany)
-            ' Logo to the left of the name; the pair is centred together.
-            Const LOGO As Integer = 30, LOGO_GAP As Integer = 8
-            Dim logoImg As Image = BrandLogo.Image(64)
-            Dim blockW As Single = szCompany.Width + If(logoImg IsNot Nothing, LOGO + LOGO_GAP, 0)
-            Dim nameX As Single = centerX - blockW / 2
+            Const LOGO As Integer = 44, LOGO_GAP As Integer = 12
+            Dim x As Single = bounds.Left
+            Dim logoImg As Image = BrandLogo.Image(96)
             If logoImg IsNot Nothing Then
                 Dim oldMode = g.InterpolationMode
                 g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
-                g.DrawImage(logoImg, New RectangleF(nameX, y + (szCompany.Height - LOGO) / 2.0F, LOGO, LOGO))
+                g.DrawImage(logoImg, New RectangleF(x, y, LOGO, LOGO))
                 g.InterpolationMode = oldMode
-                nameX += LOGO + LOGO_GAP
+                x += LOGO + LOGO_GAP
             End If
-            DrawInk(g, _company, fCompany, Ink, nameX, y)
-            y += 36
 
-            ' Report title — centered
-            Dim fTitle As Font = Theme.GetFont(ReportFont, 13, FontStyle.Bold)
-            Dim titleText As String = _doc.Title.ToUpper()
+            ' Right block first, so the store block knows how wide it may run.
+            Dim fTitle As Font = Theme.GetFont(ReportFont, 15, FontStyle.Bold)
+            Dim fPeriod As Font = Theme.GetFont(ReportFont, 9)
+            Dim titleText As String = _doc.Title
             Dim szTitle = g.MeasureString(titleText, fTitle)
-            DrawInk(g, titleText, fTitle, Ink, centerX - szTitle.Width / 2, y)
-            y += 26
-
-            ' Period — centered, italic
+            DrawInk(g, titleText, fTitle, Accent, bounds.Right - szTitle.Width, y - 2)
+            Dim rightH As Single = szTitle.Height
             If _doc.PeriodValue <> "" Then
-                Dim periodText As String = _doc.PeriodLabel & ":  " & _doc.PeriodValue
-                Dim fPeriod As Font = Theme.GetFont(ReportFont, 10, FontStyle.Italic)
-                Dim szPeriod = g.MeasureString(periodText, fPeriod)
-                DrawInk(g, periodText, fPeriod, InkMuted, centerX - szPeriod.Width / 2, y)
-                y += 26
+                Dim periodText As String = _doc.PeriodLabel & ": " & _doc.PeriodValue
+                Dim szP = g.MeasureString(periodText, fPeriod)
+                DrawInk(g, periodText, fPeriod, InkMuted, bounds.Right - szP.Width, y + szTitle.Height - 4)
+                rightH += szP.Height
             End If
+            Dim leftW As Single = Math.Max(120.0F, bounds.Right - szTitle.Width - 24 - x)
 
-            Return y + 16
+            ' Store name, then address / contact / TIN in small muted type.
+            Dim fCompany As Font = Theme.GetFont(ReportFont, 14, FontStyle.Bold)
+            Dim fDetail As Font = Theme.GetFont(ReportFont, 8)
+            Using br As New SolidBrush(Ink), sf As New StringFormat(StringFormatFlags.NoWrap) With {.Trimming = StringTrimming.EllipsisCharacter}
+                g.DrawString(_company, fCompany, br, New RectangleF(x, y, leftW, 26), sf)
+            End Using
+            Dim ly As Single = y + 25
+            For Each detail In StoreDetails()
+                Using br As New SolidBrush(InkMuted), sf As New StringFormat(StringFormatFlags.NoWrap) With {.Trimming = StringTrimming.EllipsisCharacter}
+                    g.DrawString(detail, fDetail, br, New RectangleF(x, ly, leftW, 16), sf)
+                End Using
+                ly += 14
+            Next
+
+            Dim used As Single = Math.Max(Math.Max(LOGO, ly - y), rightH)
+            Return y + CInt(Math.Ceiling(used)) + 12
         End Function
 
+        ' Address, contact and TIN from Store Settings; blank ones are skipped.
+        Private Shared Function StoreDetails() As List(Of String)
+            Dim list As New List(Of String)
+            Try
+                If StoreSettings.StoreAddress <> "" Then list.Add(StoreSettings.StoreAddress)
+                If StoreSettings.StoreContact <> "" Then list.Add(StoreSettings.StoreContact)
+                If StoreSettings.StoreTin <> "" Then list.Add("VAT REG TIN: " & StoreSettings.StoreTin)
+            Catch
+            End Try
+            Return list
+        End Function
+
+        ' Pages 2+: a slim running head - report title left, store right.
         Private Function DrawContinuationHeader(g As Graphics, bounds As Rectangle, startY As Integer) As Integer
             Dim y As Integer = startY
-            Dim f As Font = Theme.GetFont(ReportFont, 11, FontStyle.Bold Or FontStyle.Italic)
-                DrawInk(g, _doc.Title & "  (continued)", f, Ink, bounds.Left, y)
-            y += 28
-            Return y
+            Dim f As Font = Theme.GetFont(ReportFont, 10, FontStyle.Bold)
+            DrawInk(g, _doc.Title & "  (continued)", f, Accent, bounds.Left, y)
+            Dim fc As Font = Theme.GetFont(ReportFont, 8.5F)
+            Dim sz = g.MeasureString(_company, fc)
+            DrawInk(g, _company, fc, InkMuted, bounds.Right - sz.Width, y + 2)
+            Return y + 24
         End Function
 
         Private Sub DrawFooter(g As Graphics, bounds As Rectangle, pageNo As Integer)
             Using rule As New Pen(RuleLight, 0.75F)
                 g.DrawLine(rule, bounds.Left, bounds.Bottom + 4, bounds.Right, bounds.Bottom + 4)
             End Using
-            Dim f As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Italic)
+            Dim f As Font = Theme.GetFont(ReportFont, 8.5F, FontStyle.Regular)
             ' Left: when and by whom the report was made; right: the page.
             DrawInk(g, GeneratedText(), f, InkFaint, bounds.Left, bounds.Bottom + 12)
             Dim footerText As String = "Page " & pageNo.ToString()
@@ -398,10 +429,11 @@ Public Class ReportPrinter
                     ' nothing to draw
 
                 Case RowKind.SectionHeader
-                    Dim f As Font = Theme.GetFont(ReportFont, 10.5F, FontStyle.Bold)
-                        DrawInk(g, row.Label.ToUpper(), f, Ink, left, y)
-                    Using rule As New Pen(RuleMedium, 0.75F)
-                        g.DrawLine(rule, left, y + 22, right, y + 22)
+                    ' Accent caps heading over a light rule.
+                    Dim f As Font = Theme.GetFont(ReportFont, 9.5F, FontStyle.Bold)
+                    DrawInk(g, row.Label.ToUpper(), f, Accent, left, y + 2)
+                    Using rule As New Pen(RuleLight, 0.75F)
+                        g.DrawLine(rule, left, y + 23, right, y + 23)
                     End Using
 
                 Case RowKind.TwoColHeader
@@ -452,15 +484,16 @@ Public Class ReportPrinter
                         DrawInk(g, row.Col2, f, Ink, right - sz.Width, y)
 
                 Case RowKind.HighlightRow
+                    ' The grand total: a light band, then the accounting double rule.
                     Dim valStyle As FontStyle = If(row.IsNegative, FontStyle.Bold Or FontStyle.Italic, FontStyle.Bold)
-                    Using rule As New Pen(Ink, 1.0F)
-                        g.DrawLine(rule, left, y - 10, right, y - 10)
+                    Using br As New SolidBrush(Band)
+                        g.FillRectangle(br, left, y - 8, right - left, 34)
                     End Using
-                    Dim fLabel As Font = Theme.GetFont(ReportFont, 12.5F, FontStyle.Bold)
-                    DrawInk(g, row.Label, fLabel, Ink, left, y)
-                    Dim fValue As Font = Theme.GetFont(ReportFont, 13.5F, valStyle)
+                    Dim fLabel As Font = Theme.GetFont(ReportFont, 11.5F, FontStyle.Bold)
+                    DrawInk(g, row.Label, fLabel, Ink, left + 8, y)
+                    Dim fValue As Font = Theme.GetFont(ReportFont, 13, valStyle)
                     Dim szValue = g.MeasureString(row.Col1, fValue)
-                    DrawInk(g, row.Col1, fValue, Ink, right - szValue.Width, y - 2)
+                    DrawInk(g, row.Col1, fValue, Ink, right - 8 - szValue.Width, y - 2)
                     ' classic accounting double-rule beneath a grand total
                     Using rule As New Pen(Ink, 1.0F)
                         g.DrawLine(rule, left, y + 28, right, y + 28)
@@ -509,6 +542,9 @@ Public Class ReportPrinter
                     End Using
 
                 Case RowKind.TableTotal
+                    Using br As New SolidBrush(Band)
+                        g.FillRectangle(br, left, y + 2, right - left, 26)
+                    End Using
                     Using rule As New Pen(RuleMedium, 0.75F)
                         g.DrawLine(rule, left, y + 2, right, y + 2)
                     End Using
@@ -530,10 +566,11 @@ Public Class ReportPrinter
                     If g.MeasureString(captions(i), probe).Width > colW Then size = 7.5F : Exit For
                 Next
             Dim f As Font = Theme.GetFont(ReportFont, size, FontStyle.Bold)
-                DrawCells(g, captions, f, InkMuted, left, y + 4, w)
-            Using rule As New Pen(RuleMedium, 0.75F)
-                g.DrawLine(rule, left, y + 22, left + w, y + 22)
+            ' Captions on a light band, as a modern table head.
+            Using br As New SolidBrush(Band)
+                g.FillRectangle(br, left, y, w, 23)
             End Using
+            DrawCells(g, captions, f, InkMuted, left, y + 4, w)
         End Sub
 
         ' One line of table cells: each column gets its weighted share of the

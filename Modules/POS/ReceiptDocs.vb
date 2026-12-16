@@ -163,31 +163,36 @@ Public Module ReceiptDocs
         If StoreSettings.StoreTin <> "" Then
             lines.Add(New ReceiptPrinter.RLine("VAT REG TIN: " & StoreSettings.StoreTin, , ReceiptPrinter.LineStyle.Muted))
         End If
+        ' Solid rules frame the document title (Dec 2026 refresh).
         lines.Add(ReceiptPrinter.Spacer())
         lines.Add(ReceiptPrinter.DoubleDivider())
         lines.Add(ReceiptPrinter.Center(StoreSettings.StoreTagline.ToUpperInvariant()))
         lines.Add(ReceiptPrinter.DoubleDivider())
 
         ' ── Receipt details ──────────────────────────────────────────────────
-        lines.Add(New ReceiptPrinter.RLine("Receipt No:", r.SaleNo))
-        lines.Add(New ReceiptPrinter.RLine("Date:", r.At.ToString("MMM dd, yyyy")))
-        lines.Add(New ReceiptPrinter.RLine("Time:", r.At.ToString("hh:mm:ss tt")))
-        lines.Add(New ReceiptPrinter.RLine("Cashier:", r.Cashier))
-        lines.Add(New ReceiptPrinter.RLine("Register:", "01"))
+        ' Date and time on one line; the receipt number in bold, since the
+        ' Returns screen looks a sale up by it.
+        lines.Add(New ReceiptPrinter.RLine("Receipt No.", r.SaleNo, ReceiptPrinter.LineStyle.Bold))
+        lines.Add(New ReceiptPrinter.RLine("Date", r.At.ToString("MMM d, yyyy  h:mm tt")))
+        lines.Add(New ReceiptPrinter.RLine("Cashier", r.Cashier))
+        lines.Add(New ReceiptPrinter.RLine("Register", "01"))
         lines.Add(ReceiptPrinter.Divider())
 
         ' ── Items ────────────────────────────────────────────────────────────
+        ' Name on its own line, then "qty x price" small with the line amount.
         lines.Add(New ReceiptPrinter.RLine("ITEM", "AMOUNT", ReceiptPrinter.LineStyle.Bold))
         lines.Add(ReceiptPrinter.Divider())
         Dim units As Integer = 0
         For Each it In r.Lines
             lines.Add(New ReceiptPrinter.RLine(it.name))
-            lines.Add(New ReceiptPrinter.RLine("   " & it.qty.ToString() & " x " & money(it.price), money(it.line)))
+            lines.Add(New ReceiptPrinter.RLine(it.qty.ToString() & " x " & money(it.price), money(it.line),
+                                               ReceiptPrinter.LineStyle.Detail))
             units += it.qty
         Next
         lines.Add(ReceiptPrinter.Divider())
         lines.Add(New ReceiptPrinter.RLine(r.Lines.Count & If(r.Lines.Count = 1, " item", " items") &
-                                           ", " & units & If(units = 1, " unit", " units")))
+                                           "  ·  " & units & If(units = 1, " unit", " units"), ,
+                                           ReceiptPrinter.LineStyle.Detail))
         lines.Add(New ReceiptPrinter.RLine("Subtotal", money(r.Subtotal)))
         If r.Discount > 0 Then
             ' Senior/PWD keeps its statutory line, so older exempt sales still
@@ -218,41 +223,41 @@ Public Module ReceiptDocs
         Dim payName As String = If(String.IsNullOrEmpty(r.PayName), "Payment", r.PayName)
         If r.IsCash Then
             lines.Add(New ReceiptPrinter.RLine(payName & " Tendered", money(r.Tendered)))
-            lines.Add(New ReceiptPrinter.RLine("CHANGE", money(r.Change), ReceiptPrinter.LineStyle.Bold))
+            lines.Add(New ReceiptPrinter.RLine("Change", money(r.Change), ReceiptPrinter.LineStyle.Bold))
         Else
-            lines.Add(New ReceiptPrinter.RLine(payName, money(r.Total)))
+            lines.Add(New ReceiptPrinter.RLine("Paid by " & payName, money(r.Total)))
         End If
         If Not String.IsNullOrEmpty(r.ChequeAcct) Then
-            lines.Add(New ReceiptPrinter.RLine("Account Name:", r.ChequeAcct))
-            lines.Add(New ReceiptPrinter.RLine("Check No:", r.RefNo))
+            lines.Add(New ReceiptPrinter.RLine("Account Name", r.ChequeAcct, ReceiptPrinter.LineStyle.Detail))
+            lines.Add(New ReceiptPrinter.RLine("Check No.", r.RefNo, ReceiptPrinter.LineStyle.Detail))
         ElseIf Not String.IsNullOrEmpty(r.RefNo) Then
-            lines.Add(New ReceiptPrinter.RLine("Ref No:", r.RefNo))
+            lines.Add(New ReceiptPrinter.RLine("Ref No.", r.RefNo, ReceiptPrinter.LineStyle.Detail))
         End If
         lines.Add(ReceiptPrinter.Divider())
 
         ' ── Rest of the BIR breakdown ────────────────────────────────────────
         ' VATable Sales and VAT print above TOTAL; BIR also wants the exempt
-        ' and zero-rated figures shown, so they stay here.
-        lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(If(r.VatExempt, r.NetSales, 0D))))
-        lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D)))
+        ' and zero-rated figures shown, so they stay here, in small type.
+        lines.Add(New ReceiptPrinter.RLine("VAT-Exempt Sales", money(If(r.VatExempt, r.NetSales, 0D)), ReceiptPrinter.LineStyle.Detail))
+        lines.Add(New ReceiptPrinter.RLine("Zero-Rated Sales", money(0D), ReceiptPrinter.LineStyle.Detail))
         lines.Add(ReceiptPrinter.Divider())
 
         ' ── Customer ─────────────────────────────────────────────────────────
         ' The cardholder name and ID must appear for the discount to be
         ' claimable, so they print on every exempt sale.
         If r.VatExempt Then
-            lines.Add(New ReceiptPrinter.RLine(r.DiscType & " Name:", r.ExemptName))
-            lines.Add(New ReceiptPrinter.RLine(r.DiscType & " ID No:", r.ExemptId))
-            lines.Add(New ReceiptPrinter.RLine("Signature:", "__________________"))
+            lines.Add(New ReceiptPrinter.RLine(r.DiscType & " Name", r.ExemptName))
+            lines.Add(New ReceiptPrinter.RLine(r.DiscType & " ID No.", r.ExemptId))
+            lines.Add(New ReceiptPrinter.RLine("Signature", "______________________"))
         Else
-            lines.Add(New ReceiptPrinter.RLine("Sold to:", "__________________"))
-            lines.Add(New ReceiptPrinter.RLine("Address:", "__________________"))
-            lines.Add(New ReceiptPrinter.RLine("TIN:", "__________________"))
+            lines.Add(New ReceiptPrinter.RLine("Sold to", "______________________"))
+            lines.Add(New ReceiptPrinter.RLine("Address", "______________________"))
+            lines.Add(New ReceiptPrinter.RLine("TIN", "______________________"))
         End If
 
         ' ── Footer ───────────────────────────────────────────────────────────
         lines.Add(ReceiptPrinter.Spacer())
-        lines.Add(ReceiptPrinter.Center("THANK YOU FOR SHOPPING!"))
+        lines.Add(ReceiptPrinter.Center("Thank you for shopping!"))
         lines.Add(New ReceiptPrinter.RLine("Please keep this receipt for returns and exchanges.", ,
                                            ReceiptPrinter.LineStyle.Muted))
         Return lines

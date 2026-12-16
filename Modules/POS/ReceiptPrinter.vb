@@ -39,6 +39,7 @@ Public Module ReceiptPrinter
         Center          ' centred body text
         DoubleDivider   ' ========== rule
         Barcode         ' Code 128 barcode of .Right (or .Left) + its text
+        Detail          ' small left text (e.g. "2 x 850.00"), normal value right
     End Enum
 
     Public Class RLine
@@ -363,11 +364,16 @@ Public Module ReceiptPrinter
     Private Function Render(g As Graphics, doc As SlipDoc, x0 As Single, w As Single,
                             draw As Boolean, devPerUnit As Single,
                             Optional topY As Single = PAD_Y) As Single
-        Dim fBody As Font = Theme.Mono(8.0F)
-        Dim fBold As Font = Theme.Mono(8.0F, FontStyle.Bold)
-        Dim fSmall As Font = Theme.Mono(7.0F)
-        Dim fStore As Font = Theme.Mono(12.0F, FontStyle.Bold)
-        Dim fTotal As Font = Theme.Mono(11.0F, FontStyle.Bold)
+        ' Segoe UI rather than a typewriter face (Dec 2026 refresh): amounts
+        ' are right-aligned by the layout, so columns stay straight without
+        ' monospace, and the slip reads like a modern POS receipt. Still black
+        ' only - a thermal head cannot print grey.
+        Const RFONT As String = "Segoe UI"
+        Dim fBody As Font = Theme.GetFont(RFONT, 8.0F)
+        Dim fBold As Font = Theme.GetFont(RFONT, 8.0F, FontStyle.Bold)
+        Dim fSmall As Font = Theme.GetFont(RFONT, 7.0F)
+        Dim fStore As Font = Theme.GetFont(RFONT, 13.0F, FontStyle.Bold)
+        Dim fTotal As Font = Theme.GetFont(RFONT, 13.0F, FontStyle.Bold)
         Using inkBr As New SolidBrush(InkColor)
 
             Dim y As Single = topY
@@ -405,18 +411,19 @@ Public Module ReceiptPrinter
                     Return h
                 End Function
 
-            ' A rule typed out of characters, like a receipt printer prints it.
+            ' Drawn rules: "-" a fine dashed line between groups, "=" a solid
+            ' line that frames the header and the TOTAL.
             Dim rule As Func(Of Char, Single) =
                 Function(ch As Char) As Single
+                    Dim gap As Single = bodyH * 0.7F
                     If draw Then
-                        Dim probe As String = New String(ch, 20)
-                        Dim cw As Single = g.MeasureString(probe, fBody, PointF.Empty,
-                                                           StringFormat.GenericTypographic).Width / 20.0F
-                        Dim n As Integer = Math.Max(4, CInt(Math.Floor(w / Math.Max(1.0F, cw))))
-                        Dim sf As New StringFormat(StringFormat.GenericTypographic) With {.Alignment = StringAlignment.Center}
-                        g.DrawString(New String(ch, n), fBody, inkBr, New RectangleF(x0 - 2, y, w + 4, bodyH + 1), sf)
+                        Dim ly As Single = y + gap / 2.0F
+                        Using pen As New Pen(InkColor, If(ch = "="c, 1.2F, 0.6F))
+                            If ch <> "="c Then pen.DashPattern = {3.0F, 2.5F}
+                            g.DrawLine(pen, x0, ly, x0 + w, ly)
+                        End Using
                     End If
-                    Return bodyH
+                    Return gap
                 End Function
 
             ' ── auto header for slips that do not carry their own ───────────
@@ -448,7 +455,20 @@ Public Module ReceiptPrinter
                     Case LineStyle.Muted
                         y += centred(ln.Left, fSmall)
                     Case LineStyle.Center
-                        y += centred(ln.Left, fBody)
+                        y += centred(ln.Left, fBold)
+                    Case LineStyle.Detail
+                        ' Small left text under an item; the amount stays body size.
+                        If ln.Right = "" Then
+                            y += wrapped(ln.Left, fSmall)
+                        Else
+                            Dim h As Single = Math.Max(fSmall.GetHeight(g), fBody.GetHeight(g))
+                            If draw Then
+                                g.DrawString(ln.Left, fSmall, inkBr, New RectangleF(x0, y + (h - fSmall.GetHeight(g)) * 0.8F, w * 0.6F, h + 1))
+                                Dim rf As New StringFormat With {.Alignment = StringAlignment.Far}
+                                g.DrawString(ln.Right, fBody, inkBr, New RectangleF(x0, y, w, h + 1), rf)
+                            End If
+                            y += h
+                        End If
                     Case LineStyle.Spacer
                         y += bodyH * 0.5F
                     Case LineStyle.Divider
@@ -459,9 +479,9 @@ Public Module ReceiptPrinter
                         y += 2
                         y += wrapped(ln.Left.ToUpperInvariant(), fBold)
                     Case LineStyle.Total
-                        y += 2
+                        y += 4
                         y += pair(ln.Left, ln.Right, fTotal)
-                        y += 2
+                        y += 4
                     Case LineStyle.Barcode
                         Dim data As String = If(ln.Right <> "", ln.Right, ln.Left)
                         y += 4
