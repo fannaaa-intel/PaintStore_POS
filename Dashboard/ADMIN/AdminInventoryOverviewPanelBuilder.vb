@@ -226,7 +226,9 @@ Public Class AdminInventoryOverviewPanelBuilder
                     "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements), " &
                     "(SELECT COUNT(*) FROM purchase_requests WHERE status = 'Pending'), " &
                     "(SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
-                    "(SELECT COALESCE(MAX(po_id),0) FROM purchase_orders))", conn)
+                    "(SELECT COALESCE(MAX(po_id),0) FROM purchase_orders), " &
+                    "(SELECT COALESCE(SUM(TO_DAYS(expected_date)),0) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
+                    "(SELECT COUNT(*) FROM po_items pi JOIN purchase_orders po ON po.po_id = pi.po_id WHERE po.status IN ('Ordered','Partially Received')))", conn)
                     Return LiveKit.SigText(cmd.ExecuteScalar())
                 End Using
             End Using

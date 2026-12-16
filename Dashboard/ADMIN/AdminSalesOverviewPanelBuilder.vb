@@ -345,6 +345,26 @@ Public Class AdminSalesOverviewPanelBuilder
         Render()
     End Sub
 
+    ' Opened from another screen (Financial Reports' tiles) already filtered:
+    ' a date range, optionally only refunded / returned sales, optionally one
+    ' cashier.
+    Public Shared Sub OpenFiltered(container As Panel, fromD As Date, toD As Date,
+                                   Optional anyRefund As Boolean = False,
+                                   Optional cashierId As Integer = 0)
+        _container = container
+        _searchQuery = ""
+        _cashierId = 0
+        _statusFilter = If(anyRefund, ANY_REFUND, ALL_STATUS)
+        _fromDate = fromD.Date
+        _toDate = toD.Date
+        _currentPage = 0
+        ComputePageSize()
+        LoadFilterOptions()
+        If cashierId > 0 AndAlso _cashiers.Any(Function(c) c.UserId = cashierId) Then _cashierId = cashierId
+        LoadPage()
+        Render()
+    End Sub
+
     ' A page that cannot fit on screen defeats the pager, so size the page to
     ' the viewport rather than paging 50 rows into a much smaller area.
     Private Shared Sub ComputePageSize()

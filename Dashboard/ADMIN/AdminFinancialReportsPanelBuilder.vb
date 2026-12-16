@@ -26,6 +26,13 @@ Imports MySql.Data.MySqlClient
 '
 '  "To" is applied as an exclusive upper bound (AddDays(1)) so same-day rows
 '  are never dropped — same convention as the other ADMIN panels.
+'
+'  Dec 2026: Total VAT is after refunds (the refunded share of each sale's
+'  VAT comes off, the Ledger's split) and Transactions counts the sales that
+'  kept money, like the Sales Overview. A "Waiting on you" strip sits under
+'  the figures (refunds -> Sales Overview filtered, drawers short / over,
+'  this period's summary not saved or printed yet -> the PDF preview) and a
+'  30 s live check redraws the page when the figures changed.
 ' =============================================================================
 Public Class AdminFinancialReportsPanelBuilder
 
@@ -73,6 +80,18 @@ Public Class AdminFinancialReportsPanelBuilder
     Private Shared _openCommitted As Decimal    ' Open POs: committed, not yet received
     Private Shared _poCost As Decimal
     Private Shared _methods As New List(Of MethodRow)
+
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    Private Shared _refundN As Integer
+    Private Shared _diffN As Integer
+    Private Shared _diffWorst As Decimal
+    Private Shared _diffUserId As Integer
+    Private Shared _diffName As String = ""
+    Private Shared _diffDay As Date
+    Private Shared _exported As Boolean
+    Private Shared _signature As String = ""
+    Private Shared _liveTimer As Timer
+    Private Const LIVE_MS As Integer = 30000
     Private Shared _days As New List(Of DayRow)
 
     Private Shared ReadOnly Property NetSales As Decimal
@@ -114,6 +133,7 @@ Public Class AdminFinancialReportsPanelBuilder
     Private Shared Sub LoadAll()
         _gross = 0D : _vat = 0D : _discounts = 0D : _refunds = 0D
         _txCount = 0 : _poCount = 0 : _poCost = 0D : _openCommitted = 0D
+        _refundN = 0 : _signature = ""
         _methods.Clear()
         _days.Clear()
 
@@ -125,10 +145,13 @@ Public Class AdminFinancialReportsPanelBuilder
                 ' 'Refunded' sales stay in GROSS because refunds are deducted on
                 ' their own line (NetSales); dropping them too counted the same
                 ' refund twice.
+                ' Transactions = sales that kept money (not fully refunded),
+                ' the Sales Overview's count. VAT starts as every sale's VAT;
+                ' the VAT inside the period's refunds comes off below.
                 Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) AS n, " &
+                    "SELECT COALESCE(SUM(status IN ('Completed','Partially Refunded')),0) AS n, " &
                     "COALESCE(SUM(total),0) AS gross, " &
-                    "COALESCE(SUM(vat_amount),0) AS vat, " &
+                    "COALESCE(SUM(CASE WHEN vat_amount <= 0 THEN ROUND(total*12/112,2) ELSE vat_amount END),0) AS vat, " &
                     "COALESCE(SUM(discount_amount),0) AS disc " &
                     "FROM sales " &
                     "WHERE status IN ('Completed','Partially Refunded','Refunded') " &
@@ -150,6 +173,21 @@ Public Class AdminFinancialReportsPanelBuilder
                     "WHERE return_datetime >= @fromD AND return_datetime < @toD", conn)
                     AddRangeParams(cmd)
                     _refunds = SafeDec(cmd.ExecuteScalar())
+                End Using
+                ' Output VAT given back with those refunds (AccountantLedger-
+                ' PanelBuilder.ReturnVat, the split the Ledger posts).
+                Dim returnTax = AccountantLedgerPanelBuilder.ReturnVat(conn)
+                Using cmd As New MySqlCommand(
+                    "SELECT return_id FROM returns WHERE return_datetime >= @fromD AND return_datetime < @toD", conn)
+                    AddRangeParams(cmd)
+                    Using rdr = cmd.ExecuteReader()
+                        While rdr.Read()
+                            Dim tax As Decimal = 0D
+                            returnTax.TryGetValue(Convert.ToInt32(rdr("return_id")), tax)
+                            _vat -= tax
+                            _refundN += 1
+                        End While
+                    End Using
                 End Using
 
                 ' ── Sales by payment method ───────────────────────────────────
@@ -201,11 +239,159 @@ Public Class AdminFinancialReportsPanelBuilder
                 _poCount = receipts.Count
                 _poCost = receipts.Sum(Function(r) r.Value)
                 _openCommitted = PurchaseCost.OpenCommitted(conn)
+
+                LoadWaiting(conn)
+                _signature = LoadSignature(conn)
             End Using
         Catch ex As Exception
             AppModal.Show("Could not build the financial report: " & ErrorLog.ForUser(ex),
                           "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
+    End Sub
+
+    ' Drawers counted short or over at shift close, and whether this period's
+    ' summary has been saved or printed (both log REPORT_EXPORT).
+    Private Shared Sub LoadWaiting(conn As MySqlConnection)
+        _diffN = 0 : _diffWorst = 0D : _diffUserId = 0 : _diffName = "" : _exported = False
+        Using cmd As New MySqlCommand(
+            "SELECT sh.user_id, COALESCE(u.full_name,'') AS fname, sh.variance, sh.ended_at, COUNT(*) OVER () AS n " &
+            "FROM shifts sh LEFT JOIN users u ON u.user_id = sh.user_id " &
+            "WHERE sh.ended_at >= @fromD AND sh.ended_at < @toD " &
+            "AND sh.variance IS NOT NULL AND ABS(sh.variance) >= 0.01 " &
+            "ORDER BY ABS(sh.variance) DESC, sh.ended_at DESC LIMIT 1", conn)
+            AddRangeParams(cmd)
+            Using rdr = cmd.ExecuteReader()
+                If rdr.Read() Then
+                    _diffN = SafeInt(rdr("n"))
+                    _diffUserId = SafeInt(rdr("user_id"))
+                    _diffName = SafeStr(rdr("fname"))
+                    _diffWorst = SafeDec(rdr("variance"))
+                    _diffDay = Convert.ToDateTime(rdr("ended_at")).Date
+                End If
+            End Using
+        End Using
+        Using cmd As New MySqlCommand(
+            "SELECT COUNT(*) FROM activity_logs WHERE action = 'REPORT_EXPORT' AND details LIKE @d", conn)
+            cmd.Parameters.AddWithValue("@d", "Financial Summary (%) - " & RangeLabel())
+            _exported = SafeInt(cmd.ExecuteScalar()) > 0
+        End Using
+    End Sub
+
+    Private Shared Function LoadSignature(conn As MySqlConnection) As String
+        Using cmd As New MySqlCommand(
+            "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM sales), (SELECT COALESCE(MAX(sale_id),0) FROM sales), " &
+            "(SELECT COUNT(*) FROM sales WHERE status IN ('Completed','Partially Refunded','Refunded')), " &
+            "(SELECT COUNT(*) FROM returns), (SELECT COALESCE(MAX(return_id),0) FROM returns), " &
+            "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements WHERE reference_type = 'receive'), " &
+            "(SELECT COUNT(*) FROM purchase_orders), (SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
+            "(SELECT COUNT(*) FROM shifts WHERE ended_at IS NOT NULL), " &
+            "(SELECT COUNT(*) FROM activity_logs WHERE action = 'REPORT_EXPORT'))", conn)
+            Return LiveKit.SigText(cmd.ExecuteScalar())
+        End Using
+    End Function
+
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Return LoadSignature(conn)
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminFinancialReports LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    ' Every 30 s: redraw when the figures changed, keeping the scroll place.
+    Private Shared Sub StartLive(root As Panel)
+        StopLive()
+        If _signature = "" Then Return
+        Dim container As Panel = _container
+        Dim seen As String = _signature
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        _liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If root.IsDisposed OrElse container.IsDisposed OrElse Not container.Contains(root) Then
+                    t.Stop()
+                    Return
+                End If
+                If LiveKit.WindowIdle(container) Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = seen Then Return
+                t.Stop()
+                Dim y As Integer = -root.AutoScrollPosition.Y
+                LoadAll()
+                Render()
+                Dim fresh = TryCast(If(container.Controls.Count > 0, container.Controls(0), Nothing), Panel)
+                If fresh IsNot Nothing AndAlso y > 0 Then fresh.AutoScrollPosition = New Point(0, y)
+                Toast.Info(container, "The figures changed - report updated.")
+            End Sub
+        t.Start()
+    End Sub
+
+    Public Shared Sub StopLive()
+        If _liveTimer IsNot Nothing Then
+            _liveTimer.Stop()
+            _liveTimer.Dispose()
+            _liveTimer = Nothing
+        End If
+    End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Function BuildWaitingRow() As Panel
+        Dim refunds As Card
+        If _refundN = 0 Then
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Warning, "No refunds",
+                "Nothing returned in this period", False, Sub() OpenSales(False, 0))
+        Else
+            refunds = LiveKit.WaitTile(Icons.Returns, Tone.Warning,
+                _refundN & If(_refundN = 1, " refund", " refunds") & "  " & ChrW(183) & "  " & Money(_refunds),
+                "Click to see the refunded sales", True, Sub() OpenSales(True, 0))
+        End If
+
+        Dim drawer As Card
+        If _diffN = 0 Then
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Info, "Drawers balanced",
+                "No shift closed short or over", False, Sub() OpenSales(False, 0))
+        Else
+            drawer = LiveKit.WaitTile(Icons.Calculator, Tone.Info,
+                _diffN & If(_diffN = 1, " drawer", " drawers") & " short or over",
+                "Largest: " & _diffName.Split(" "c)(0) & " " & If(_diffWorst < 0, "short ", "over ") &
+                Money(Math.Abs(_diffWorst)) & " on " & _diffDay.ToString("MMM d"), True,
+                Sub() OpenSales(False, _diffUserId, _diffDay))
+        End If
+
+        Dim export As Card
+        If _exported Then
+            export = LiveKit.WaitTile(Icons.Page, Tone.Brand, "Summary saved for this period",
+                "Saved or printed - click to do it again", False,
+                Sub() ExportReport(ReportPrinter.PreviewAction.SavePdf))
+        Else
+            export = LiveKit.WaitTile(Icons.Page, Tone.Brand, "Summary not saved yet",
+                "Click to save this period as a PDF", True,
+                Sub() ExportReport(ReportPrinter.PreviewAction.SavePdf))
+        End If
+
+        Dim wrap As New Panel With {
+            .Dock = DockStyle.Top, .Height = LiveKit.TileH + Card.Inset * 2, .BackColor = MintBg,
+            .Padding = New Padding(0)}
+        wrap.Controls.Add(LiveKit.WaitRow({refunds, drawer, export}))
+        Return wrap
+    End Function
+
+    ' The Sales Overview, filtered to the same dates (and refunds / one cashier's day).
+    Private Shared Sub OpenSales(anyRefund As Boolean, cashierId As Integer, Optional day As Date = Nothing)
+        Dim frm = TryCast(_container?.FindForm(), ADMIN_STAFF)
+        If frm Is Nothing Then Return
+        StopLive()
+        If cashierId > 0 Then
+            frm.OpenSalesOverview(day, day, False, cashierId)
+        Else
+            frm.OpenSalesOverview(_fromDate, _toDate, anyRefund, 0)
+        End If
     End Sub
 
     Private Shared Function SafeInt(o As Object) As Integer
@@ -241,7 +427,8 @@ Public Class AdminFinancialReportsPanelBuilder
     ' =========================================================================
     Private Shared Sub Render()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ' Dispose the old page (a date change or a live redraw comes from it).
+        ScreenHost.Clear(_container)
         _container.BackColor = MintBg
 
         Dim host As New Panel With {
@@ -259,6 +446,7 @@ Public Class AdminFinancialReportsPanelBuilder
         host.Controls.Add(Spacer())
         host.Controls.Add(BuildByMethodCard())
         host.Controls.Add(Spacer())
+        host.Controls.Add(BuildWaitingRow())
         host.Controls.Add(BuildSummaryCards())
 
         Dim topRegion As Panel = BuildTopRegion()
@@ -267,6 +455,7 @@ Public Class AdminFinancialReportsPanelBuilder
         _container.Controls.Add(host)
         _container.Controls.Add(topRegion)
         _container.ResumeLayout()
+        StartLive(host)
     End Sub
 
     Private Shared Function Spacer() As Panel
@@ -373,7 +562,15 @@ Public Class AdminFinancialReportsPanelBuilder
             .BackColor = Theme.Clear
         }
 
-        filterBar.Controls.AddRange({lblFrom, boxFrom, lblTo, boxTo, lblRange})
+        ' "Live - updated" at the right end of the date row.
+        Dim live = LiveKit.LiveNote(DateTime.Now)
+        AddHandler filterBar.Resize,
+            Sub()
+                live.Location = New Point(Math.Max(lblRange.Right + 16, filterBar.Width - SIDE_PAD - live.Width),
+                                          boxTo.Top + (boxTo.Height - live.Height) \ 2)
+            End Sub
+
+        filterBar.Controls.AddRange({lblFrom, boxFrom, lblTo, boxTo, lblRange, live})
 
         region.Controls.Add(filterBar)
         region.Controls.Add(titleBar)
@@ -406,17 +603,17 @@ Public Class AdminFinancialReportsPanelBuilder
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 50))
 
         grid.Controls.Add(SummaryCard("Gross Sales", Money(_gross), MintPrimary,
-                               "completed sales in range"), 0, 0)
+                               "all sales in range, before refunds"), 0, 0)
         grid.Controls.Add(SummaryCard("Refunds", Money(_refunds), AccentRed,
                                "returns processed in range"), 1, 0)
         grid.Controls.Add(SummaryCard("Net Sales", Money(NetSales), MintDark,
                                "gross less refunds"), 2, 0)
         grid.Controls.Add(SummaryCard("Total VAT", Money(_vat), MintDeep,
-                               "tax component of sales"), 0, 1)
+                               "in net sales, after refunds"), 0, 1)
         grid.Controls.Add(SummaryCard("Total Discounts", Money(_discounts), AccentAmber,
                                "given away in range"), 1, 1)
         grid.Controls.Add(SummaryCard("Transactions", _txCount.ToString("N0"), MintDeep,
-                               "completed sale count"), 2, 1)
+                               "sales that kept money"), 2, 1)
 
         wrap.Controls.Add(grid)
         Return wrap
@@ -446,7 +643,7 @@ Public Class AdminFinancialReportsPanelBuilder
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
         Dim header As Panel = CardHeader("Sales by Payment Method",
-                                         "completed sales, grouped by method")
+                                         "all sales before refunds, grouped by method")
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
@@ -501,7 +698,7 @@ Public Class AdminFinancialReportsPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As Panel = CardHeader("Sales by Day", "newest first")
+        Dim header As Panel = CardHeader("Sales by Day", "before refunds, newest first")
         Dim bottomPad As New Panel With {
             .Dock = DockStyle.Bottom, .Height = PAD_BOTTOM, .BackColor = Theme.Clear
         }
@@ -734,7 +931,7 @@ Public Class AdminFinancialReportsPanelBuilder
             doc.Rows.Add(ReportPrinter.Spacer())
             doc.Rows.Add(ReportPrinter.Data("Total VAT", Money(_vat)))
             doc.Rows.Add(ReportPrinter.Data("Total Discounts", Money(_discounts)))
-            doc.Rows.Add(ReportPrinter.Data("Completed Transactions", _txCount.ToString("N0")))
+            doc.Rows.Add(ReportPrinter.Data("Transactions (kept money)", _txCount.ToString("N0")))
             doc.Rows.Add(ReportPrinter.Spacer())
 
             ' ── By payment method ────────────────────────────────────────────

@@ -107,6 +107,13 @@ Public Class ADMIN_STAFF
 
     ' Opens a screen through a custom loader (e.g. pre-filtered) with the
     ' same highlight / dispose / repaint steps as a menu click.
+    ' Opener for Financial Reports' "Waiting on you" tiles: the Sales
+    ' Overview already filtered to what the tile counted.
+    Public Sub OpenSalesOverview(fromD As Date, toD As Date, anyRefund As Boolean, cashierId As Integer)
+        ShowScreen(salesOverview,
+            Sub() AdminSalesOverviewPanelBuilder.OpenFiltered(MainContainer, fromD, toD, anyRefund, cashierId))
+    End Sub
+
     Private Sub ShowScreen(navButton As Button, load As Action)
         SetActive(navButton)
         MainContainer.SuspendLayout()

@@ -138,7 +138,9 @@ Public Class AdminProcurementOverviewPanelBuilder
     ' topRegion 180 + summary (140+12) + spacers 16+16 + card padding 2
     ' + colHeader 44 + pagerBar 52 + bottomPad 12
     ' Keep in step with SUMMARY_H or the table misjudges its viewport.
-    Private Shared ReadOnly CHROME_H As Integer = 474 - Theme.KpiSaved
+    ' + the Waiting strip (spelled out: a shared field set from one declared
+    ' further down reads 0).
+    Private Shared ReadOnly CHROME_H As Integer = 474 - Theme.KpiSaved + LiveKit.TileH + Card.Inset * 2 + Theme.S2
     Private Shared _pageSize As Integer = MAX_PAGE_SIZE
 
     Private Shared _container As Panel
@@ -167,6 +169,17 @@ Public Class AdminProcurementOverviewPanelBuilder
 
     Private Shared _lblPageInfo As Label
     Private Shared _btnPrev, _btnNext As Button
+
+    ' ── Waiting on you / live (Dec 2026; over all dates, any tab) ────────────
+    Private Shared _wRequests As Integer         ' purchase requests to approve
+    Private Shared _wOpenPos As Integer          ' Ordered / Partially Received
+    Private Shared _wOverdue As Integer          ' ... past their expected date
+    Private Shared _wQuotes As Integer           ' Sent quotations ending within 3 days
+    Private Shared _waitHost As Panel
+    Private Shared _liveHost As Panel
+    Private Shared _liveTimer As Timer
+    Private Shared _signature As String = ""
+    Private Const LIVE_MS As Integer = 30000
 
     ' =========================================================================
     '  ENTRY POINT
@@ -242,6 +255,155 @@ Public Class AdminProcurementOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        RefreshWaiting()
+    End Sub
+
+    ' =========================================================================
+    '  LIVE  -  every 30 s, refresh in place when orders / requests changed
+    ' =========================================================================
+    Private Shared Sub StartLive()
+        StopLive()
+        _signature = LoadSignature()
+        If _signature = "" Then Return
+        Dim container As Panel = _container
+        Dim root As Control = _waitHost
+        Dim t As New Timer With {.Interval = LIVE_MS}
+        _liveTimer = t
+        AddHandler t.Tick,
+            Sub()
+                If root Is Nothing OrElse root.IsDisposed OrElse container.IsDisposed OrElse Not container.Contains(root) Then
+                    t.Stop()
+                    Return
+                End If
+                If LiveKit.WindowIdle(container) Then Return
+                Dim now As String = LoadSignature()
+                If now = "" OrElse now = _signature Then Return
+                _signature = now
+                ReQuery(resetPage:=False)
+                Toast.Info(container, "Orders or requests changed - list updated.")
+            End Sub
+        t.Start()
+    End Sub
+
+    Public Shared Sub StopLive()
+        If _liveTimer IsNot Nothing Then
+            _liveTimer.Stop()
+            _liveTimer.Dispose()
+            _liveTimer = Nothing
+        End If
+    End Sub
+
+    Private Shared Function LoadSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM purchase_orders), (SELECT COALESCE(MAX(po_id),0) FROM purchase_orders), " &
+                    "(SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Draft','Ordered','Partially Received')), " &
+                    "(SELECT COALESCE(SUM(total_cost),0) FROM purchase_orders), " &
+                    "(SELECT COUNT(*) FROM purchase_requests), (SELECT COUNT(*) FROM purchase_requests WHERE status = 'Pending'), " &
+                    "(SELECT COUNT(*) FROM quotations), (SELECT COUNT(*) FROM quotations WHERE status = 'Sent'), " &
+                    "(SELECT COALESCE(MAX(movement_id),0) FROM stock_movements WHERE reference_type = 'receive'), " &
+                    "(SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received') AND expected_date < CURDATE()), " &
+                    "(SELECT COALESCE(SUM(TO_DAYS(expected_date)),0) FROM purchase_orders WHERE status IN ('Ordered','Partially Received')), " &
+                    "(SELECT COUNT(*) FROM quotations WHERE status = 'Sent' AND valid_until BETWEEN CURDATE() AND CURDATE() + INTERVAL 3 DAY))", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminProcurementOverview LoadSignature", ex)
+            Return ""
+        End Try
+    End Function
+
+    ' =========================================================================
+    '  WAITING ON YOU
+    ' =========================================================================
+    Private Shared Sub LoadWaiting()
+        _wRequests = 0 : _wOpenPos = 0 : _wOverdue = 0 : _wQuotes = 0
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                ' The same requests the Purchase Requests tab lists as Pending.
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM purchase_requests pr WHERE pr.status = 'Pending'" &
+                    StockRequests.PrOnly(conn, "pr"), conn)
+                    _wRequests = SafeInt(cmd.ExecuteScalar())
+                End Using
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(expected_date IS NOT NULL AND expected_date < CURDATE()),0) AS late " &
+                    "FROM purchase_orders WHERE status IN ('Ordered','Partially Received')", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            _wOpenPos = SafeInt(rdr("n"))
+                            _wOverdue = SafeInt(rdr("late"))
+                        End If
+                    End Using
+                End Using
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM quotations WHERE status = 'Sent' AND valid_until IS NOT NULL " &
+                    "AND valid_until BETWEEN CURDATE() AND CURDATE() + INTERVAL 3 DAY", conn)
+                    _wQuotes = SafeInt(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminProcurementOverview LoadWaiting", ex)
+        End Try
+    End Sub
+
+    Private Shared Function BuildWaitingRow() As Control
+        Dim req As Card
+        If _wRequests = 0 Then
+            req = LiveKit.WaitTile(Icons.Checklist, Tone.Warning, "No requests to approve",
+                "Purchase requests are all reviewed", False, Sub() GoToTab(1, "Pending"))
+        Else
+            req = LiveKit.WaitTile(Icons.Checklist, Tone.Warning,
+                _wRequests & If(_wRequests = 1, " purchase request", " purchase requests") & " to approve",
+                "Procurement can't order until you do", True, Sub() GoToTab(1, "Pending"))
+        End If
+
+        Dim late As Card
+        If _wOverdue = 0 Then
+            late = LiveKit.WaitTile(Icons.Truck, Tone.Danger, "No overdue deliveries",
+                If(_wOpenPos = 0, "No orders on the way", _wOpenPos & If(_wOpenPos = 1, " order", " orders") & " on the way, all on time"),
+                False, Sub() GoToTab(0, OPEN_PO))
+        Else
+            late = LiveKit.WaitTile(Icons.Truck, Tone.Danger,
+                _wOverdue & If(_wOverdue = 1, " delivery", " deliveries") & " overdue",
+                "Of " & _wOpenPos & " open " & If(_wOpenPos = 1, "order", "orders") & " - click to see them", True,
+                Sub() GoToTab(0, OPEN_PO))
+        End If
+
+        Dim quotes As Card
+        If _wQuotes = 0 Then
+            quotes = LiveKit.WaitTile(Icons.Document, Tone.Info, "No quotations about to expire",
+                "None ending in the next 3 days", False, Sub() GoToTab(2, "Sent"))
+        Else
+            quotes = LiveKit.WaitTile(Icons.Document, Tone.Info,
+                _wQuotes & If(_wQuotes = 1, " quotation ends", " quotations end") & " within 3 days",
+                "Sent to suppliers, not yet accepted", True, Sub() GoToTab(2, "Sent"))
+        End If
+        Return LiveKit.WaitRow({req, late, quotes})
+    End Function
+
+    Private Shared Sub GoToTab(tab As Integer, status As String)
+        If _container Is Nothing OrElse _container.IsDisposed Then Return
+        LoadProcurementOverview(_container, tab, status)
+    End Sub
+
+    ' The strip and the Live note, redrawn in place (old controls disposed).
+    Private Shared Sub RefreshWaiting()
+        LoadWaiting()
+        If _waitHost IsNot Nothing AndAlso Not _waitHost.IsDisposed Then
+            ScreenHost.Clear(_waitHost)
+            _waitHost.Controls.Add(BuildWaitingRow())
+        End If
+        If _liveHost IsNot Nothing AndAlso Not _liveHost.IsDisposed Then
+            ScreenHost.Clear(_liveHost)
+            Dim note = LiveKit.LiveNote(DateTime.Now)
+            note.Dock = DockStyle.Fill
+            _liveHost.Controls.Add(note)
+        End If
     End Sub
 
     Private Shared Sub LoadAll()
@@ -638,7 +800,7 @@ Public Class AdminProcurementOverviewPanelBuilder
     ' =========================================================================
     Private Shared Sub Render()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -687,10 +849,16 @@ Public Class AdminProcurementOverviewPanelBuilder
         Dim summary As Panel = BuildSummaryStrip()
         summary.Dock = DockStyle.Top
 
+        ' Waiting on you, under the figures.
+        _waitHost = New Panel With {
+            .Dock = DockStyle.Top, .Height = LiveKit.TileH + Card.Inset * 2 + Theme.S2, .BackColor = MintBg,
+            .Padding = New Padding(SIDE_PAD - Card.Inset, 0, SIDE_PAD - Card.Inset, Theme.S2)}
+
         Dim topRegion As Panel = BuildTopRegion()
         topRegion.Dock = DockStyle.Top
 
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(_waitHost)
         _container.Controls.Add(summary)
         _container.Controls.Add(topRegion)
 
@@ -699,6 +867,8 @@ Public Class AdminProcurementOverviewPanelBuilder
         PopulateRows()
         UpdateSummaryLabels()
         UpdatePager()
+        RefreshWaiting()
+        StartLive()
     End Sub
 
     ' =========================================================================
@@ -874,6 +1044,15 @@ Public Class AdminProcurementOverviewPanelBuilder
         filterBar.Controls.Add(lblStatus)
         filterBar.Controls.Add(boxStatus)
 
+        ' "Live - updated" at the right end of the filter row.
+        _liveHost = New Panel With {.Size = New Size(200, 18), .BackColor = Theme.Clear}
+        AddHandler filterBar.Resize,
+            Sub()
+                _liveHost.Location = New Point(Math.Max(boxStatus.Right + 16, filterBar.Width - SIDE_PAD - _liveHost.Width),
+                                               boxStatus.Top + (boxStatus.Height - _liveHost.Height) \ 2)
+            End Sub
+        filterBar.Controls.Add(_liveHost)
+
         region.Controls.Add(filterBar)
         region.Controls.Add(tabBar)
         region.Controls.Add(titleBar)
@@ -1000,7 +1179,8 @@ Public Class AdminProcurementOverviewPanelBuilder
         If _scrollHost Is Nothing Then Return
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ' Dispose the old rows (Controls.Clear alone leaked their handles).
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost
