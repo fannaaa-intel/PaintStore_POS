@@ -104,7 +104,7 @@ Public Class AdminActivityLogPanelBuilder
     Private Const MAX_PAGE_SIZE As Integer = 50
     Private Shared _pageSize As Integer = MAX_PAGE_SIZE
     Private Const SIDE_PAD As Integer = 24
-    Private Shared ReadOnly ROW_H As Integer = Theme.Dense(64, 54)
+    Private Shared ReadOnly ROW_H As Integer = Theme.Dense(58, 50)
     Private Const DAY_SEP_H As Integer = 40
     Private Const PAD_BOTTOM As Integer = 12
     Private Const SEARCH_PLACEHOLDER As String = "Search name, username, role, action…"
@@ -745,30 +745,18 @@ Public Class AdminActivityLogPanelBuilder
     End Sub
 
     ' =========================================================================
-    '  COLUMN HEADER  (must match BuildDataRow)
+    '  COLUMN HEADER  —  two columns: when, and what happened
     ' =========================================================================
-    Private Shared ReadOnly ColStops As Double() = {0.0, 0.13, 0.38, 0.65}
+    Private Const TIME_X As Integer = 30
+    Private Const ACT_X As Integer = 130
 
     Private Shared Function BuildColHeader() As Panel
         Dim hdr As New Panel With {.Height = Theme.HeaderRowH, .BackColor = Theme.N100}
-        Dim labels As Label() = {
-            PageKit.ColLabel("TIME"),
-            PageKit.ColLabel("WHO  (NAME · USERNAME · ROLE)"),
-            PageKit.ColLabel("ACTION"),
-            PageKit.ColLabel("DETAILS")
-        }
-        For Each l In labels
-            l.Top = 13
-        Next
-        hdr.Controls.AddRange(labels)
-        AddHandler hdr.Resize,
-            Sub()
-                Dim w = hdr.Width
-                labels(0).Left = 30
-                For i As Integer = 1 To labels.Length - 1
-                    labels(i).Left = CInt(w * ColStops(i))
-                Next
-            End Sub
+        Dim lTime = PageKit.ColLabel("TIME")
+        Dim lAct = PageKit.ColLabel("WHAT HAPPENED")
+        lTime.Location = New Point(TIME_X, 13)
+        lAct.Location = New Point(ACT_X, 13)
+        hdr.Controls.AddRange({lTime, lAct})
         Return hdr
     End Function
 
@@ -833,124 +821,92 @@ Public Class AdminActivityLogPanelBuilder
         Next
     End Sub
 
+    ' One entry, read as a sentence:
+    '     10:23 AM   (SA)  System Administrator signed in
+    '                      @admin · Admin · details
+    ' The action is in plain words after the name; who they are (username and
+    ' role) and any details sit quietly on the second line. Alerts carry a
+    ' small red dot and red words; everything else stays calm.
     Private Shared Function BuildDataRow(r As LogEntry, height As Integer) As Panel
         Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         Dim kind As ActionKind = KindOf(r.Action)
-        Dim sev = SeverityOf(r.Action)
+        Dim isAlert As Boolean = (kind = ActionKind.Alert)
 
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 3, p.Width - 16, height - 6), Theme.RadiusMd)
+                        e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 2, p.Width - 16, height - 4), Theme.RadiusMd)
                     End Using
                 End If
                 Using pen As New Pen(RowDivider, 1)
                     e.Graphics.DrawLine(pen, 20, p.Height - 1, p.Width - 20, p.Height - 1)
                 End Using
-                ' Accent bar: alerts and changes can be found by eye; routine
-                ' sign-ins stay quiet.
-                If sev.notable Then
-                    Using br As New SolidBrush(sev.fore)
-                        e.Graphics.FillRoundedRectangle(br, New Rectangle(18, (height - 24) \ 2, 3, 24), 2)
+                If isAlert Then
+                    Using br As New SolidBrush(Theme.Danger)
+                        e.Graphics.FillEllipse(br, 16, height \ 2 - 3, 6, 6)
                     End Using
                 End If
             End Sub
 
-        ' ── WHEN ── time, with "5m ago" under it
         Dim lblTime As New Label With {
             .Text = If(r.CreatedAt = DateTime.MinValue, "—", r.CreatedAt.ToString("h:mm tt")),
-            .Font = Theme.Semibold(10), .ForeColor = Theme.N800, .AutoSize = True, .BackColor = Theme.Clear
-        }
-        Dim lblAgo As New Label With {
-            .Text = RelativeTime(r.CreatedAt), .Font = Theme.Regular(8.5F),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        ' ── WHO ── avatar, name, @username, role chip
         Dim roleName As String = If(r.HasUser, r.RoleName, "")
-        Dim avatar As Control = RoleStyle.Avatar(If(r.HasUser, r.FullName, "System"), r.Username, roleName, 34)
-        Dim lblName As New Label With {
-            .Text = If(Not r.HasUser, "System", If(r.FullName = "", "(deleted user)", r.FullName)),
-            .Font = Theme.Semibold(10.5F), .ForeColor = If(r.HasUser, MintDark, FaintText),
+        Dim who As String = If(Not r.HasUser, "System", If(r.FullName = "", "A deleted user", r.FullName))
+        Dim avatar As Control = RoleStyle.Avatar(who, r.Username, roleName, 30)
+
+        ' Line 1: "Name" + "action in lower case".
+        Dim lblWho As New Label With {
+            .Text = who, .Font = Theme.Semibold(10.5F), .ForeColor = MintDark,
             .AutoSize = True, .BackColor = Theme.Clear
         }
-        Dim lblUser As New Label With {
-            .Text = If(r.HasUser AndAlso r.Username <> "", "@" & r.Username, "no user signed in"),
-            .Font = Theme.Regular(8.5F), .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
-        }
-        Dim chip As StatusBadge = RoleStyle.Chip(If(roleName = "", "No role", roleName))
-        chip.Visible = r.HasUser          ' "System" already says it: no chip
-
-        ' ── WHAT ── kind glyph + action words
-        Dim glyphTone As Tone = If(kind = ActionKind.Alert, Tone.Danger,
-                                If(kind = ActionKind.Change, Tone.Info, Tone.Neutral))
-        Dim glyphChar As String = If(kind = ActionKind.Alert, Icons.Warning,
-                                  If(kind = ActionKind.Change, Icons.Edit, Icons.Check))
-        Dim actGlyph As New BufferedPanel With {.Size = New Size(26, 26), .BackColor = Theme.Clear}
-        AddHandler actGlyph.Paint,
-            Sub(s, e)
-                Dim c = StatusBadge.Colors(glyphTone)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Using br As New SolidBrush(c.bg)
-                    e.Graphics.FillRoundedRectangle(br, New Rectangle(0, 0, 25, 25), Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(e.Graphics, glyphChar, Icons.IconFont(13), New Rectangle(0, 0, 26, 26), c.text,
-                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        Dim lblAction As New Label With {
-            .Text = FriendlyAction(r.Action), .Font = Theme.Semibold(10.5F),
-            .ForeColor = If(kind = ActionKind.Routine, SubText, sev.fore),
+        Dim words As String = FriendlyAction(r.Action)
+        If words.Length > 1 Then words = Char.ToLower(words(0)) & words.Substring(1)
+        Dim lblWhat As New Label With {
+            .Text = words, .Font = Theme.Regular(10.5F),
+            .ForeColor = If(isAlert, Theme.DangerText, Theme.N800),
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .BackColor = Theme.Clear
         }
 
-        Dim lblDetails As New Label With {
-            .Text = If(r.Details = "", "—", r.Details), .Font = Theme.Regular(10),
-            .ForeColor = If(r.Details = "", FaintText, Theme.N800),
-            .AutoSize = False, .AutoEllipsis = True, .Height = 20, .BackColor = Theme.Clear
+        ' Line 2: @username · Role · details (only what exists).
+        Dim parts As New List(Of String)
+        If r.HasUser AndAlso r.Username <> "" Then parts.Add("@" & r.Username)
+        If roleName <> "" Then parts.Add(roleName)
+        If r.Details <> "" Then parts.Add(r.Details)
+        If parts.Count = 0 Then parts.Add("no one signed in")
+        Dim lblSub As New Label With {
+            .Text = String.Join("  ·  ", parts), .Font = Theme.Regular(9), .ForeColor = FaintText,
+            .AutoSize = False, .AutoEllipsis = True, .Height = 17, .BackColor = Theme.Clear
         }
 
-        Dim actTip As New ToolTip With {.InitialDelay = 300}
-        AddHandler p.Disposed, Sub() actTip.Dispose()
-        actTip.SetToolTip(lblAction, FriendlyAction(r.Action) & "  (" & r.Action & ")")
-        p.Controls.AddRange({lblTime, lblAgo, avatar, lblName, lblUser, chip, actGlyph, lblAction, lblDetails})
+        p.Controls.AddRange({lblTime, avatar, lblWho, lblWhat, lblSub})
 
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                Dim twoTop As Integer = (height - (lblTime.PreferredHeight + lblAgo.PreferredHeight)) \ 2
-                lblTime.Left = 30 : lblTime.Top = twoTop
-                lblAgo.Left = 30 : lblAgo.Top = lblTime.Bottom
-
-                Dim wx As Integer = CInt(w * ColStops(1))
-                avatar.Left = wx : avatar.Top = (height - avatar.Height) \ 2
-                Dim nx As Integer = avatar.Right + 10
-                Dim nameTop As Integer = (height - (lblName.PreferredHeight + lblUser.PreferredHeight)) \ 2
-                Dim whoW As Integer = CInt(w * ColStops(2)) - nx - 12
-                Dim nameMax As Integer = Math.Max(40, whoW - chip.Width - 8)
-                TextFit.Clamp(lblName, Math.Min(lblName.PreferredWidth, nameMax))
-                lblName.Left = nx : lblName.Top = nameTop
-                lblUser.Left = nx : lblUser.Top = nameTop + lblName.Height
-                chip.Left = lblName.Right + 8 : chip.Top = lblName.Top + (lblName.Height - chip.Height) \ 2
-
-                Dim ax As Integer = CInt(w * ColStops(2))
-                actGlyph.Left = ax : actGlyph.Top = (height - actGlyph.Height) \ 2
-                lblAction.Left = actGlyph.Right + 8
-                lblAction.Top = (height - lblAction.Height) \ 2
-                lblAction.Width = Math.Max(40, CInt(w * ColStops(3)) - lblAction.Left - 12)
-
-                lblDetails.Left = CInt(w * ColStops(3))
-                lblDetails.Top = (height - lblDetails.Height) \ 2
-                lblDetails.Width = Math.Max(40, w - lblDetails.Left - 24)
+                lblTime.Location = New Point(TIME_X, (height - lblTime.Height) \ 2)
+                avatar.Location = New Point(ACT_X, (height - avatar.Height) \ 2)
+                Dim tx As Integer = avatar.Right + 12
+                Dim top1 As Integer = (height - (20 + lblSub.Height)) \ 2
+                lblWho.Location = New Point(tx, top1)
+                lblWhat.Location = New Point(lblWho.Left + lblWho.PreferredWidth + 2, top1)
+                lblWhat.Width = Math.Max(40, w - lblWhat.Left - 24)
+                lblSub.Location = New Point(tx + 1, top1 + 20)
+                lblSub.Width = Math.Max(40, w - lblSub.Left - 24)
             End Sub
 
-        ' The full details on hover: rows clamp long text with "...".
-        If r.Details <> "" Then
-            Dim tip As New ToolTip With {.InitialDelay = 300}
-            tip.SetToolTip(lblDetails, r.Details)
-            AddHandler p.Disposed, Sub() tip.Dispose()
-        End If
+        ' Hover anywhere: how long ago, and the full text when it was cut short.
+        Dim tip As New ToolTip With {.InitialDelay = 300}
+        Dim full As String = who & " " & words & If(r.Details <> "", vbCrLf & r.Details, "") &
+                             vbCrLf & RelativeTime(r.CreatedAt)
+        For Each c As Control In p.Controls
+            tip.SetToolTip(c, full)
+        Next
+        AddHandler p.Disposed, Sub() tip.Dispose()
 
         PropagateHover(p)
         Return p

@@ -981,14 +981,17 @@ Public Class AdminDashPanelBuilder
             .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim chip As StatusBadge = RoleStyle.Chip(If(role = "", "No role", role))
-        chip.Visible = entry.HasUser      ' "System" already says it: no chip
+        chip.Visible = False              ' the role reads on the grey line, as in the Activity Log
+        Dim whatWords As String = AdminActivityLogPanelBuilder.FriendlyAction(entry.Action)
+        If whatWords.Length > 1 Then whatWords = Char.ToLower(whatWords(0)) & whatWords.Substring(1)
         Dim lblWhat As New Label With {
-            .Text = AdminActivityLogPanelBuilder.FriendlyAction(entry.Action),
+            .Text = whatWords,
             .Font = Theme.Regular(10.5F),
             .ForeColor = If(sev.notable, sev.fore, Theme.N800),
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .BackColor = Theme.Clear
         }
         Dim subText As String = If(entry.HasUser AndAlso entry.Username <> "", "@" & entry.Username, "")
+        If role <> "" Then subText &= If(subText = "", "", "  ·  ") & role
         If entry.Details <> "" Then subText &= If(subText = "", "", "  ·  ") & entry.Details
         Dim lblSub As New Label With {
             .Text = subText, .Font = Theme.Regular(8.5F), .ForeColor = FaintText,
@@ -1010,7 +1013,7 @@ Public Class AdminDashPanelBuilder
                 Dim top1 As Integer = (height - (20 + lblSub.Height)) \ 2
                 lblWho.Left = x : lblWho.Top = top1 + (20 - lblWho.Height) \ 2
                 chip.Left = lblWho.Right + 6 : chip.Top = top1 + (20 - chip.Height) \ 2
-                lblWhat.Left = If(chip.Visible, chip.Right, lblWho.Right) + 8 : lblWhat.Top = top1
+                lblWhat.Left = If(chip.Visible, chip.Right + 8, lblWho.Right + 2) : lblWhat.Top = top1
                 lblWhat.Width = Math.Max(40, lblTime.Left - lblWhat.Left - 12)
                 lblSub.Left = x : lblSub.Top = top1 + 20
                 lblSub.Width = Math.Max(40, lblTime.Left - x - 12)

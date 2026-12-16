@@ -35,6 +35,10 @@ Public Class AccountantReportsPanelBuilder
     Private Shared _revenue As Decimal
     Private Shared _returns As Decimal
     Private Shared _cogs As Decimal
+    ' Cash pay-outs from the drawer (operating expenses) and old pay-ins
+    ' (other income) - posted in the Trial Balance, so Net Income takes them too.
+    Private Shared _payOuts As Decimal
+    Private Shared _payIns As Decimal
     ' Accounts Payable: goods RECEIVED and not yet paid for (PurchaseCost).
     Private Shared _unpaidPos As Decimal
     ' Advances to suppliers: paid before the goods arrived (an asset).
@@ -73,6 +77,7 @@ Public Class AccountantReportsPanelBuilder
     Private Shared Sub LoadData()
         _revenue = 0 : _returns = 0
         _cogs = 0 : _unpaidPos = 0 : _advances = 0 : _stockValue = 0
+        _payOuts = 0 : _payIns = 0
 
         Dim fromVal As DateTime = _dateFrom.Date
         Dim toVal As DateTime = _dateTo.Date.AddDays(1).AddSeconds(-1)
@@ -112,6 +117,9 @@ Public Class AccountantReportsPanelBuilder
                 ' booksOnly: entries deleted in Accountant > Ledger stay out of the
                 ' statements, so they agree with the Trial Balance.
                 _cogs = AccountantPeriod.CostOfGoodsSold(conn, _dateFrom, _dateTo, booksOnly:=True)
+                Dim cash = AccountantPeriod.CashExpenses(conn, _dateFrom, _dateTo, booksOnly:=True)
+                _payOuts = cash.PayOuts
+                _payIns = cash.PayIns
 
                 ' Accounts Payable is owed only for goods RECEIVED (the same
                 ' rule as the Payables screen and the Ledger); money paid before
@@ -438,20 +446,25 @@ Public Class AccountantReportsPanelBuilder
         Dim sections As New List(Of Integer)
 
         Dim netRevenue As Decimal = _revenue - _returns
-        Dim netIncome As Decimal = netRevenue - _cogs
+        Dim grossProfit As Decimal = netRevenue - _cogs
+        ' Net Income takes the drawer pay-outs too (Ledger: Dr Expense), so it
+        ' agrees with the Trial Balance; old pay-ins come back as other income.
+        Dim netIncome As Decimal = grossProfit - _payOuts + _payIns
 
-
-        Dim rows() As (lbl As String, val As Decimal, bold As Boolean,
-                   sep As Boolean, highlight As Boolean, sub_ As Boolean) = {
+        Dim rowList As New List(Of (lbl As String, val As Decimal, bold As Boolean,
+                   sep As Boolean, highlight As Boolean, sub_ As Boolean)) From {
         ("Gross Revenue", _revenue, False, False, False, False),
         ("Less: Returns", _returns, False, False, False, True),
         ("Net Revenue", netRevenue, True, True, False, False),
-("Less: Cost of Sales", _cogs, False, False, False, True),
-        ("Net Income", netIncome, True, True, True, False)
-    }
+        ("Less: Cost of Sales", _cogs, False, False, False, True),
+        ("Gross Profit", grossProfit, True, True, False, False),
+        ("Less: Expenses (cash pay-outs)", _payOuts, False, False, False, True)}
+        If _payIns > 0D Then rowList.Add(("Add: Other Income (cash pay-ins)", _payIns, False, False, False, False))
+        rowList.Add(("Net Income", netIncome, True, True, True, False))
+        Dim rows = rowList.ToArray()
 
         Const HEADING_H As Integer = 76
-        Const ROW_H As Integer = 58
+        Const ROW_H As Integer = 50
         Const HIGHLIGHT_H As Integer = 86
 
         Dim card As Panel = MakeCard(dividers, sections)
@@ -936,7 +949,14 @@ Public Class AccountantReportsPanelBuilder
                 doc.Rows.Add(ReportPrinter.Total("Net Revenue", Peso & (_revenue - _returns).ToString("N2")))
                 doc.Rows.Add(ReportPrinter.Data("Less: Cost of Sales",
                 If(_cogs > 0, "(" & Peso & _cogs.ToString("N2") & ")", Peso & _cogs.ToString("N2")), _cogs > 0))
-                Dim netIncome As Decimal = _revenue - _returns - _cogs
+                Dim grossProfit As Decimal = _revenue - _returns - _cogs
+                doc.Rows.Add(ReportPrinter.Total("Gross Profit", Peso & grossProfit.ToString("N2")))
+                doc.Rows.Add(ReportPrinter.Data("Less: Expenses (cash pay-outs)",
+                If(_payOuts > 0, "(" & Peso & _payOuts.ToString("N2") & ")", Peso & _payOuts.ToString("N2")), _payOuts > 0))
+                If _payIns > 0D Then
+                    doc.Rows.Add(ReportPrinter.Data("Add: Other Income (cash pay-ins)", Peso & _payIns.ToString("N2")))
+                End If
+                Dim netIncome As Decimal = grossProfit - _payOuts + _payIns
                 doc.Rows.Add(ReportPrinter.Highlight("NET INCOME", Peso & netIncome.ToString("N2"), netIncome < 0))
 
             Case TAB_TRIAL

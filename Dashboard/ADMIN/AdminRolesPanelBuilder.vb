@@ -6,22 +6,14 @@ Imports MySql.Data.MySqlClient
 ' =============================================================================
 '  AdminRolesPanelBuilder  —  Admin ▸ Roles  (READ-ONLY reference view)
 '
-'  Roles are fixed by the system and are not editable from this screen, so the
-'  panel is a plain reference list: no create / edit / delete, no pager.
+'  Roles are fixed by the system and are not editable from this screen.
 '
-'  LAYOUT  mirrors AdminUserPanelBuilder:
-'    TopRegion (Dock = Top, 72px):
-'      └─ TitleBar : "Roles" + "Read-only" pill + Refresh
-'    TableWrapper (Dock = Fill, 24px side spacers + 16px top/bottom):
-'      └─ listArea (BufferedPanel, PanelRenderer card, Dock = Top):
-'           ├─ ColHeader   (Dock = Top,    44px)
-'           ├─ _scrollHost (Dock = Fill)
-'           └─ bottomPad   (Dock = Bottom, 12px)
-'
-'  The card is sized to its content rather than Dock=Fill — with only five
-'  roles a full-height card would be mostly empty white. It is capped at the
-'  viewport height, and _scrollHost keeps AutoScroll as a safety net in case
-'  the roles table ever grows past what fits.
+'  LAYOUT (Dec 2026): a title with one line of explanation, then one CARD per
+'  role in a responsive grid (3 / 2 / 1 columns by width). Each card shows the
+'  role's icon in its colour (UI/RoleStyle.vb), what the role can open as
+'  chips, and its people: active count, a stacked avatar row, and "View
+'  users" - the whole card is clickable and opens User Management filtered
+'  to that role. Cards lift on hover; the grid fades in on load.
 '
 '  SQL (single round trip — counts come from a LEFT JOIN, not 5 extra queries):
 '    SELECT r.role_id, r.role_name, r.description,
@@ -177,354 +169,242 @@ Public Class AdminRolesPanelBuilder
     ' =========================================================================
     '  RENDER
     ' =========================================================================
+    Private Const CARD_MIN_W As Integer = 330
+    Private Const CARD_H As Integer = 250
+    Private Const GAP As Integer = 16
+
+    ' People per role, for the avatar row (name + username), loaded with the cards.
+    Private Shared _people As New Dictionary(Of Integer, List(Of (name As String, user As String)))
+
     Private Shared Sub Render()
+        LoadPeople()
         _container.SuspendLayout()
         _container.Controls.Clear()
-        _reflowAttached = False
         _container.BackColor = MintBg
 
-        Dim tableWrapper As New Panel With {
-            .Dock = DockStyle.Fill,
-            .BackColor = MintBg,
-            .Padding = New Padding(0)
+        Dim host As New Panel With {
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .AutoScroll = True,
+            .Padding = New Padding(SIDE_PAD - Card.Inset, 0, SIDE_PAD - Card.Inset, SIDE_PAD)
         }
+        _scrollHost = host
 
-        ' Card height follows the row count, capped at the viewport.
-        Dim contentH As Integer = If(_rows.Count = 0, 170, _rows.Count * ROW_H)
-        Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
-        Dim maxH As Integer = _container.ClientSize.Height - 72 - 32
-        If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
+        Dim cards As New List(Of Card)
+        If _rows.Count = 0 Then
+            host.Controls.Add(PageKit.EmptyHost("No roles found.", Icons.Lock))
+        Else
+            For Each r In _rows
+                Dim c = BuildRoleCard(r)
+                cards.Add(c)
+                host.Controls.Add(c)
+            Next
+        End If
 
-        Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Top,
-            .Height = cardH,
-            .BackColor = MintBg,
-            .Padding = New Padding(PanelRenderer.ContentInset)
-        }
-        AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
+        ' Responsive grid: as many columns as fit at CARD_MIN_W, cards share
+        ' the width equally.
+        Dim layoutGrid As Action =
+            Sub()
+                If cards.Count = 0 Then Return
+                Dim avail As Integer = host.ClientSize.Width - host.Padding.Horizontal
+                Dim cols As Integer = Math.Max(1, Math.Min(3, (avail + GAP) \ (CARD_MIN_W + GAP)))
+                Dim cw As Integer = (avail - GAP * (cols - 1)) \ cols
+                For i As Integer = 0 To cards.Count - 1
+                    Dim col As Integer = i Mod cols, row As Integer = i \ cols
+                    cards(i).SetBounds(host.Padding.Left + col * (cw + GAP) + host.AutoScrollPosition.X,
+                                       8 + row * (CARD_H + GAP) + host.AutoScrollPosition.Y, cw, CARD_H)
+                Next
+                Dim rowsN As Integer = (cards.Count + cols - 1) \ cols
+                host.AutoScrollMinSize = New Size(0, 8 + rowsN * (CARD_H + GAP) + host.Padding.Bottom)
+            End Sub
+        AddHandler host.Resize, Sub() layoutGrid()
 
-        _scrollHost = New Panel With {
-            .Dock = DockStyle.Fill,
-            .BackColor = Theme.Clear,
-            .AutoScroll = True,
-            .Padding = New Padding(0)
-        }
-
-        Dim colHdr As Panel = BuildColHeader()
-        colHdr.Dock = DockStyle.Top
-
-        ' Keeps the last row off the card's rounded bottom edge.
-        Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom,
-            .Height = PAD_BOTTOM,
-            .BackColor = Theme.Clear
-        }
-
-        listArea.Controls.Add(bottomPad)
-        listArea.Controls.Add(colHdr)
-        listArea.Controls.Add(_scrollHost)
-        colHdr.BringToFront()
-        _scrollHost.BringToFront()
-        _scrollHost.AutoScrollMinSize = New Size(0, 1)
-
-        Dim spacerBottom As New Panel With {.Dock = DockStyle.Bottom, .Height = 16, .BackColor = MintBg}
-        Dim spacerTop As New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg}
-        Dim spacerLeft As New Panel With {.Dock = DockStyle.Left, .Width = SIDE_PAD, .BackColor = MintBg}
-        Dim spacerRight As New Panel With {.Dock = DockStyle.Right, .Width = SIDE_PAD, .BackColor = MintBg}
-
-        tableWrapper.Controls.Add(listArea)
-        tableWrapper.Controls.Add(spacerBottom)
-        tableWrapper.Controls.Add(spacerTop)
-        tableWrapper.Controls.Add(spacerLeft)
-        tableWrapper.Controls.Add(spacerRight)
-
-        Dim topRegion As Panel = BuildTopRegion()
-        topRegion.Dock = DockStyle.Top
-
-        _container.Controls.Add(tableWrapper)
-        _container.Controls.Add(topRegion)
-
+        _container.Controls.Add(host)
+        _container.Controls.Add(BuildTopRegion())
         _container.ResumeLayout()
+        layoutGrid()
+        AddHandler host.HandleCreated, Sub() host.BeginInvoke(New MethodInvoker(Sub() Motion.Reveal(host)))
+    End Sub
 
-        PopulateRows()
+    Private Shared Sub LoadPeople()
+        _people.Clear()
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT role_id, full_name, username FROM users WHERE is_active = 1 ORDER BY full_name", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        While rdr.Read()
+                            Dim rid As Integer = SafeInt(rdr("role_id"))
+                            If Not _people.ContainsKey(rid) Then _people(rid) = New List(Of (name As String, user As String))
+                            _people(rid).Add((SafeStr(rdr("full_name")), SafeStr(rdr("username"))))
+                        End While
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminRoles LoadPeople", ex)
+        End Try
     End Sub
 
     ' =========================================================================
-    '  TOP REGION  —  72px title bar
+    '  TOP REGION  —  title, one line of explanation, Read-only pill
     ' =========================================================================
     Private Shared Function BuildTopRegion() As Panel
-        Dim region As New Panel With {
-            .BackColor = MintBg, .AutoSize = False, .Height = 72
-        }
-
-        Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
-        }
-
-        Dim lblTitle As New Label With {
-            .Text = "Roles",
-            .Font = Theme.Bold(28),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(SIDE_PAD, 16)
-        }
-
-        ' Makes the read-only nature of this screen obvious.
-        Dim pill As New Label With {
-            .Text = "Read-only",
-            .Font = Theme.Semibold(9.0F),
-            .ForeColor = SubText,
-            .BackColor = Theme.N150,
-            .AutoSize = True,
-            .Padding = New Padding(10, 5, 10, 5),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        RoundLabel(pill, Theme.RadiusLg)
-
-        AddHandler titleBar.Resize,
+        Dim region As New Panel With {.Dock = DockStyle.Top, .Height = 104, .BackColor = MintBg}
+        region.Controls.Add(New Label With {
+            .Text = "Roles", .Font = Theme.Bold(28), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(SIDE_PAD, 16), .BackColor = Theme.Clear
+        })
+        region.Controls.Add(New Label With {
+            .Text = "Every account has one role. A role decides which dashboard the person signs in to " &
+                    "and what they can open. Click a role to see its people.",
+            .Font = Theme.Regular(10), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(SIDE_PAD + 2, 68), .BackColor = Theme.Clear
+        })
+        Dim pill As New StatusBadge With {.Text = "Fixed by the system", .BadgeTone = Tone.Neutral, .ShowDot = False}
+        _tips.SetToolTip(pill, "Roles cannot be added or edited. Change a person's role in User Management > Edit.")
+        region.Controls.Add(pill)
+        AddHandler region.Resize,
             Sub()
-                pill.Left = titleBar.Width - pill.Width - SIDE_PAD
-                pill.Top = (titleBar.Height - pill.Height) \ 2
+                pill.Left = region.Width - pill.Width - SIDE_PAD
+                pill.Top = 30
             End Sub
-
-        titleBar.Controls.Add(lblTitle)
-        titleBar.Controls.Add(pill)
-
-        region.Controls.Add(titleBar)
         Return region
     End Function
 
     ' =========================================================================
-    '  COLUMN HEADER  —  44px, proportional (must match BuildDataRow)
+    '  ROLE CARD
     ' =========================================================================
-    Private Shared Function BuildColHeader() As Panel
-        Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
-
-        Dim labels As Label() = {
-            MakeColLabel("ROLE", New Point(28, 13)),
-            MakeColLabel("WHAT IT REACHES", New Point(0, 13)),
-            MakeColLabel("USERS", New Point(0, 13))
-        }
-        hdr.Controls.AddRange(labels)
-
-        AddHandler hdr.Resize,
-            Sub()
-                Dim w = hdr.Width
-                labels(0).Left = 28
-                labels(1).Left = CInt(w * 0.26)
-                labels(2).Left = CInt(w * 0.72)
-            End Sub
-
-
-        Return hdr
+    Private Shared Function GlyphFor(roleName As String) As String
+        Select Case roleName
+            Case "Admin" : Return Icons.Lock
+            Case "Cashier" : Return Icons.Cart
+            Case "Inventory" : Return Icons.Box
+            Case "Accountant" : Return Icons.Bank
+            Case "Procurement" : Return Icons.Truck
+            Case Else : Return Icons.People
+        End Select
     End Function
 
-    Private Shared Function MakeColLabel(text As String, loc As Point) As Label
-        Return PageKit.ColLabel(text)
-    End Function
-    ' =========================================================================
-    '  ROWS
-    ' =========================================================================
-    Private Shared Sub PopulateRows()
-        If _scrollHost Is Nothing Then Return
+    Private Shared Function BuildRoleCard(r As RoleRecord) As Card
+        Dim routable As Boolean = IsRoutable(r.RoleName)
+        Dim colors = StatusBadge.Colors(RoleStyle.ToneOf(r.RoleName))
+        Dim card As New Card With {.Clickable = True, .BackColor = MintBg}
 
-        _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
-
-        If _reflowAttached Then
-            RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost
-            _reflowAttached = False
-        End If
-
-        If _rows.Count = 0 Then
-            _scrollHost.Controls.Add(BuildEmptyRow("No roles are defined."))
-        Else
-            Dim y As Integer = PAD_TOP
-            For Each r As RoleRecord In _rows
-                Dim row As Panel = BuildDataRow(r, ROW_H)
-                row.Location = New Point(0, y)
-                row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-                _scrollHost.Controls.Add(row)
-                row.Width = _scrollHost.ClientSize.Width - 4
-                y += ROW_H
-            Next
-
-            If Not _reflowAttached Then
-                _reflowAttached = True
-                AddHandler _scrollHost.Resize, AddressOf ReflowScrollHost
-            End If
-        End If
-
-        _scrollHost.ResumeLayout()
-        _scrollHost.Invalidate(True)
-    End Sub
-
-    Private Shared Sub ReflowScrollHost(sender As Object, e As EventArgs)
-        If _scrollHost Is Nothing Then Return
-        Dim w As Integer = _scrollHost.ClientSize.Width - 4
-        For Each c As Control In _scrollHost.Controls
-            c.Width = w
-        Next
-    End Sub
-
-    Private Shared Function BuildDataRow(r As RoleRecord, height As Integer) As Panel
-        Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Theme.Clear
-        }
-
-        AddHandler p.Paint,
+        ' Icon chip in the role's colour.
+        Dim glyph As String = GlyphFor(r.RoleName)
+        Dim chip As New BufferedPanel With {.Size = New Size(44, 44), .BackColor = Theme.Clear}
+        AddHandler chip.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
-                    Dim rect As New Rectangle(8, 3, p.Width - 16, height - 6)
-                    Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rect, Theme.RadiusMd)
+                Using br As New SolidBrush(colors.bg)
+                    e.Graphics.FillRoundedRectangle(br, New Rectangle(0, 0, 43, 43), Theme.RadiusLg)
+                End Using
+                TextRenderer.DrawText(e.Graphics, glyph, Icons.IconFont(20), New Rectangle(0, 0, 44, 44), colors.text,
+                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            End Sub
+
+        Dim lblName As New Label With {
+            .Text = r.RoleName, .Font = Theme.Bold(14), .ForeColor = MintDark,
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim lblSub As New Label With {
+            .Text = If(routable, "Signs in to the " & r.RoleName & " dashboard", "Cannot sign in (no dashboard)"),
+            .Font = Theme.Regular(9), .ForeColor = If(routable, FaintText, Theme.Danger),
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+
+        ' What it can open, as chips that wrap.
+        Dim lblCan As New Label With {
+            .Text = "CAN OPEN", .Font = Theme.Semibold(8), .ForeColor = FaintText,
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim reach As String = ModulesFor(r.RoleName)
+        If reach = "" Then reach = If(r.Description = "", "—", r.Description)
+        Dim flow As New FlowLayoutPanel With {
+            .BackColor = Theme.Clear, .WrapContents = True, .AutoSize = False,
+            .Padding = New Padding(0), .Margin = New Padding(0)
+        }
+        For Each part In reach.Split(","c)
+            Dim t As String = part.Trim()
+            If t = "" Then Continue For
+            flow.Controls.Add(New StatusBadge With {
+                .Text = t, .BadgeTone = Tone.Neutral, .ShowDot = False,
+                .Margin = New Padding(0, 0, 6, 6)})
+        Next
+
+        ' People: stacked avatars + "2 active · View users ›".
+        Dim people = If(_people.ContainsKey(r.RoleId), _people(r.RoleId), New List(Of (name As String, user As String)))
+        ' Exactly as wide as the faces it draws, so it never covers the count.
+        Dim faces As Integer = Math.Min(4, people.Count)
+        Dim avatars As New BufferedPanel With {
+            .Size = New Size(Math.Max(1, faces * 20 + 10 + If(people.Count > 4, 28, 0)), 30), .BackColor = Theme.Clear}
+        AddHandler avatars.Paint,
+            Sub(s, e)
+                Dim shown As Integer = Math.Min(4, people.Count)
+                For i As Integer = shown - 1 To 0 Step -1
+                    Dim rc As New Rectangle(i * 20, 0, 28, 28)
+                    Using ring As New SolidBrush(Theme.White)
+                        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                        e.Graphics.FillEllipse(ring, New Rectangle(rc.X - 2, rc.Y - 1, 32, 31))
                     End Using
+                    RoleStyle.DrawAvatar(e.Graphics, rc, RoleStyle.Initials(people(i).name, people(i).user), r.RoleName)
+                Next
+                If people.Count > 4 Then
+                    TextRenderer.DrawText(e.Graphics, "+" & (people.Count - 4), Theme.Semibold(9),
+                                          New Point(4 * 20 + 4, 7), SubText)
                 End If
+            End Sub
+        If people.Count > 0 Then
+            _tips.SetToolTip(avatars, String.Join(", ", people.Select(Function(pp) pp.name)))
+        End If
+        Dim disabledN As Integer = r.TotalCount - r.ActiveCount
+        Dim lblCount As New Label With {
+            .Text = If(r.ActiveCount = 0, "No one yet",
+                       r.ActiveCount & If(r.ActiveCount = 1, " active user", " active users")) &
+                    If(disabledN > 0, " · " & disabledN & " disabled", ""),
+            .Font = Theme.Semibold(9.5F), .ForeColor = If(r.ActiveCount = 0, FaintText, MintDark),
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim lblView As New Label With {
+            .Text = "View users  " & ChrW(8250), .Font = Theme.Semibold(9.5F), .ForeColor = MintPrimary,
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+
+        card.Controls.AddRange({chip, lblName, lblSub, lblCan, flow, avatars, lblCount, lblView})
+
+        AddHandler card.Resize,
+            Sub()
+                Dim pad = card.Padding
+                Dim x0 As Integer = pad.Left, w As Integer = card.Width - pad.Horizontal
+                chip.Location = New Point(x0, pad.Top)
+                lblName.Location = New Point(chip.Right + 12, pad.Top + 1)
+                lblSub.Location = New Point(chip.Right + 13, lblName.Bottom + 1)
+                lblCan.Location = New Point(x0, chip.Bottom + 14)
+                Dim footTop As Integer = card.Height - pad.Bottom - 30
+                flow.Location = New Point(x0, lblCan.Bottom + 6)
+                flow.Size = New Size(w, Math.Max(20, footTop - flow.Top - 8))
+                Dim av As Integer = If(people.Count > 0, avatars.Width, 0)
+                avatars.Visible = people.Count > 0
+                avatars.Location = New Point(x0, footTop + 1)
+                lblCount.Location = New Point(x0 + If(av > 0, av + 6, 0), footTop + 6)
+                lblView.Location = New Point(card.Width - pad.Right - lblView.Width, footTop + 6)
+                card.Invalidate()
+            End Sub
+
+        ' Hairline above the footer.
+        AddHandler card.Paint,
+            Sub(s, e)
+                Dim pad = card.Padding
+                Dim yLine As Integer = card.Height - pad.Bottom - 40
                 Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 20, p.Height - 1, p.Width - 20, p.Height - 1)
+                    e.Graphics.DrawLine(pen, pad.Left, yLine, card.Width - pad.Right, yLine)
                 End Using
             End Sub
 
-        ' No initial-letter avatar. There are five fixed roles with distinct
-        ' names, so a coloured "A" adds a second thing to decode and invents a
-        ' colour language the rest of the screen does not use. The name is the
-        ' identifier.
-        Dim lblName As New Label With {
-            .Text = If(r.RoleName = "", "—", r.RoleName),
-            .Font = Theme.Bold(12),
-            .ForeColor = MintDark,
-            .AutoSize = True, .BackColor = Theme.Clear
-        }
-        ' The modules this role actually reaches, derived from the routing rather
-        ' than from roles.description - a free-text column that can drift out of
-        ' step with what the code really allows. Falls back to the stored
-        ' description for any role the routing does not know.
-        Dim routable As Boolean = IsRoutable(r.RoleName)
-        Dim reachText As String = ModulesFor(r.RoleName)
-        If reachText = "" Then reachText = If(r.Description = "", "—", r.Description)
-
-        Dim lblDesc As New Label With {
-            .Text = reachText,
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = If(routable, SubText, FaintText),
-            .AutoSize = False,
-            .AutoEllipsis = True,
-            .Height = 20,
-            .BackColor = Theme.Clear
-        }
-        _tips.SetToolTip(lblDesc, reachText)
-
-        ' "3 users" when every holder is enabled; "3 of 5 active" only when the
-        ' two numbers actually differ. Printing "1 active of 1 total" on every
-        ' row was two numbers saying one thing.
-        Dim pillText As String
-        If r.TotalCount = 0 Then
-            pillText = "None"
-        ElseIf r.ActiveCount = r.TotalCount Then
-            pillText = r.TotalCount.ToString("N0") & If(r.TotalCount = 1, " user", " users")
-        Else
-            pillText = r.ActiveCount.ToString("N0") & " of " & r.TotalCount.ToString("N0") & " active"
-        End If
-
-        Dim activePill As New Label With {
-            .Text = pillText,
-            .Font = Theme.Semibold(9.0F),
-            .ForeColor = If(r.ActiveCount > 0, TintMint.fore, FaintText),
-            .BackColor = If(r.ActiveCount > 0, TintMint.back, Theme.N100),
-            .AutoSize = True,
-            .Padding = New Padding(10, 4, 10, 4),
-            .Cursor = If(r.TotalCount > 0, Cursors.Hand, Cursors.Default)
-        }
-        RoundLabel(activePill, Theme.RadiusMd)
-
-        If r.TotalCount > 0 Then
-            _tips.SetToolTip(activePill, "Show these users in User Management")
-            AddHandler activePill.Click,
-                Sub()
-                    If NavigateToUsers IsNot Nothing Then NavigateToUsers(r.RoleId)
-                End Sub
-        End If
-
-        ' A role the login screen cannot route is a real defect, not a style
-        ' point: someone holding it would be refused at sign-in with
-        ' "Unknown role". Say so on the row rather than leaving it to be found
-        ' by a member of staff who cannot get in.
-        Dim lblTotal As New Label With {
-            .Text = If(routable, "", "⚠ cannot log in"),
-            .Font = Theme.Semibold(9),
-            .ForeColor = Theme.Danger,
-            .AutoSize = True, .BackColor = Theme.Clear
-        }
-        If Not routable Then
-            _tips.SetToolTip(lblTotal,
-                "No login route exists for this role name, so anyone assigned it " &
-                "would be refused at log-in.")
-        End If
-
-        p.Controls.AddRange({lblName, lblDesc, activePill, lblTotal})
-
-        AddHandler p.Resize,
-            Sub()
-                Dim w = p.Width
-                lblName.Left = 28 : lblName.Top = (height - lblName.Height) \ 2
-
-                Dim descX As Integer = CInt(w * 0.26)
-                Dim usersX As Integer = CInt(w * 0.72)
-                lblDesc.Left = descX
-                lblDesc.Top = (height - lblDesc.Height) \ 2
-                lblDesc.Width = Math.Max(40, usersX - descX - 20)
-
-                activePill.Left = usersX
-                activePill.Top = (height - activePill.Height) \ 2
-                lblTotal.Left = usersX + activePill.Width + 8
-                lblTotal.Top = (height - lblTotal.Height) \ 2
-            End Sub
-
-        PropagateHover(p)
-        Return p
+        Dim rid As Integer = r.RoleId
+        AddHandler card.Click, Sub() If NavigateToUsers IsNot Nothing Then NavigateToUsers(rid)
+        _tips.SetToolTip(card, "Open User Management filtered to " & r.RoleName)
+        Return card
     End Function
-
-
-    Private Shared Function BuildEmptyRow(message As String) As Panel
-        Return PageKit.EmptyHost(message, Icons.People)
-    End Function
-    ' =========================================================================
-    '  SHARED HELPERS  (same implementations as the other panels)
-    ' =========================================================================
-    Private Shared Sub RoundLabel(lbl As Label, radius As Integer)
-        Dim apply As Action =
-            Sub()
-                If lbl.Width <= radius OrElse lbl.Height <= radius Then Return
-                Dim path As New GraphicsPath()
-                Dim r As Integer = radius
-                path.AddArc(0, 0, r, r, 180, 90)
-                path.AddArc(lbl.Width - r, 0, r, r, 270, 90)
-                path.AddArc(lbl.Width - r, lbl.Height - r, r, r, 0, 90)
-                path.AddArc(0, lbl.Height - r, r, r, 90, 90)
-                path.CloseFigure()
-                lbl.Region = New Region(path)
-            End Sub
-        AddHandler lbl.Resize, Sub() apply()
-        apply()
-    End Sub
-
-    Private Shared Sub PropagateHover(row As Panel)
-        AddHandler row.MouseEnter, Sub() SetRowHover(row, True)
-        AddHandler row.MouseLeave, Sub() SetRowHover(row, False)
-        For Each ctrl As Control In row.Controls
-            AddHandler ctrl.MouseEnter, Sub() SetRowHover(row, True)
-            AddHandler ctrl.MouseLeave,
-                Sub()
-                    Dim pos = row.PointToClient(Cursor.Position)
-                    SetRowHover(row, row.ClientRectangle.Contains(pos))
-                End Sub
-        Next
-    End Sub
-
-    Private Shared Sub SetRowHover(row As Panel, on_ As Boolean)
-        row.Tag = on_
-        row.Invalidate()
-    End Sub
 
 End Class

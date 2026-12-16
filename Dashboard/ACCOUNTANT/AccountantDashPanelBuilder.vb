@@ -52,6 +52,9 @@ Public Class AccountantDashPanelBuilder
     ' _expenses (purchases received) is money spent on stock, most of
     ' which is still sitting on the shelf.
     Private Shared _cogs As Decimal
+    ' Drawer pay-outs (operating expenses) and old pay-ins, for Net Profit.
+    Private Shared _payOuts As Decimal
+    Private Shared _payIns As Decimal
 
     Private Shared _recentSales As New List(Of SaleRow)
     Private Shared _recentPos As New List(Of PoRow)
@@ -74,6 +77,7 @@ Public Class AccountantDashPanelBuilder
     ' =========================================================================
     Private Shared Sub LoadData()
         _revenue = 0 : _expenses = 0 : _cogs = 0 : _openCommitted = 0
+        _payOuts = 0 : _payIns = 0
         _recentSales.Clear() : _recentPos.Clear()
         _topMethod = "N/A" : _txnCount = 0 : _vatCollected = 0 : _inventoryValue = 0
 
@@ -113,6 +117,9 @@ Public Class AccountantDashPanelBuilder
                 ' Cost of goods sold, less the cost of units returned -- the one
                 ' rule shared with the Income Statement and Trial Balance.
                 _cogs = AccountantPeriod.CostOfGoodsSold(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
+                Dim cash = AccountantPeriod.CashExpenses(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
+                _payOuts = cash.PayOuts
+                _payIns = cash.PayIns
 
                 ' Inventory Value
                 ' Valued at COST, not sell price: stock on the shelf is money spent,
@@ -734,7 +741,8 @@ Public Class AccountantDashPanelBuilder
         ' Cr Accounts Payable) and only become cost when sold, so subtracting
         ' every delivery here showed restocking as a loss and disagreed with
         ' the Gross Profit card above and with Reports > Income Statement.
-        Dim netProfit As Decimal = _revenue - _cogs
+        ' Less the drawer pay-outs (operating expenses), plus old pay-ins.
+        Dim netProfit As Decimal = _revenue - _cogs - _payOuts + _payIns
         Dim netClr As Color
         Dim netSign As String
         If netProfit > 0 Then
@@ -772,6 +780,8 @@ Public Class AccountantDashPanelBuilder
         Dim lblExpLbl = MakeLbl("Cost of sales", rowFont, SubText)
         Dim lblExpVal = MakeLbl(Peso & _cogs.ToString("N2"), rowBold, AccentOrange)
         Dim lblCapSummary = MakeLbl("NET SUMMARY", capFont, FaintText)
+        Dim lblPayLbl = MakeLbl("Cash pay-outs", rowFont, SubText)
+        Dim lblPayVal = MakeLbl(If(_payOuts > 0D, "-", "") & Peso & _payOuts.ToString("N2"), rowBold, AccentRed)
         Dim lblNetLbl = MakeLbl("Net Profit", rowFont, SubText)
         Dim lblNetVal = MakeLbl(netSign & Peso & Math.Abs(netProfit).ToString("N2"), rowBold, netClr)
         Dim lblInvLbl = MakeLbl("Inventory Value", rowFont, SubText)
@@ -791,12 +801,13 @@ Public Class AccountantDashPanelBuilder
         Dim tipOpen As New ToolTip()
         tipOpen.SetToolTip(lblRecvLbl, "Goods suppliers delivered in the period (accepted units x PO unit cost). Booked to Inventory, not to profit.")
         tipOpen.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
-        tipOpen.SetToolTip(lblNetLbl, "Revenue less the cost of what was sold - the same figure as Reports > Income Statement.")
+        tipOpen.SetToolTip(lblNetLbl, "Revenue less cost of sales and cash pay-outs - the same figure as Reports > Income Statement.")
+        tipOpen.SetToolTip(lblPayLbl, "Cash taken out of the drawer for store expenses (Cash Drawer > Pay Out).")
         AddHandler card.Disposed, Sub() tipOpen.Dispose()
 
         content.Controls.AddRange({lblH, lblCapMethod, lblMethod, lblCapTxn, lblTxnBig,
                                    lblCapBars, lblRevLbl, lblRevVal, lblExpLbl, lblExpVal,
-                                   lblCapSummary, lblNetLbl, lblNetVal, lblInvLbl, lblInvVal,
+                                   lblCapSummary, lblPayLbl, lblPayVal, lblNetLbl, lblNetVal, lblInvLbl, lblInvVal,
                                    lblVatLbl, lblVatVal, lblCapOpen, lblRecvLbl, lblRecvVal,
                                    lblOpenLbl, lblOpenVal, lblOpenNote})
 
@@ -874,6 +885,7 @@ Public Class AccountantDashPanelBuilder
                 dividers.Add(y) : y += gap
 
                 PutLeft(lblCapSummary, y) : y += lblCapSummary.Height + gap \ 2
+                y = PutRow(lblPayLbl, lblPayVal, y) + gap \ 2 + 2
                 y = PutRow(lblNetLbl, lblNetVal, y) + gap \ 2 + 2
                 y = PutRow(lblInvLbl, lblInvVal, y) + gap \ 2 + 2
                 y = PutRow(lblVatLbl, lblVatVal, y) + gap

@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Windows.Forms
 
@@ -49,7 +49,9 @@ Public NotInheritable Class RoleStyle
         Using pen As New Pen(Theme.Alpha(c.solid, 90), 1.2F)
             g.DrawEllipse(pen, rect)
         End Using
-        TextRenderer.DrawText(g, initialsText, Theme.Semibold(If(rect.Height >= 34, 10.0F, 8.5F)), rect, c.text,
+        ' Initials scale with the circle (8.5pt at 28px, ~20pt at 72px).
+        Dim pt As Single = Math.Max(8.5F, rect.Height * 0.28F)
+        TextRenderer.DrawText(g, initialsText, Theme.Semibold(pt), rect, c.text,
                               TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or
                               TextFormatFlags.NoPadding)
         g.SmoothingMode = old

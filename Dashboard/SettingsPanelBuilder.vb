@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.IO
 Imports System.Windows.Forms
@@ -51,7 +51,6 @@ Public Class SettingsPanelBuilder
     Private Shared _container As Panel
     Private Shared _host As Panel
     Private Shared _tab As SettingsTab = SettingsTab.Account
-    Private Shared _tabButtons As New Dictionary(Of SettingsTab, Button)
     Private Shared _activityRange As Integer = 1   ' index into ActivityRanges
     Private Shared _backupFolder As String = ""
 
@@ -121,8 +120,31 @@ Public Class SettingsPanelBuilder
     End Function
 
     ' =========================================================================
-    '  FRAME: title, tab strip, content host
+    '  FRAME: header (avatar, who is signed in), tab strip, content host
     ' =========================================================================
+    Private Shared _strip As Control
+    Private Shared _tabs As New List(Of (tab As SettingsTab, caption As String, glyph As String, count As Integer))
+    Private Shared _tabRects As New List(Of Rectangle)
+    Private Shared _tabHover As Integer = -1
+    Private Shared _tabIcons As Boolean = True
+    Private Shared _tabFont As Font = Theme.Semibold(10)
+    ' Underline indicator: drawn at (x, w), slid between tabs.
+    Private Shared _indX, _indW As Single
+
+    Private Shared Function GlyphOf(t As SettingsTab) As String
+        Select Case t
+            Case SettingsTab.Account : Return Icons.Contact
+            Case SettingsTab.Activity : Return Icons.History
+            Case SettingsTab.Payments : Return Icons.Card
+            Case SettingsTab.Store : Return Icons.Settings
+            Case SettingsTab.PayRequests : Return Icons.Checklist
+            Case SettingsTab.Backup : Return Icons.Sync
+            Case SettingsTab.RecycleBin : Return Icons.Delete
+            Case SettingsTab.Signatories : Return Icons.Edit
+            Case Else : Return ""
+        End Select
+    End Function
+
     Private Shared Sub Render()
         _container.SuspendLayout()
         _container.Controls.Clear()
@@ -130,79 +152,176 @@ Public Class SettingsPanelBuilder
 
         _host = New Panel With {.Dock = DockStyle.Fill, .BackColor = MintBg}
 
-        Dim titleBar As New Panel With {.Dock = DockStyle.Top, .Height = 104, .BackColor = MintBg}
+        ' ── Header: title, then avatar + name + @username + role chip ───────
+        Dim titleBar As New Panel With {.Dock = DockStyle.Top, .Height = 112, .BackColor = MintBg}
         titleBar.Controls.Add(New Label With {
-            .Text = "Settings",
-            .Font = Theme.Bold(28),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(SIDE_PAD, 12)
+            .Text = "Settings", .Font = Theme.Bold(28), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(SIDE_PAD, 12), .BackColor = Theme.Clear
         })
-        titleBar.Controls.Add(New Label With {
-            .Text = "Logged in as " & Session.CurrentFullName & "  -  " & Session.CurrentRole,
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(SIDE_PAD + 3, 74)
-        })
-
-        Dim strip As New FlowLayoutPanel With {
-            .Dock = DockStyle.Top, .Height = 50, .BackColor = MintBg,
-            .Padding = New Padding(SIDE_PAD - 3, 4, SIDE_PAD, 6), .WrapContents = False
+        Dim av As Control = RoleStyle.Avatar(Session.CurrentFullName, Session.CurrentUsername, Session.CurrentRole, 30)
+        av.Location = New Point(SIDE_PAD + 2, 70)
+        Dim lblWho As New Label With {
+            .Text = "Signed in as " & Session.CurrentFullName, .Font = Theme.Semibold(10), .ForeColor = MintDark,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
-        _tabButtons.Clear()
+        Dim lblUser As New Label With {
+            .Text = "@" & Session.CurrentUsername, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+            .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim roleChip As Global.PaintStore_POS.StatusBadge = RoleStyle.Chip(Session.CurrentRole)
+        titleBar.Controls.AddRange({av, lblWho, lblUser, roleChip})
+        lblWho.Location = New Point(av.Right + 10, av.Top + (av.Height - lblWho.PreferredHeight) \ 2)
+        lblUser.Location = New Point(lblWho.Left + lblWho.PreferredWidth + 6, lblWho.Top + 1)
+        roleChip.Location = New Point(lblUser.Left + lblUser.PreferredWidth + 10, av.Top + (av.Height - roleChip.Height) \ 2)
+
+        ' ── Tab strip: icon + caption, sliding underline, count bubble ──────
+        _tabs.Clear()
         For Each t In TabsForRole()
-            Dim tabId As SettingsTab = t.tab
-            Dim b As New Button With {
-                .Text = t.caption, .FlatStyle = FlatStyle.Flat, .Cursor = Cursors.Hand,
-                .Font = Theme.Semibold(10), .Height = 38,
-                .Margin = New Padding(3, 0, 5, 0)
-            }
-            b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + 36
-            b.FlatAppearance.BorderSize = 0
-            AddHandler b.Paint, AddressOf PaintPill
-            AddHandler b.Click, Sub() ShowTab(tabId)
-            _tabButtons(tabId) = b
-            strip.Controls.Add(b)
+            Dim cap As String = t.caption
+            Dim n As Integer = 0
+            ' "Payment Requests  (2)" -> caption + a count bubble.
+            Dim open As Integer = cap.IndexOf("  (")
+            If open > 0 Then
+                Integer.TryParse(cap.Substring(open + 3).TrimEnd(")"c), n)
+                cap = cap.Substring(0, open)
+            End If
+            _tabs.Add((t.tab, cap, GlyphOf(t.tab), n))
         Next
-        ' The Admin's seven tabs need ~1,080px at full size; on a 1280 or 1366
-        ' laptop the last one ran off the edge. Tighten the padding (and then
-        ' the type) until the row fits the strip.
-        Dim fitTabs As Action =
-            Sub()
-                Dim avail As Integer = strip.ClientSize.Width - strip.Padding.Horizontal
-                If avail <= 0 Then Return
-                For Each spec In {(36, 10.0F), (24, 10.0F), (18, 9.5F), (12, 9.0F)}
-                    Dim f As Font = Theme.Semibold(spec.Item2)
-                    Dim total As Integer = 0
-                    For Each b As Button In _tabButtons.Values
-                        total += TextRenderer.MeasureText(b.Text, f).Width + spec.Item1 + b.Margin.Horizontal
-                    Next
-                    If total <= avail OrElse spec.Item1 = 12 Then
-                        For Each b As Button In _tabButtons.Values
-                            b.Font = f
-                            b.Width = TextRenderer.MeasureText(b.Text, f).Width + spec.Item1
-                        Next
-                        Exit For
-                    End If
-                Next
+        Dim strip As New BufferedPanel With {.Dock = DockStyle.Top, .Height = 48, .BackColor = MintBg, .Cursor = Cursors.Hand}
+        _strip = strip
+        AddHandler strip.Paint, AddressOf PaintTabStrip
+        AddHandler strip.Resize, Sub() LayoutTabs(snap:=True)
+        AddHandler strip.MouseMove,
+            Sub(s, e)
+                Dim i As Integer = _tabRects.FindIndex(Function(r) r.Contains(e.Location))
+                If i <> _tabHover Then
+                    _tabHover = i
+                    strip.Invalidate()
+                End If
             End Sub
-        AddHandler strip.Resize, Sub() fitTabs()
+        AddHandler strip.MouseLeave,
+            Sub()
+                _tabHover = -1
+                strip.Invalidate()
+            End Sub
+        AddHandler strip.MouseClick,
+            Sub(s, e)
+                Dim i As Integer = _tabRects.FindIndex(Function(r) r.Contains(e.Location))
+                If i >= 0 AndAlso _tabs(i).tab <> _tab Then ShowTab(_tabs(i).tab)
+            End Sub
 
         _container.Controls.Add(_host)
         _container.Controls.Add(strip)
         _container.Controls.Add(titleBar)
         _container.ResumeLayout()
-        fitTabs()
+        LayoutTabs(snap:=True)
         ShowTab(_tab)
+    End Sub
+
+    ' Measures the tabs; on a narrow screen the padding, then the icons, then
+    ' the type size step down until the Admin's seven tabs fit.
+    Private Shared Sub LayoutTabs(snap As Boolean)
+        If _strip Is Nothing Then Return
+        Dim avail As Integer = _strip.ClientSize.Width - SIDE_PAD * 2
+        If avail <= 0 Then Return
+        For Each spec In {(28, True, 10.0F), (20, True, 10.0F), (16, False, 10.0F), (12, False, 9.0F)}
+            Dim f As Font = Theme.Semibold(spec.Item3)
+            Dim total As Integer = 0
+            For Each t In _tabs
+                total += TabWidth(t.caption, t.count, f, spec.Item2, spec.Item1)
+            Next
+            If total <= avail OrElse spec.Item1 = 12 Then
+                _tabFont = f : _tabIcons = spec.Item2
+                _tabRects.Clear()
+                Dim x As Integer = SIDE_PAD
+                For Each t In _tabs
+                    Dim w As Integer = TabWidth(t.caption, t.count, f, spec.Item2, spec.Item1)
+                    _tabRects.Add(New Rectangle(x, 4, w, _strip.Height - 8))
+                    x += w
+                Next
+                Exit For
+            End If
+        Next
+        If snap Then
+            Dim i As Integer = _tabs.FindIndex(Function(t) t.tab = _tab)
+            If i >= 0 AndAlso i < _tabRects.Count Then
+                _indX = _tabRects(i).X + 8 : _indW = _tabRects(i).Width - 16
+            End If
+        End If
+        _strip.Invalidate()
+    End Sub
+
+    Private Shared Function TabWidth(caption As String, count As Integer, f As Font, icons As Boolean, pad As Integer) As Integer
+        Return TextRenderer.MeasureText(caption, f, Size.Empty, TextFormatFlags.NoPrefix).Width + pad + If(icons, 22, 0) + If(count > 0, 26, 0)
+    End Function
+
+    Private Shared Sub PaintTabStrip(sender As Object, e As PaintEventArgs)
+        Dim g = e.Graphics
+        g.SmoothingMode = SmoothingMode.AntiAlias
+        Dim strip = CType(sender, Control)
+        Using pen As New Pen(RowDivider, 1)
+            g.DrawLine(pen, SIDE_PAD, strip.Height - 2, strip.Width - SIDE_PAD, strip.Height - 2)
+        End Using
+        For i As Integer = 0 To Math.Min(_tabs.Count, _tabRects.Count) - 1
+            Dim t = _tabs(i)
+            Dim rc As Rectangle = _tabRects(i)
+            Dim active As Boolean = (t.tab = _tab)
+            If i = _tabHover AndAlso Not active Then
+                Using br As New SolidBrush(Theme.Brand50)
+                    g.FillRoundedRectangle(br, New Rectangle(rc.X + 2, rc.Y, rc.Width - 4, rc.Height - 6), Theme.RadiusMd)
+                End Using
+            End If
+            Dim fg As Color = If(active, MintPrimary, If(i = _tabHover, MintDark, SubText))
+            Dim x As Integer = rc.X + (rc.Width - (TextRenderer.MeasureText(t.caption, _tabFont, Size.Empty, TextFormatFlags.NoPrefix).Width +
+                                                  If(_tabIcons, 22, 0) + If(t.count > 0, 26, 0))) \ 2
+            Dim cy As Integer = rc.Y + (rc.Height - 6) \ 2
+            If _tabIcons AndAlso t.glyph <> "" Then
+                TextRenderer.DrawText(g, t.glyph, Icons.IconFont(14), New Rectangle(x, cy - 10, 18, 20), fg,
+                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                x += 22
+            End If
+            Dim tw As Integer = TextRenderer.MeasureText(t.caption, _tabFont, Size.Empty, TextFormatFlags.NoPrefix).Width
+            TextRenderer.DrawText(g, t.caption, If(active, _tabFont, Theme.GetFont(_tabFont.FontFamily.Name, _tabFont.Size, FontStyle.Regular)),
+                                  New Rectangle(x, cy - 11, tw + 4, 22), fg,
+                                  TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding Or
+                                  TextFormatFlags.NoPrefix)
+            x += tw + 6
+            If t.count > 0 Then
+                Dim bub As New Rectangle(x, cy - 9, 20, 18)
+                Using br As New SolidBrush(Theme.Warning)
+                    g.FillEllipse(br, bub)
+                End Using
+                TextRenderer.DrawText(g, t.count.ToString(), Theme.Bold(8), bub, Theme.White,
+                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            End If
+        Next
+        ' Sliding underline under the selected tab.
+        If _indW > 0 Then
+            Using br As New SolidBrush(MintPrimary)
+                g.FillRoundedRectangle(br, New Rectangle(CInt(_indX), strip.Height - 5, CInt(_indW), 3), 1)
+            End Using
+        End If
+    End Sub
+
+    ' Moves the underline to the selected tab over Motion.Base.
+    Private Shared Sub SlideIndicator()
+        Dim i As Integer = _tabs.FindIndex(Function(t) t.tab = _tab)
+        If _strip Is Nothing OrElse i < 0 OrElse i >= _tabRects.Count Then Return
+        Dim fromX As Single = _indX, fromW As Single = _indW
+        Dim toX As Single = _tabRects(i).X + 8, toW As Single = _tabRects(i).Width - 16
+        If fromW <= 0 Then fromX = toX : fromW = toW
+        Dim strip As Control = _strip
+        Motion.Run(Motion.Slow,
+            Sub(p)
+                _indX = CSng(fromX + (toX - fromX) * p)
+                _indW = CSng(fromW + (toW - fromW) * p)
+                If Not strip.IsDisposed Then strip.Invalidate()
+            End Sub, owner:=strip, key:="tabind")
     End Sub
 
     Private Shared Sub ShowTab(t As SettingsTab)
         _tab = t
-        For Each kv In _tabButtons
-            Dim active As Boolean = kv.Key = t
-            kv.Value.BackColor = If(active, MintPrimary, Theme.N200)
-            kv.Value.ForeColor = If(active, Theme.White, MintDark)
-            kv.Value.Invalidate()
-        Next
+        SlideIndicator()
 
         _host.SuspendLayout()
         For Each c As Control In _host.Controls.Cast(Of Control).ToList()
@@ -226,10 +345,11 @@ Public Class SettingsPanelBuilder
             Case SettingsTab.Signatories : If IsAdmin OrElse IsAccountant Then BuildSignatoriesTab()
         End Select
         _host.ResumeLayout()
+        If _host.IsHandleCreated AndAlso t <> SettingsTab.Store Then Motion.Reveal(_host, Motion.Fast)
     End Sub
 
     ' =========================================================================
-    '  MY ACCOUNT
+    '  MY ACCOUNT  —  profile card, detail tiles, security card
     ' =========================================================================
     Private Shared Sub BuildAccountTab()
         Dim fullName As String = Session.CurrentFullName
@@ -237,6 +357,9 @@ Public Class SettingsPanelBuilder
         Dim created As String = "-"
         Dim email As String = ""
         Dim hasEmail As Boolean = AccountRequests.HasEmailColumn()
+        Dim lastSignIn As DateTime = DateTime.MinValue
+        Dim pwChanged As DateTime = DateTime.MinValue
+        Dim actions30 As Integer = 0
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
@@ -255,61 +378,213 @@ Public Class SettingsPanelBuilder
                         End If
                     End Using
                 End Using
+                ' The sign-in BEFORE this one, last own password change, and how
+                ' busy the account has been - all from this user's own trail.
+                Using cmd As New MySqlCommand(
+                    "SELECT " &
+                    "(SELECT created_at FROM activity_logs WHERE user_id = @id AND action = 'LOGIN' " &
+                    "  ORDER BY log_id DESC LIMIT 1 OFFSET 1) AS prev_login, " &
+                    "(SELECT MAX(created_at) FROM activity_logs WHERE user_id = @id " &
+                    "  AND action IN ('PASSWORD_CHANGE','USER_RESET_PW','USER_PASSWORD_RESET')) AS pw, " &
+                    "(SELECT COUNT(*) FROM activity_logs WHERE user_id = @id " &
+                    "  AND created_at >= CURDATE() - INTERVAL 30 DAY) AS n30", conn)
+                    cmd.Parameters.AddWithValue("@id", Session.CurrentUserId)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            If Not IsDBNull(rdr("prev_login")) Then lastSignIn = Convert.ToDateTime(rdr("prev_login"))
+                            If Not IsDBNull(rdr("pw")) Then pwChanged = Convert.ToDateTime(rdr("pw"))
+                            actions30 = Convert.ToInt32(rdr("n30"))
+                        End If
+                    End Using
+                End Using
             End Using
         Catch ex As Exception
             ' The session already has name/username; show those rather than nothing.
+            ErrorLog.Write("Settings BuildAccountTab", ex)
         End Try
 
         Dim scroll As Panel = NewScrollHost()
 
-        ' Security card (added first: Dock=Top stacks in reverse).
-        Dim sec As Panel = NewCard("Password", 150)
+        ' ── Security card (added first: Dock=Top stacks in reverse) ─────────
+        Dim sec As Panel = NewCard("Password and security", 168)
+        Dim lockChip As Control = IconChip(Icons.Lock, Tone.Info, 40)
+        lockChip.Location = New Point(24, 56)
         Dim secText As String = If(hasEmail AndAlso PasswordOtp.HasOtpTable(),
-            "Changing your password takes two steps: your current password and email, " &
-            "then a 6-digit code we send to that email.",
+            "Two steps: your current password and email, then a 6-digit code sent to that email.",
             "Enter your current password, then choose a new one.")
-        sec.Controls.Add(New Label With {
+        Dim lblSec As New Label With {
             .Text = secText, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .Size = New Size(760, 40), .Location = New Point(24, 54),
-            .BackColor = Theme.Clear
-        })
-        Dim btnPw As Button = MakeButton("Change Password", True, 170)
-        btnPw.Location = New Point(24, 98)
-        AddHandler btnPw.Click,
-            Sub() ChangePasswordModal.PromptVoluntary(Session.CurrentUserId, Session.CurrentFullName)
-        sec.Controls.Add(btnPw)
+            .AutoSize = True, .Location = New Point(78, 58), .BackColor = Theme.Clear
+        }
+        Dim lblPwWhen As New Label With {
+            .Text = If(pwChanged = DateTime.MinValue, "No password change recorded yet",
+                       "Password last changed " & pwChanged.ToString("MMM d, yyyy")),
+            .Font = Theme.Regular(9), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(78, 80), .BackColor = Theme.Clear
+        }
+        Dim btnPw As AppButton = AppButton.Create("Change password", ButtonVariant.Primary, Icons.Lock,
+            Sub() ChangePasswordModal.PromptVoluntary(Session.CurrentUserId, Session.CurrentFullName))
+        btnPw.Location = New Point(78, 110)
+        sec.Controls.AddRange({lockChip, lblSec, lblPwWhen, btnPw})
 
-        ' Profile card.
-        Dim prof As Panel = NewCard("My Account", 268)
-        Dim y As Integer = 58
-        Dim addRow As Action(Of String, String, Color) =
-            Sub(label As String, value As String, clr As Color)
-                prof.Controls.Add(New Label With {
-                    .Text = label, .Font = Theme.Regular(10), .ForeColor = FaintText,
-                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Theme.Clear})
-                prof.Controls.Add(New Label With {
-                    .Text = value, .Font = Theme.Semibold(11), .ForeColor = clr,
-                    .AutoSize = True, .Location = New Point(180, y - 1), .BackColor = Theme.Clear})
-                y += 38
-            End Sub
-        addRow("Full name", fullName, MintDark)
-        addRow("Username", username, MintDark)
-        addRow("Role", Session.CurrentRole, MintDark)
+        ' ── Details card: one tile per fact, each with its icon ─────────────
+        Dim details As Panel = NewCard("Account details", 200)
+        Dim facts As New List(Of (glyph As String, label As String, value As String, warn As Boolean)) From {
+            (Icons.Contact, "Full name", fullName, False),
+            (Icons.People, "Username", username, False),
+            (Icons.Lock, "Role", Session.CurrentRole, False),
+            (Icons.Calendar, "Member since", created, False)}
         If hasEmail Then
-            If email = "" Then
-                addRow("Email", "Not set - ask the administrator to add it", Theme.Warning)
-            Else
-                addRow("Email", email, MintDark)
-            End If
+            ' A missing email is a full-width warning at the end; a set one sits in the grid.
+            facts.Insert(If(email = "", facts.Count, 2), (Icons.Mail, "Email",
+                             If(email = "", "Not set - ask an Admin to add it (needed for password codes)", email),
+                             email = ""))
         End If
-        addRow("Member since", created, MintDark)
+        Dim tiles As New List(Of Control)
+        For Each f In facts
+            tiles.Add(FactTile(f.glyph, f.label, f.value, f.warn))
+        Next
+        details.Controls.AddRange(tiles.ToArray())
+        AddHandler details.Resize,
+            Sub()
+                ' Two columns; the email tile spans both when it carries a warning.
+                Dim w As Integer = details.Width - 48
+                Dim colW As Integer = (w - 16) \ 2
+                Dim x As Integer = 24, y As Integer = 56, col As Integer = 0
+                For i As Integer = 0 To tiles.Count - 1
+                    Dim wide As Boolean = facts(i).warn
+                    If wide AndAlso col = 1 Then
+                        col = 0 : y += 64
+                    End If
+                    tiles(i).SetBounds(24 + col * (colW + 16), y, If(wide, w, colW), 54)
+                    If wide Then
+                        col = 0 : y += 64
+                    Else
+                        col += 1
+                        If col = 2 Then col = 0 : y += 64
+                    End If
+                Next
+                Dim needH As Integer = If(col = 0, y, y + 64) + 8
+                If details.Height <> needH Then details.Height = needH
+            End Sub
+
+        ' ── Profile card: big avatar, name, @username, role, quick facts ────
+        Dim prof As New BufferedPanel With {.Dock = DockStyle.Top, .Height = 136, .BackColor = CardBg}
+        AddHandler prof.Paint,
+            Sub(s, e)
+                PanelRenderer.Draw(CType(s, Panel), e, True)
+                ' A thin brand accent down the left edge, inside the border.
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using br As New SolidBrush(MintPrimary)
+                    e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 24, 4, prof.Height - 48), 2)
+                End Using
+            End Sub
+        Dim bigAv As Control = RoleStyle.Avatar(fullName, username, Session.CurrentRole, 72)
+        bigAv.Location = New Point(24, 32)
+        Dim lblName As New Label With {
+            .Text = fullName, .Font = Theme.Bold(18), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(112, 36), .BackColor = Theme.Clear
+        }
+        Dim lblHandle As New Label With {
+            .Text = "@" & username, .Font = Theme.Regular(10), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(114, 72), .BackColor = Theme.Clear
+        }
+        Dim chip As Global.PaintStore_POS.StatusBadge = RoleStyle.Chip(Session.CurrentRole)
+        prof.Controls.AddRange({bigAv, lblName, lblHandle, chip})
+        Dim stats As New List(Of Control) From {
+            StatTile("Previous sign-in", If(lastSignIn = DateTime.MinValue, "First time", Ago(lastSignIn))),
+            StatTile("Actions, last 30 days", actions30.ToString("N0")),
+            StatTile("Password changed", If(pwChanged = DateTime.MinValue, "Never", Ago(pwChanged)))}
+        prof.Controls.AddRange(stats.ToArray())
+        AddHandler prof.Resize,
+            Sub()
+                chip.Location = New Point(lblHandle.Left + lblHandle.PreferredWidth + 10, lblHandle.Top - 1)
+                Dim x As Integer = prof.Width - 24
+                For i As Integer = stats.Count - 1 To 0 Step -1
+                    x -= stats(i).Width
+                    stats(i).Location = New Point(x, 46)
+                    x -= 12
+                    ' Hide the stats that would collide with the name on a narrow screen.
+                    stats(i).Visible = x > lblName.Right + 24
+                Next
+            End Sub
 
         scroll.Controls.Add(Spacer())
         scroll.Controls.Add(sec)
         scroll.Controls.Add(Spacer())
+        scroll.Controls.Add(details)
+        scroll.Controls.Add(Spacer())
         scroll.Controls.Add(prof)
         _host.Controls.Add(scroll)
     End Sub
+
+    ' A rounded square with one icon in a tone's colours.
+    Private Shared Function IconChip(glyph As String, tone As Tone, size As Integer) As Control
+        Dim c = Global.PaintStore_POS.StatusBadge.Colors(tone)
+        Dim p As New BufferedPanel With {.Size = New Size(size, size), .BackColor = Theme.Clear}
+        AddHandler p.Paint,
+            Sub(s, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using br As New SolidBrush(c.bg)
+                    e.Graphics.FillRoundedRectangle(br, New Rectangle(0, 0, size - 1, size - 1), Theme.RadiusMd)
+                End Using
+                TextRenderer.DrawText(e.Graphics, glyph, Icons.IconFont(CInt(size * 0.42)), New Rectangle(0, 0, size, size), c.text,
+                                      TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+            End Sub
+        Return p
+    End Function
+
+    ' One fact: icon chip, small caption, value. Warning tiles are amber.
+    Private Shared Function FactTile(glyph As String, label As String, value As String, warn As Boolean) As Control
+        Dim tile As New BufferedPanel With {.BackColor = Theme.Clear}
+        AddHandler tile.Paint,
+            Sub(s, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using br As New SolidBrush(If(warn, Theme.WarningBg, Theme.N50))
+                    e.Graphics.FillRoundedRectangle(br, New Rectangle(0, 0, tile.Width - 1, tile.Height - 1), Theme.RadiusMd)
+                End Using
+            End Sub
+        Dim ic As Control = IconChip(If(warn, Icons.Warning, glyph), If(warn, Tone.Warning, Tone.Brand), 34)
+        ic.Location = New Point(10, 10)
+        Dim cap As New Label With {
+            .Text = label.ToUpperInvariant(), .Font = Theme.Semibold(8), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(54, 9), .BackColor = Theme.Clear
+        }
+        Dim val As New Label With {
+            .Text = value, .Font = Theme.Semibold(10.5F), .ForeColor = If(warn, Theme.WarningText, MintDark),
+            .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(54, 26), .BackColor = Theme.Clear
+        }
+        tile.Controls.AddRange({ic, cap, val})
+        AddHandler tile.Resize, Sub() val.Width = Math.Max(40, tile.Width - 64)
+        Return tile
+    End Function
+
+    ' A small figure for the profile card.
+    Private Shared Function StatTile(label As String, value As String) As Control
+        Dim w As Integer = Math.Max(TextRenderer.MeasureText(value, Theme.Bold(13)).Width,
+                                    TextRenderer.MeasureText(label, Theme.Regular(8.5F)).Width) + 24
+        Dim tile As New BufferedPanel With {.Size = New Size(w, 56), .BackColor = Theme.Clear}
+        AddHandler tile.Paint,
+            Sub(s, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using pen As New Pen(Theme.N150, 1)
+                    e.Graphics.DrawRoundedRectangle(pen, New Rectangle(0, 0, tile.Width - 1, tile.Height - 1), Theme.RadiusMd)
+                End Using
+                TextRenderer.DrawText(e.Graphics, value, Theme.Bold(13), New Point(11, 7), MintDark)
+                TextRenderer.DrawText(e.Graphics, label, Theme.Regular(8.5F), New Point(12, 33), FaintText)
+            End Sub
+        Return tile
+    End Function
+
+    Private Shared Function Ago(t As DateTime) As String
+        Dim span As TimeSpan = DateTime.Now - t
+        If span.TotalMinutes < 1 Then Return "Just now"
+        If span.TotalMinutes < 60 Then Return Math.Floor(span.TotalMinutes).ToString("0") & " min ago"
+        If span.TotalHours < 24 Then Return Math.Floor(span.TotalHours).ToString("0") & " hr ago"
+        If span.TotalDays < 2 Then Return "Yesterday"
+        If span.TotalDays < 7 Then Return Math.Floor(span.TotalDays).ToString("0") & " days ago"
+        Return t.ToString("MMM d, yyyy")
+    End Function
 
     ' =========================================================================
     '  MY ACTIVITY - this user's own trail only
@@ -348,15 +623,12 @@ Public Class SettingsPanelBuilder
         Dim card As Panel = NewCard("My Activity", 0)
         Dim wrap As Panel = FillCardWrap(card)
 
-        Dim cbo As New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.Regular(10),
-            .Width = 150, .FlatStyle = FlatStyle.Flat
-        }
-        cbo.Items.AddRange(ActivityRanges)
-        cbo.SelectedIndex = _activityRange
-        AddHandler cbo.SelectedIndexChanged,
-            Sub()
-                _activityRange = cbo.SelectedIndex
+        ' Range as chips (Today / Last 7 days / ...), like the other filters.
+        Dim cbo As New FilterTabs(ActivityRanges, _activityRange)
+        cbo.Width = cbo.NeededWidth
+        AddHandler cbo.SelectedChanged,
+            Sub(sender As Object, i As Integer)
+                _activityRange = i
                 ShowTab(SettingsTab.Activity)
             End Sub
         card.Controls.Add(cbo)
@@ -370,7 +642,7 @@ Public Class SettingsPanelBuilder
         AddHandler card.Resize,
             Sub()
                 cbo.Location = New Point(card.Width - cbo.Width - 24, 16)
-                lblCount.Location = New Point(cbo.Left - lblCount.Width - 12, 22)
+                lblCount.Location = New Point(cbo.Left - lblCount.Width - 14, 22)
             End Sub
 
         Dim list As FlowLayoutPanel = NewRowList(card)
@@ -385,7 +657,7 @@ Public Class SettingsPanelBuilder
                     lastDay = r.at.Date
                     list.Controls.Add(DayHeader(lastDay))
                 End If
-                list.Controls.Add(ActivityRow(r.at, AdminActivityLogPanelBuilder.FriendlyAction(r.action), r.details))
+                list.Controls.Add(ActivityRow(r.at, r.action, r.details))
             Next
         End If
         _host.Controls.Add(wrap)
@@ -403,25 +675,54 @@ Public Class SettingsPanelBuilder
         }
     End Function
 
-    Private Shared Function ActivityRow(at As DateTime, action As String, details As String) As Control
-        Dim p As New BufferedPanel With {.Height = 44, .Margin = New Padding(0), .BackColor = Theme.Clear}
+    ' One entry: time, a kind icon (routine / change / needs attention, the
+    ' Activity Log's own grouping), the action in plain words, details.
+    Private Shared Function ActivityRow(at As DateTime, rawAction As String, details As String) As Control
+        Dim kind = AdminActivityLogPanelBuilder.KindOf(rawAction)
+        Dim sev = AdminActivityLogPanelBuilder.SeverityOf(rawAction)
+        Dim p As New BufferedPanel With {.Height = 46, .Margin = New Padding(0), .BackColor = Theme.Clear}
+        Dim hover As Boolean = False
         AddHandler p.Paint,
             Sub(s, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                If hover Then
+                    Using br As New SolidBrush(Theme.RowHover)
+                        e.Graphics.FillRoundedRectangle(br, New Rectangle(6, 3, p.Width - 12, p.Height - 6), Theme.RadiusMd)
+                    End Using
+                End If
                 Using pen As New Pen(RowDivider, 1)
                     e.Graphics.DrawLine(pen, 12, p.Height - 1, p.Width - 12, p.Height - 1)
                 End Using
             End Sub
+        AddHandler p.MouseEnter,
+            Sub()
+                hover = True
+                p.Invalidate()
+            End Sub
+        AddHandler p.MouseLeave,
+            Sub()
+                hover = False
+                p.Invalidate()
+            End Sub
         Dim lblTime As New Label With {
             .Text = at.ToString("h:mm tt"), .Font = Theme.Regular(10), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(14, 12), .BackColor = Theme.Clear}
+            .AutoSize = True, .Location = New Point(14, 13), .BackColor = Theme.Clear}
+        Dim ic As Control = IconChip(
+            If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Icons.Warning,
+               If(kind = AdminActivityLogPanelBuilder.ActionKind.Change, Icons.Edit, Icons.Check)),
+            If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Tone.Danger,
+               If(kind = AdminActivityLogPanelBuilder.ActionKind.Change, Tone.Info, Tone.Neutral)), 26)
+        ic.Location = New Point(100, 10)
         Dim lblAction As New Label With {
-            .Text = action, .Font = Theme.Semibold(10.5F), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(110, 11), .BackColor = Theme.Clear}
+            .Text = AdminActivityLogPanelBuilder.FriendlyAction(rawAction), .Font = Theme.Semibold(10.5F),
+            .ForeColor = If(kind = AdminActivityLogPanelBuilder.ActionKind.Routine, MintDark, sev.fore),
+            .AutoSize = True, .Location = New Point(136, 12), .BackColor = Theme.Clear}
         Dim lblDetails As New Label With {
             .Text = details, .Font = Theme.Regular(10), .ForeColor = SubText,
             .AutoSize = False, .AutoEllipsis = True, .Location = New Point(330, 12),
             .Height = 22, .BackColor = Theme.Clear}
-        p.Controls.AddRange({lblTime, lblAction, lblDetails})
+        lblDetails.Location = New Point(390, 13)
+        p.Controls.AddRange({lblTime, ic, lblAction, lblDetails})
         AddHandler p.Resize, Sub() lblDetails.Width = Math.Max(60, p.Width - lblDetails.Left - 16)
         Return p
     End Function

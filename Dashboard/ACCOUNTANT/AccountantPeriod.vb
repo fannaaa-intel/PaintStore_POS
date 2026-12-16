@@ -1,4 +1,4 @@
-Imports System.Drawing
+﻿Imports System.Drawing
 Imports System.Globalization
 Imports System.Windows.Forms
 
@@ -88,6 +88,35 @@ Public NotInheritable Class AccountantPeriod
             returned = Convert.ToDecimal(cmd.ExecuteScalar())
         End Using
         Return sold - returned
+    End Function
+
+    ' Cash moved out of / into the drawer without a sale, for calendar days
+    ' fromDay..toDay. Pay-outs are an operating expense (Ledger: Dr Expense /
+    ' Cr Cash); pay-ins, from before Cash In was removed, are Other Income.
+    ' The one rule shared by the Income Statement, Dashboard and Income &
+    ' Expenses, so their Net Profit agrees with the Trial Balance.
+    Public Shared Function CashExpenses(conn As MySql.Data.MySqlClient.MySqlConnection,
+                                        fromDay As Date, toDay As Date,
+                                        Optional booksOnly As Boolean = False) As (PayOuts As Decimal, PayIns As Decimal)
+        Dim skip As String = If(booksOnly, LedgerExclusions.AndNotExcluded(conn, LedgerExclusions.TypeCash, "cm.movement_id"), "")
+        Dim outs As Decimal = 0D, ins As Decimal = 0D
+        Using cmd As New MySql.Data.MySqlClient.MySqlCommand(
+            "SELECT cm.movement_type, COALESCE(SUM(cm.amount), 0) AS amt FROM cash_movements cm " &
+            "WHERE cm.created_at >= @from AND cm.created_at < @to " &
+            "AND cm.movement_type IN ('PayOut','PayIn')" & skip & " GROUP BY cm.movement_type", conn)
+            cmd.Parameters.AddWithValue("@from", fromDay.Date)
+            cmd.Parameters.AddWithValue("@to", toDay.Date.AddDays(1))
+            Using rdr = cmd.ExecuteReader()
+                While rdr.Read()
+                    If rdr("movement_type").ToString() = "PayOut" Then
+                        outs = Convert.ToDecimal(rdr("amt"))
+                    Else
+                        ins = Convert.ToDecimal(rdr("amt"))
+                    End If
+                End While
+            End Using
+        End Using
+        Return (outs, ins)
     End Function
 
     ' "Sep 1, 2026 to Sep 28, 2026", or one date when From = To.

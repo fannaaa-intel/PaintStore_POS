@@ -74,6 +74,9 @@ Public Class AccountantIncomePanelBuilder
     ' Profit is measured against this, not against purchases received:
     ' received goods go to Inventory and only become cost when sold.
     Private Shared _cogs As Decimal
+    ' Drawer pay-outs (operating expenses) and old pay-ins (other income).
+    Private Shared _payOuts As Decimal
+    Private Shared _payIns As Decimal
 
     Private Shared _rowsHost As Panel
 
@@ -105,6 +108,7 @@ Public Class AccountantIncomePanelBuilder
         _totalExpenses = 0
         _totalRefunds = 0
         _cogs = 0
+        _payOuts = 0 : _payIns = 0
         _loadError = ""   ' FIX 2: reset each load
 
         Dim dateWhere As String = BuildDateWhere()
@@ -172,6 +176,9 @@ Public Class AccountantIncomePanelBuilder
                 ' Cost of goods sold, less the cost of units returned - the one
                 ' rule shared with the Dashboard, Income Statement and Ledger.
                 _cogs = AccountantPeriod.CostOfGoodsSold(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
+                Dim cash = AccountantPeriod.CashExpenses(conn, AccountantPeriod.FromDate, AccountantPeriod.ToDate, booksOnly:=True)
+                _payOuts = cash.PayOuts
+                _payIns = cash.PayIns
 
                 ' Refunds for the same period. Sales are stored gross, so money
                 ' handed back has to come off the top or Net Profit reports a
@@ -472,7 +479,7 @@ Public Class AccountantIncomePanelBuilder
         ' Income Statement's Net Income. Purchases received are NOT taken off -
         ' they are stock on the shelf (Ledger: Dr Inventory), shown on their
         ' own card. Subtracting them made every restock look like a loss.
-        Dim net As Decimal = _totalIncome - _totalRefunds - _cogs
+        Dim net As Decimal = _totalIncome - _totalRefunds - _cogs - _payOuts + _payIns
         Dim netColor As Color
         Dim netSign As String
         Dim netSub As String
@@ -480,11 +487,13 @@ Public Class AccountantIncomePanelBuilder
         If net > 0 Then
             netColor = MintDeep
             netSign = "+"
-            netSub = "Income less cost of what was sold"
+            netSub = If(_payOuts > 0D, "after cost of sales and " & Peso & _payOuts.ToString("N2") & " pay-outs",
+                        "Income less cost of what was sold")
         ElseIf net < 0 Then
             netColor = AccentRed
             netSign = "-"
-            netSub = "Loss: sold below cost"
+            netSub = If(_payOuts > 0D, "Loss after " & Peso & _payOuts.ToString("N2") & " pay-outs",
+                        "Loss: sold below cost")
         Else
             netColor = FaintText
             netSign = ""
