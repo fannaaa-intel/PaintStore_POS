@@ -83,12 +83,25 @@ Public Class AdminSuppliersPanelBuilder
     Private Shared _searchQuery As String = ""
     Private Shared _reflowAttached As Boolean = False
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    ' A tile can narrow the list: "nocontact" (active, no phone and no email)
+    ' or "inactive". "" = everyone. A second click on the tile clears it.
+    Private Shared _focus As String = ""
+    Private Shared _overdueN As Integer          ' open POs past their expected date
+    Private Shared _overdueSuppliers As Integer
+    Private Shared _live As Timer
+
+    Private Shared Function NoContact(r As SupplierRecord) As Boolean
+        Return r.IsActive AndAlso String.IsNullOrWhiteSpace(r.Phone) AndAlso String.IsNullOrWhiteSpace(r.Email)
+    End Function
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
     Public Shared Sub LoadSuppliers(container As Panel)
         _container = container
         _searchQuery = ""
+        _focus = ""
         SupplierLogo.Probe()
         ' A logo replaced in Procurement since this screen last rendered must be
         ' re-read rather than served from the bitmap cached at that size.
@@ -152,20 +165,15 @@ Public Class AdminSuppliersPanelBuilder
     ' round trip per keystroke would buy nothing.
     Private Shared Sub ApplySearch()
         _visibleRows.Clear()
-        If String.IsNullOrWhiteSpace(_searchQuery) Then
-            _visibleRows.AddRange(_allRows)
-        Else
-            Dim q As String = _searchQuery.ToLower()
-            For Each r In _allRows
-                ' Registered name included: a supplier filed under its trading
-                ' name is otherwise unfindable by the name on its invoices.
-                If r.Name.ToLower().Contains(q) OrElse
-                   r.ContactPerson.ToLower().Contains(q) OrElse
-                   (r.CompanyName IsNot Nothing AndAlso r.CompanyName.ToLower().Contains(q)) Then
-                    _visibleRows.Add(r)
-                End If
-            Next
-        End If
+        Dim q As String = If(_searchQuery, "").Trim().ToLower()
+        For Each r In _allRows
+            If _focus = "nocontact" AndAlso Not NoContact(r) Then Continue For
+            If _focus = "inactive" AndAlso r.IsActive Then Continue For
+            If q <> "" AndAlso Not (r.Name.ToLower().Contains(q) OrElse
+                                    r.ContactPerson.ToLower().Contains(q) OrElse
+                                    (r.CompanyName IsNot Nothing AndAlso r.CompanyName.ToLower().Contains(q))) Then Continue For
+            _visibleRows.Add(r)
+        Next
     End Sub
 
     Private Shared Function SafeInt(o As Object) As Integer
@@ -182,8 +190,10 @@ Public Class AdminSuppliersPanelBuilder
     '  RENDER
     ' =========================================================================
     Private Shared Sub Render()
+        LiveKit.Unwatch(_live)
+        LoadOverdue()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -244,20 +254,127 @@ Public Class AdminSuppliersPanelBuilder
         ' Docked-Top children stack in reverse add order: table, then tiles,
         ' then the title bar nearest the top.
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(BuildWaitingStrip())
         _container.Controls.Add(tileStrip)
         _container.Controls.Add(topRegion)
 
         _container.ResumeLayout()
 
         PopulateRows()
+        ' Live: redraw when suppliers or their orders change (not while the
+        ' admin is typing in the search box).
+        _live = LiveKit.Watch(_container, tableWrapper, AddressOf LiveSignature,
+                              Sub()
+                                  LoadData()
+                                  Render()
+                              End Sub)
     End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU  +  LIVE
+    ' =========================================================================
+    Private Shared Sub LoadOverdue()
+        _overdueN = 0 : _overdueSuppliers = 0
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) AS n, COUNT(DISTINCT supplier_id) AS s FROM purchase_orders " &
+                    "WHERE status IN ('Ordered','Partially Received') AND expected_date < CURDATE()", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            _overdueN = SafeInt(rdr("n"))
+                            _overdueSuppliers = SafeInt(rdr("s"))
+                        End If
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminSuppliers LoadOverdue", ex)
+        End Try
+    End Sub
+
+    Private Shared Function BuildWaitingStrip() As Panel
+        Dim missing As Integer = _allRows.Where(Function(r) NoContact(r)).Count()
+        Dim inactive As Integer = _allRows.Where(Function(r) Not r.IsActive).Count()
+
+        Dim t1 As Card
+        If _focus = "nocontact" Then
+            t1 = LiveKit.WaitTile(Icons.Phone, Tone.Warning,
+                missing & If(missing = 1, " supplier", " suppliers") & " without contact details",
+                "Showing only these - click to show all", missing > 0, Sub() SetFocus("nocontact"))
+        ElseIf missing = 0 Then
+            t1 = LiveKit.WaitTile(Icons.Phone, Tone.Warning, "Contact details complete",
+                "Every active supplier has a phone or email", False, Sub() SetFocus("nocontact"))
+        Else
+            t1 = LiveKit.WaitTile(Icons.Phone, Tone.Warning,
+                missing & If(missing = 1, " supplier", " suppliers") & " without contact details",
+                "No phone and no email - click to list", True, Sub() SetFocus("nocontact"))
+        End If
+
+        Dim t2 As Card
+        If _overdueN = 0 Then
+            t2 = LiveKit.WaitTile(Icons.Truck, Tone.Danger, "No late deliveries",
+                "Every open order is on time", False, Sub() Go("openpos"))
+        Else
+            t2 = LiveKit.WaitTile(Icons.Truck, Tone.Danger,
+                _overdueN & If(_overdueN = 1, " delivery", " deliveries") & " overdue",
+                "From " & _overdueSuppliers & If(_overdueSuppliers = 1, " supplier", " suppliers") & " - click to see the orders",
+                True, Sub() Go("openpos"))
+        End If
+
+        Dim t3 As Card
+        If _focus = "inactive" Then
+            t3 = LiveKit.WaitTile(Icons.Close, Tone.Neutral,
+                inactive & If(inactive = 1, " inactive supplier", " inactive suppliers"),
+                "Showing only these - click to show all", False, Sub() SetFocus("inactive"))
+        ElseIf inactive = 0 Then
+            t3 = LiveKit.WaitTile(Icons.Close, Tone.Neutral, "No inactive suppliers",
+                "Every supplier can be ordered from", False, Sub() SetFocus("inactive"))
+        Else
+            t3 = LiveKit.WaitTile(Icons.Close, Tone.Neutral,
+                inactive & If(inactive = 1, " inactive supplier", " inactive suppliers"),
+                "Not offered when ordering - click to list", False, Sub() SetFocus("inactive"))
+        End If
+        Return LiveKit.StripHost(SIDE_PAD, {t1, t2, t3}, MintBg)
+    End Function
+
+    Private Shared Sub SetFocus(f As String)
+        _focus = If(_focus = f, "", f)
+        ApplySearch()
+        Render()
+    End Sub
+
+    Private Shared Sub Go(key As String)
+        LiveKit.Unwatch(_live)
+        If AdminDashPanelBuilder.NavigateTo IsNot Nothing Then AdminDashPanelBuilder.NavigateTo(key)
+    End Sub
+
+    Private Shared Function LiveSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', COUNT(*), COALESCE(MAX(supplier_id),0), COALESCE(SUM(is_active),0), " &
+                    "COALESCE(SUM(LENGTH(CONCAT_WS('', name, contact_person, phone, email))),0), " &
+                    "(SELECT COUNT(*) FROM purchase_orders), " &
+                    "(SELECT COUNT(*) FROM purchase_orders WHERE status IN ('Ordered','Partially Received') AND expected_date < CURDATE()), " &
+                    "(SELECT COUNT(*) FROM products)) FROM suppliers", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminSuppliers LiveSignature", ex)
+            Return ""
+        End Try
+    End Function
 
     ' Card follows the row count, capped at the viewport so it can never
     ' overflow the container; _scrollHost picks up anything past the cap.
     Private Shared Function CardHeightFor(rowCount As Integer) As Integer
         Dim contentH As Integer = If(rowCount = 0, 170, rowCount * ROW_H)
         Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
-        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
+        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - LiveKit.StripH - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
         Return cardH
     End Function
@@ -379,8 +496,8 @@ Public Class AdminSuppliersPanelBuilder
             .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
-            .ForeColor = SubText,
-            .Text = SEARCH_PLACEHOLDER,
+            .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
+            .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
             .Location = New Point(34, 9),
             .Width = 244
         }
@@ -472,7 +589,7 @@ Public Class AdminSuppliersPanelBuilder
         End If
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost

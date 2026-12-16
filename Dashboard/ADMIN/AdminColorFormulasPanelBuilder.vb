@@ -49,6 +49,7 @@ Public Class AdminColorFormulasPanelBuilder
         Public SizeLabel As String
         Public ColorHex As String
         Public ComponentCount As Integer
+        Public BaseOut As Boolean        ' its base paint is out of stock or no longer sold
     End Class
 
     Private Class FormulaDetail
@@ -101,6 +102,25 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared _visibleRows As New List(Of FormulaRow)
     Private Shared _searchQuery As String = ""
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    ' A tile can narrow the list: "norecipe" (no components), "baseout" (base
+    ' paint out of stock / inactive), "nohex" (no colour code). "" = all.
+    Private Shared _focus As String = ""
+    Private Shared _live As Timer
+
+    Private Shared Function HasNoHex(r As FormulaRow) As Boolean
+        Return Not Regex.IsMatch(If(r.ColorHex, "").Trim(), "^#?[0-9A-Fa-f]{6}$")
+    End Function
+
+    Private Shared Function InFocus(r As FormulaRow) As Boolean
+        Select Case _focus
+            Case "norecipe" : Return r.ComponentCount = 0
+            Case "baseout" : Return r.BaseOut
+            Case "nohex" : Return HasNoHex(r)
+            Case Else : Return True
+        End Select
+    End Function
+
     ' Form state
     Private Shared _editingId As Integer = 0
     Private Shared _txtName As TextBox
@@ -120,6 +140,7 @@ Public Class AdminColorFormulasPanelBuilder
     Public Shared Sub LoadColorFormulas(container As Panel)
         _container = container
         _searchQuery = ""
+        _focus = ""
         LoadList()
         RenderList()
     End Sub
@@ -134,9 +155,12 @@ Public Class AdminColorFormulasPanelBuilder
                 conn.Open()
                 Dim sql As String =
                     "SELECT f.formula_id, f.name, f.paint_type, f.size_label, f.color_hex, " &
-                    "COUNT(c.component_id) AS component_count " &
+                    "COUNT(c.component_id) AS component_count, " &
+                    "MAX(f.base_product_id IS NOT NULL AND f.base_product_id > 0 AND " &
+                    "    (bp.product_id IS NULL OR bp.is_active = 0 OR bp.stock_qty <= 0)) AS base_out " &
                     "FROM color_formulas f " &
                     "LEFT JOIN formula_components c ON c.formula_id = f.formula_id " &
+                    "LEFT JOIN products bp ON bp.product_id = f.base_product_id " &
                     "GROUP BY f.formula_id, f.name, f.paint_type, f.size_label, f.color_hex " &
                     "ORDER BY f.name ASC"
                 Using cmd As New MySqlCommand(sql, conn)
@@ -148,7 +172,8 @@ Public Class AdminColorFormulasPanelBuilder
                                 .PaintType = SafeStr(rdr("paint_type")),
                                 .SizeLabel = SafeStr(rdr("size_label")),
                                 .ColorHex = SafeStr(rdr("color_hex")),
-                                .ComponentCount = SafeInt(rdr("component_count"))
+                                .ComponentCount = SafeInt(rdr("component_count")),
+                                .BaseOut = SafeInt(rdr("base_out")) <> 0
                             })
                         End While
                     End Using
@@ -163,16 +188,12 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Sub ApplySearch()
         _visibleRows.Clear()
-        If String.IsNullOrWhiteSpace(_searchQuery) Then
-            _visibleRows.AddRange(_allRows)
-        Else
-            Dim q As String = _searchQuery.ToLower()
-            For Each r In _allRows
-                If r.Name.ToLower().Contains(q) OrElse r.PaintType.ToLower().Contains(q) Then
-                    _visibleRows.Add(r)
-                End If
-            Next
-        End If
+        Dim q As String = If(_searchQuery, "").Trim().ToLower()
+        For Each r In _allRows
+            If Not InFocus(r) Then Continue For
+            If q <> "" AndAlso Not (r.Name.ToLower().Contains(q) OrElse r.PaintType.ToLower().Contains(q)) Then Continue For
+            _visibleRows.Add(r)
+        Next
     End Sub
 
     Private Shared Function LoadDetail(formulaId As Integer) As FormulaDetail
@@ -293,8 +314,9 @@ Public Class AdminColorFormulasPanelBuilder
     '  VIEW 1 — LIST
     ' =========================================================================
     Private Shared Sub RenderList()
+        LiveKit.Unwatch(_live)
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -344,17 +366,81 @@ Public Class AdminColorFormulasPanelBuilder
         tileStrip.Dock = DockStyle.Top
 
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(BuildWaitingStrip())
         _container.Controls.Add(tileStrip)
         _container.Controls.Add(topRegion)
         _container.ResumeLayout()
 
         PopulateRows()
+        ' Live: redraw the list when formulas or their base paints change.
+        ' Never on the add / edit form (the watch stops when the list goes).
+        _live = LiveKit.Watch(_container, tableWrapper, AddressOf LiveSignature,
+                              Sub()
+                                  LoadList()
+                                  RenderList()
+                              End Sub)
     End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU  +  LIVE
+    ' =========================================================================
+    Private Shared Function BuildWaitingStrip() As Panel
+        Dim noRecipe As Integer = _allRows.Where(Function(r) r.ComponentCount = 0).Count()
+        Dim baseOut As Integer = _allRows.Where(Function(r) r.BaseOut).Count()
+        Dim noHex As Integer = _allRows.Where(Function(r) HasNoHex(r)).Count()
+        Return LiveKit.StripHost(SIDE_PAD, {
+            FocusTile("norecipe", Icons.Checklist, Tone.Warning, noRecipe,
+                      " formula has no recipe", " formulas have no recipe", "No colorants added yet",
+                      "Every formula has a recipe", "All formulas list their colorants"),
+            FocusTile("baseout", Icons.Box, Tone.Danger, baseOut,
+                      " formula can't be mixed", " formulas can't be mixed", "Base paint out of stock or not sold",
+                      "Every base paint is in stock", "All formulas can be mixed today"),
+            FocusTile("nohex", Icons.Edit, Tone.Info, noHex,
+                      " formula has no colour code", " formulas have no colour code", "No swatch shows on the list",
+                      "Every formula has a colour code", "All swatches show")}, MintBg)
+    End Function
+
+    Private Shared Function FocusTile(key As String, glyph As String, tone As Tone, n As Integer,
+                                      one As String, many As String, hint As String,
+                                      noneTitle As String, noneHint As String) As Card
+        If _focus = key Then
+            Return LiveKit.WaitTile(glyph, tone, n & If(n = 1, one, many),
+                "Showing only these - click to show all", n > 0, Sub() SetFocus(key))
+        End If
+        If n = 0 Then Return LiveKit.WaitTile(glyph, tone, noneTitle, noneHint, False, Sub() SetFocus(key))
+        Return LiveKit.WaitTile(glyph, tone, n & If(n = 1, one, many), hint & " - click to list", True, Sub() SetFocus(key))
+    End Function
+
+    Private Shared Sub SetFocus(f As String)
+        _focus = If(_focus = f, "", f)
+        ApplySearch()
+        RenderList()
+    End Sub
+
+    Private Shared Function LiveSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM color_formulas), (SELECT COALESCE(MAX(formula_id),0) FROM color_formulas), " &
+                    "(SELECT COALESCE(SUM(LENGTH(CONCAT_WS('', name, paint_type, size_label, color_hex))),0) FROM color_formulas), " &
+                    "(SELECT COALESCE(SUM(base_product_id),0) FROM color_formulas), " &
+                    "(SELECT COUNT(*) FROM formula_components), " &
+                    "(SELECT COALESCE(SUM(p.stock_qty <= 0 OR p.is_active = 0),0) FROM products p " &
+                    " WHERE p.product_id IN (SELECT base_product_id FROM color_formulas)))", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminColorFormulas LiveSignature", ex)
+            Return ""
+        End Try
+    End Function
 
     Private Shared Function CardHeightFor(rowCount As Integer) As Integer
         Dim contentH As Integer = If(rowCount = 0, 170, rowCount * ROW_H)
         Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
-        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
+        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - LiveKit.StripH - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
         Return cardH
     End Function
@@ -476,8 +562,8 @@ Public Class AdminColorFormulasPanelBuilder
             .Font = Theme.Regular(10),
             .BorderStyle = BorderStyle.None,
             .BackColor = CardBg,
-            .ForeColor = SubText,
-            .Text = SEARCH_PLACEHOLDER,
+            .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
+            .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
             .Location = New Point(34, 9),
             .Width = 204
         }
@@ -544,7 +630,7 @@ Public Class AdminColorFormulasPanelBuilder
         If _listArea IsNot Nothing Then _listArea.Height = CardHeightFor(_visibleRows.Count)
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost
@@ -684,8 +770,9 @@ Public Class AdminColorFormulasPanelBuilder
         Dim products As List(Of ProductOption) = LoadProducts()
         Dim paintTypes As List(Of String) = LoadPaintTypes()
 
+        LiveKit.Unwatch(_live)
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _container.BackColor = MintBg
 
         Dim host As New Panel With {

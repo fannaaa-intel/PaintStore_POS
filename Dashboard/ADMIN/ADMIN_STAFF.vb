@@ -80,6 +80,9 @@ Public Class ADMIN_STAFF
                     Case "lowstock"
                         ShowScreen(inventoryOverview,
                             Sub() AdminInventoryOverviewPanelBuilder.LoadInventoryOverview(MainContainer, lowStockOnly:=True))
+                    Case "outstock"
+                        ShowScreen(inventoryOverview,
+                            Sub() AdminInventoryOverviewPanelBuilder.LoadInventoryOverview(MainContainer, outOfStockOnly:=True))
                     Case "openpos"
                         ShowScreen(procurementOverview,
                             Sub() AdminProcurementOverviewPanelBuilder.LoadProcurementOverview(
@@ -112,6 +115,18 @@ Public Class ADMIN_STAFF
     Public Sub OpenSalesOverview(fromD As Date, toD As Date, anyRefund As Boolean, cashierId As Integer)
         ShowScreen(salesOverview,
             Sub() AdminSalesOverviewPanelBuilder.OpenFiltered(MainContainer, fromD, toD, anyRefund, cashierId))
+    End Sub
+
+    ' Opener for the Roles screen's tiles: User Management already narrowed.
+    Public Sub OpenUsers(view As String)
+        ShowScreen(userMgmt,
+            Sub()
+                Select Case view
+                    Case "temppw" : AdminUserPanelBuilder.LoadUsersOnTempPassword(MainContainer)
+                    Case "disabled" : AdminUserPanelBuilder.LoadDisabledUsers(MainContainer)
+                    Case Else : AdminUserPanelBuilder.LoadUsers(MainContainer)
+                End Select
+            End Sub)
     End Sub
 
     Private Sub ShowScreen(navButton As Button, load As Action)

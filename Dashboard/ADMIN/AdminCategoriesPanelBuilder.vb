@@ -62,11 +62,24 @@ Public Class AdminCategoriesPanelBuilder
     Private Shared _rows As New List(Of CategoryRecord)
     Private Shared _reflowAttached As Boolean = False
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    Private Shared _onlyEmpty As Boolean = False   ' "Empty categories" tile
+    Private Shared _lowN As Integer                ' active items at/near restock level
+    Private Shared _outN As Integer                ' active items with nothing on hand
+    Private Shared _live As Timer
+
+    ' The rows the list shows: all, or only the empty ones.
+    Private Shared Function Shown() As List(Of CategoryRecord)
+        If Not _onlyEmpty Then Return _rows
+        Return _rows.Where(Function(r) r.ProductCount = 0).ToList()
+    End Function
+
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
     Public Shared Sub LoadCategories(container As Panel)
         _container = container
+        _onlyEmpty = False
         LoadData()
         Render()
     End Sub
@@ -162,8 +175,10 @@ Public Class AdminCategoriesPanelBuilder
     '  RENDER
     ' =========================================================================
     Private Shared Sub Render()
+        LiveKit.Unwatch(_live)
+        LoadStock()
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -174,9 +189,9 @@ Public Class AdminCategoriesPanelBuilder
         }
 
         ' Height follows the row count, capped at the viewport.
-        Dim contentH As Integer = If(_rows.Count = 0, 170, _rows.Count * ROW_H)
+        Dim contentH As Integer = If(Shown().Count = 0, 170, Shown().Count * ROW_H)
         Dim cardH As Integer = HDR_H + PAD_TOP + contentH + PAD_BOTTOM + PanelRenderer.ContentInset * 2
-        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - 32
+        Dim maxH As Integer = _container.ClientSize.Height - 72 - (SUMMARY_H + 12) - LiveKit.StripH - 32
         If maxH > 160 AndAlso cardH > maxH Then cardH = maxH
 
         Dim listArea As New BufferedPanel With {
@@ -230,13 +245,111 @@ Public Class AdminCategoriesPanelBuilder
         ' Docked-Top children stack in reverse add order, so the last added
         ' sits nearest the top: table, then tiles, then the title bar.
         _container.Controls.Add(tableWrapper)
+        _container.Controls.Add(BuildWaitingStrip())
         _container.Controls.Add(tileStrip)
         _container.Controls.Add(topRegion)
 
         _container.ResumeLayout()
 
         PopulateRows()
+        ' Live: redraw when categories or the products in them change.
+        _live = LiveKit.Watch(_container, tableWrapper, AddressOf LiveSignature,
+                              Sub()
+                                  LoadData()
+                                  Render()
+                              End Sub)
     End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU  +  LIVE
+    ' =========================================================================
+    Private Shared Sub LoadStock()
+        _lowN = 0 : _outN = 0
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT COALESCE(SUM(" & LowStockAlert.NeedsRestockSql() & "),0) AS low_n, " &
+                    "COALESCE(SUM(stock_qty <= 0),0) AS out_n FROM products WHERE is_active = 1", conn)
+                    Using rdr = cmd.ExecuteReader()
+                        If rdr.Read() Then
+                            _lowN = SafeInt(rdr("low_n"))
+                            _outN = SafeInt(rdr("out_n"))
+                        End If
+                    End Using
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminCategories LoadStock", ex)
+        End Try
+    End Sub
+
+    Private Shared Function BuildWaitingStrip() As Panel
+        Dim empties As Integer = _rows.Where(Function(r) r.ProductCount = 0).Count()
+        Dim t1 As Card
+        If _onlyEmpty Then
+            t1 = LiveKit.WaitTile(Icons.Folder, Tone.Warning,
+                empties & If(empties = 1, " empty category", " empty categories"),
+                "Showing only these - click to show all", empties > 0, Sub() ToggleEmpty())
+        ElseIf empties = 0 Then
+            t1 = LiveKit.WaitTile(Icons.Folder, Tone.Warning, "No empty categories",
+                "Every category holds products", False, Sub() ToggleEmpty())
+        Else
+            t1 = LiveKit.WaitTile(Icons.Folder, Tone.Warning,
+                empties & If(empties = 1, " empty category", " empty categories"),
+                "No products - use or remove them", True, Sub() ToggleEmpty())
+        End If
+
+        ' Low stock counts out-of-stock items too (the app's one rule).
+        Dim t2 As Card
+        If _lowN = 0 Then
+            t2 = LiveKit.WaitTile(Icons.Box, Tone.Info, "Stock levels are fine",
+                "Nothing at or near its restock level", False, Sub() Go("lowstock"))
+        Else
+            t2 = LiveKit.WaitTile(Icons.Box, Tone.Info,
+                _lowN & If(_lowN = 1, " item", " items") & " low on stock",
+                "At or near the restock level - click to list", True, Sub() Go("lowstock"))
+        End If
+
+        Dim t3 As Card
+        If _outN = 0 Then
+            t3 = LiveKit.WaitTile(Icons.Warning, Tone.Danger, "Nothing out of stock",
+                "Every active item has stock on hand", False, Sub() Go("outstock"))
+        Else
+            t3 = LiveKit.WaitTile(Icons.Warning, Tone.Danger,
+                _outN & If(_outN = 1, " item", " items") & " out of stock",
+                "Nothing on hand - click to list", True, Sub() Go("outstock"))
+        End If
+        Return LiveKit.StripHost(SIDE_PAD, {t1, t2, t3}, MintBg)
+    End Function
+
+    Private Shared Sub ToggleEmpty()
+        _onlyEmpty = Not _onlyEmpty
+        Render()
+    End Sub
+
+    Private Shared Sub Go(key As String)
+        LiveKit.Unwatch(_live)
+        If AdminDashPanelBuilder.NavigateTo IsNot Nothing Then AdminDashPanelBuilder.NavigateTo(key)
+    End Sub
+
+    Private Shared Function LiveSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM categories), (SELECT COALESCE(SUM(LENGTH(name)),0) FROM categories), " &
+                    "COUNT(*), COALESCE(SUM(category_id),0), COALESCE(SUM(is_active),0), " &
+                    "COALESCE(SUM(" & LowStockAlert.NeedsRestockSql() & " AND is_active = 1),0), " &
+                    "COALESCE(SUM(stock_qty <= 0 AND is_active = 1),0)) FROM products", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminCategories LiveSignature", ex)
+            Return ""
+        End Try
+    End Function
 
     ' =========================================================================
     '  SUMMARY TILES  —  the shape of the catalogue at a glance
@@ -394,19 +507,19 @@ Public Class AdminCategoriesPanelBuilder
         If _scrollHost Is Nothing Then Return
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost
             _reflowAttached = False
         End If
 
-        If _rows.Count = 0 Then
+        If Shown().Count = 0 Then
             _scrollHost.Controls.Add(BuildEmptyRow(
-                "No categories yet. Use the New Category button to add one."))
+                If(_onlyEmpty, "No empty categories.", "No categories yet. Use the New Category button to add one.")))
         Else
             Dim y As Integer = PAD_TOP
-            For Each r As CategoryRecord In _rows
+            For Each r As CategoryRecord In Shown()
                 Dim row As Panel = BuildDataRow(r, ROW_H)
                 row.Location = New Point(0, y)
                 row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top

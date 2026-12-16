@@ -144,11 +144,12 @@ Public Class AdminInventoryOverviewPanelBuilder
     ' =========================================================================
     ' lowStockOnly: the dashboard's Low stock tile opens the list already
     ' filtered, so the number clicked is the number of rows shown.
-    Public Shared Sub LoadInventoryOverview(container As Panel, Optional lowStockOnly As Boolean = False)
+    Public Shared Sub LoadInventoryOverview(container As Panel, Optional lowStockOnly As Boolean = False,
+                                            Optional outOfStockOnly As Boolean = False)
         _container = container
         _searchQuery = ""
         _categoryId = 0
-        _stockFilter = If(lowStockOnly, STOCK_LOW, STOCK_ALL)
+        _stockFilter = If(outOfStockOnly, STOCK_OUT, If(lowStockOnly, STOCK_LOW, STOCK_ALL))
         _currentPage = 0
 
         ComputePageSize()

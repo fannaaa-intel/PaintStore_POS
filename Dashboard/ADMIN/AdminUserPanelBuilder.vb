@@ -63,6 +63,7 @@ Public Class AdminUserPanelBuilder
         Public IsActive As Boolean
         Public CreatedAt As DateTime
         Public Quota As Decimal
+        Public MustChange As Boolean          ' still on a temporary password
 
         ' "Approved" on every row when the approval columns are absent, so the
         ' rest of the panel can treat status as always present.
@@ -138,6 +139,13 @@ Public Class AdminUserPanelBuilder
     Private Shared _tabStrip As Panel
     Private Shared _tileStrip As Panel
 
+    ' ── Waiting on you / live (Dec 2026) ─────────────────────────────────────
+    ' "Temporary password" tile: All Users narrowed to accounts that must
+    ' still change the password an admin gave them. Cleared by any tab
+    ' switch or a second click on the tile.
+    Private Shared _onlyTempPw As Boolean = False
+    Private Shared _live As Timer
+
     Private Const SIDE_PAD As Integer = 24
     Private Shared ReadOnly ROW_H As Integer = Theme.Dense(64, 54)
     Private Const SEARCH_PLACEHOLDER As String = "Search name, username, email, role…"
@@ -158,8 +166,21 @@ Public Class AdminUserPanelBuilder
         _searchQuery = ""
         _tab = Tab.AllUsers
         _roleFilter = 0
+        _onlyTempPw = False
         LoadData()
         Render()
+    End Sub
+
+    ' Opened from the Roles screen's tiles.
+    Public Shared Sub LoadUsersOnTempPassword(container As Panel)
+        LoadUsers(container)
+        _onlyTempPw = True
+        Render()
+    End Sub
+
+    Public Shared Sub LoadDisabledUsers(container As Panel)
+        LoadUsers(container)
+        SwitchTab(Tab.Disabled)
     End Sub
 
     ' Open the panel already filtered to one role - used by the Roles screen's
@@ -169,6 +190,7 @@ Public Class AdminUserPanelBuilder
         _searchQuery = ""
         _tab = Tab.AllUsers
         _roleFilter = roleId
+        _onlyTempPw = False
         LoadData()
         Render()
     End Sub
@@ -202,7 +224,7 @@ Public Class AdminUserPanelBuilder
                     "u.created_at, u.sales_quota, u.role_id, r.role_name" &
                     If(hasEmail, ", u.email", "") &
                     If(hasApproval,
-                       ", u.status, u.requested_role_id, u.reject_reason, " &
+                       ", u.status, u.requested_role_id, u.reject_reason, u.must_change_password, " &
                        "u.reviewed_at, rq.role_name AS requested_role_name", "") &
                     " FROM users u JOIN roles r ON u.role_id = r.role_id " &
                     If(hasApproval, "LEFT JOIN roles rq ON u.requested_role_id = rq.role_id ", "") &
@@ -230,6 +252,7 @@ Public Class AdminUserPanelBuilder
                                 rec.RequestedRoleName = If(IsDBNull(rdr("requested_role_name")), "", rdr("requested_role_name").ToString())
                                 rec.RejectReason = If(IsDBNull(rdr("reject_reason")), "", rdr("reject_reason").ToString())
                                 rec.ReviewedAt = If(IsDBNull(rdr("reviewed_at")), DateTime.MinValue, Convert.ToDateTime(rdr("reviewed_at")))
+                                rec.MustChange = (Not IsDBNull(rdr("must_change_password"))) AndAlso Convert.ToBoolean(rdr("must_change_password"))
                             End If
                             _allRows.Add(rec)
                         End While
@@ -293,6 +316,7 @@ Public Class AdminUserPanelBuilder
         For Each r In _allRows
             If Not InCurrentTab(r) Then Continue For
             If _roleFilter <> 0 AndAlso EffectiveRoleId(r) <> _roleFilter Then Continue For
+            If _onlyTempPw AndAlso _tab = Tab.AllUsers AndAlso Not (r.MustChange AndAlso r.IsActive) Then Continue For
             If q <> "" AndAlso Not (r.FullName.ToLower().Contains(q) OrElse
                                     r.Username.ToLower().Contains(q) OrElse
                                     If(r.Email, "").ToLower().Contains(q) OrElse
@@ -411,8 +435,9 @@ Public Class AdminUserPanelBuilder
         ' six approved, active users because of this.
         ApplySearch()
 
+        LiveKit.Unwatch(_live)
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _reflowAttached = False
         _container.BackColor = MintBg
 
@@ -476,12 +501,16 @@ Public Class AdminUserPanelBuilder
         ' one added ends up nearest the top of the panel.
         _container.Controls.Add(tableWrapper)
         _container.Controls.Add(_tabStrip)
+        _container.Controls.Add(BuildWaitingStrip())
         _container.Controls.Add(_tileStrip)
         _container.Controls.Add(topRegion)
 
         _container.ResumeLayout()
 
         PopulateRows()
+        ' Live: redraw when accounts or password requests change (not while
+        ' the admin is typing in the search box).
+        _live = LiveKit.Watch(_container, tableWrapper, AddressOf LiveSignature, Sub() Refresh())
     End Sub
 
     ' =========================================================================
@@ -736,8 +765,79 @@ Public Class AdminUserPanelBuilder
         ' the filter would stay live with nothing on screen to say so.
         _roleFilter = 0
         _searchQuery = ""
+        _onlyTempPw = False
         Render()
     End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU  +  LIVE
+    ' =========================================================================
+    Private Shared Function BuildWaitingStrip() As Panel
+        Dim resets As Integer = _resetRows.Count
+        Dim tempPw As Integer = _allRows.Where(Function(r) r.MustChange AndAlso r.IsActive AndAlso Not r.IsPending AndAlso Not r.IsRejected).Count()
+        Dim disabled As Integer = TabCount(Tab.Disabled)
+
+        Dim t1 As Card
+        If resets = 0 Then
+            t1 = LiveKit.WaitTile(Icons.Lock, Tone.Warning, "No password requests",
+                "Nobody has asked for a reset", False, Sub() SwitchTab(Tab.ResetRequests))
+        Else
+            t1 = LiveKit.WaitTile(Icons.Lock, Tone.Warning,
+                resets & If(resets = 1, " password request", " password requests"),
+                "Staff locked out - click to handle them", True, Sub() SwitchTab(Tab.ResetRequests))
+        End If
+
+        Dim t2 As Card
+        If _onlyTempPw Then
+            t2 = LiveKit.WaitTile(Icons.Contact, Tone.Info,
+                tempPw & If(tempPw = 1, " account", " accounts") & " on a temporary password",
+                "Showing only these - click to show everyone", tempPw > 0, Sub() ToggleTempPw())
+        ElseIf tempPw = 0 Then
+            t2 = LiveKit.WaitTile(Icons.Contact, Tone.Info, "Every password is personal",
+                "No one is still on a temporary password", False, Sub() ToggleTempPw())
+        Else
+            t2 = LiveKit.WaitTile(Icons.Contact, Tone.Info,
+                tempPw & If(tempPw = 1, " account", " accounts") & " on a temporary password",
+                "Not changed at first log-in yet - click to list", True, Sub() ToggleTempPw())
+        End If
+
+        Dim t3 As Card
+        If disabled = 0 Then
+            t3 = LiveKit.WaitTile(Icons.Close, Tone.Neutral, "No disabled accounts",
+                "Every account can sign in", False, Sub() SwitchTab(Tab.Disabled))
+        Else
+            t3 = LiveKit.WaitTile(Icons.Close, Tone.Neutral,
+                disabled & If(disabled = 1, " disabled account", " disabled accounts"),
+                "Cannot sign in - click to review", False, Sub() SwitchTab(Tab.Disabled))
+        End If
+        Return LiveKit.StripHost(SIDE_PAD, {t1, t2, t3}, MintBg)
+    End Function
+
+    Private Shared Sub ToggleTempPw()
+        _onlyTempPw = Not _onlyTempPw
+        _tab = Tab.AllUsers
+        _roleFilter = 0
+        Render()
+    End Sub
+
+    Private Shared Function LiveSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', COUNT(*), COALESCE(MAX(user_id),0), COALESCE(SUM(is_active),0), " &
+                    "COALESCE(SUM(role_id),0), COALESCE(SUM(sales_quota),0), COALESCE(SUM(LENGTH(full_name)),0)" &
+                    If(AccountRequests.HasApprovalColumns(), ", COALESCE(SUM(must_change_password),0)", "") &
+                    If(AccountRequests.HasResetTable(), ", (SELECT COUNT(*) FROM password_reset_requests WHERE status = 'Pending')", "") &
+                    ") FROM users", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminUsers LiveSignature", ex)
+            Return ""
+        End Try
+    End Function
 
     ' =========================================================================
     '  TOP REGION  —  72px title bar: title + search + "+ New User"
@@ -926,7 +1026,7 @@ Public Class AdminUserPanelBuilder
         If _scrollHost Is Nothing Then Return
 
         _scrollHost.SuspendLayout()
-        _scrollHost.Controls.Clear()
+        ScreenHost.Clear(_scrollHost)
 
         If _reflowAttached Then
             RemoveHandler _scrollHost.Resize, AddressOf ReflowScrollHost

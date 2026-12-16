@@ -106,6 +106,8 @@ Public Class AdminRolesPanelBuilder
     Private Shared _scrollHost As Panel
     Private Shared _rows As New List(Of RoleRecord)
     Private Shared _reflowAttached As Boolean = False
+    Private Shared _live As Timer
+    Private Shared _tempPw As Integer            ' active accounts on a temporary password
 
     ' =========================================================================
     '  ENTRY POINT
@@ -178,8 +180,10 @@ Public Class AdminRolesPanelBuilder
 
     Private Shared Sub Render()
         LoadPeople()
+        LoadTempPw()
+        LiveKit.Unwatch(_live)
         _container.SuspendLayout()
-        _container.Controls.Clear()
+        ScreenHost.Clear(_container)
         _container.BackColor = MintBg
 
         Dim host As New Panel With {
@@ -218,11 +222,111 @@ Public Class AdminRolesPanelBuilder
         AddHandler host.Resize, Sub() layoutGrid()
 
         _container.Controls.Add(host)
+        _container.Controls.Add(BuildWaitingStrip())
         _container.Controls.Add(BuildTopRegion())
         _container.ResumeLayout()
         layoutGrid()
+        ' Live: redraw when accounts or their roles change.
+        _live = LiveKit.Watch(_container, host, AddressOf LiveSignature,
+                              Sub()
+                                  LoadData()
+                                  Render()
+                              End Sub)
         AddHandler host.HandleCreated, Sub() host.BeginInvoke(New MethodInvoker(Sub() Motion.Reveal(host)))
     End Sub
+
+    ' =========================================================================
+    '  WAITING ON YOU  +  LIVE
+    ' =========================================================================
+    Private Shared Sub LoadTempPw()
+        _tempPw = 0
+        If Not AccountRequests.HasApprovalColumns() Then Return
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT COUNT(*) FROM users WHERE is_active = 1 AND must_change_password = 1 " &
+                    "AND COALESCE(status,'Approved') = 'Approved'", conn)
+                    _tempPw = SafeInt(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminRoles LoadTempPw", ex)
+        End Try
+    End Sub
+
+    Private Shared Function BuildWaitingStrip() As Panel
+        ' 1. Roles nobody can do: no active account holds them.
+        Dim empty = _rows.Where(Function(r) r.ActiveCount = 0).ToList()
+        Dim t1 As Card
+        If empty.Count = 0 Then
+            t1 = LiveKit.WaitTile(Icons.People, Tone.Danger, "Every role is staffed",
+                "Each role has at least one active account", False, Sub() GoUsers(0))
+        Else
+            Dim firstId As Integer = empty(0).RoleId
+            t1 = LiveKit.WaitTile(Icons.People, Tone.Danger,
+                If(empty.Count = 1, empty(0).RoleName & " has nobody", empty.Count & " roles have nobody"),
+                "No active account - that work can't be done", True, Sub() GoUsers(firstId))
+        End If
+
+        ' 2. A single Admin is a single point of failure (locked out = stuck).
+        Dim admin = _rows.FirstOrDefault(Function(r) String.Equals(r.RoleName, "Admin", StringComparison.OrdinalIgnoreCase))
+        Dim admins As Integer = If(admin Is Nothing, 0, admin.ActiveCount)
+        Dim adminId As Integer = If(admin Is Nothing, 0, admin.RoleId)
+        Dim t2 As Card
+        If admins >= 2 Then
+            t2 = LiveKit.WaitTile(Icons.Lock, Tone.Warning, admins & " Admin accounts",
+                "A backup can step in if one is locked out", False, Sub() GoUsers(adminId))
+        Else
+            t2 = LiveKit.WaitTile(Icons.Lock, Tone.Warning, "Only one Admin account",
+                "Add a second Admin as a backup", True, Sub() GoUsers(adminId))
+        End If
+
+        ' 3. Accounts still on the password an admin handed out.
+        Dim t3 As Card
+        If _tempPw = 0 Then
+            t3 = LiveKit.WaitTile(Icons.Contact, Tone.Info, "Every password is personal",
+                "No one is still on a temporary password", False, Sub() GoView("temppw"))
+        Else
+            t3 = LiveKit.WaitTile(Icons.Contact, Tone.Info,
+                _tempPw & If(_tempPw = 1, " account", " accounts") & " on a temporary password",
+                "Not changed at first log-in yet - click to list", True, Sub() GoView("temppw"))
+        End If
+        Return LiveKit.StripHost(SIDE_PAD, {t1, t2, t3}, MintBg)
+    End Function
+
+    Private Shared Sub GoUsers(roleId As Integer)
+        LiveKit.Unwatch(_live)
+        If roleId > 0 AndAlso NavigateToUsers IsNot Nothing Then
+            NavigateToUsers(roleId)
+        Else
+            GoView("")
+        End If
+    End Sub
+
+    Private Shared Sub GoView(view As String)
+        LiveKit.Unwatch(_live)
+        Dim frm = TryCast(_container?.FindForm(), ADMIN_STAFF)
+        If frm IsNot Nothing Then frm.OpenUsers(view)
+    End Sub
+
+    Private Shared Function LiveSignature() As String
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT CONCAT_WS('|', COUNT(*), COALESCE(MAX(user_id),0), COALESCE(SUM(is_active),0), " &
+                    "COALESCE(SUM(role_id * (is_active + 1)),0), COALESCE(SUM(LENGTH(full_name)),0)" &
+                    If(AccountRequests.HasApprovalColumns(), ", COALESCE(SUM(must_change_password),0)", "") &
+                    ", (SELECT COUNT(*) FROM roles)) FROM users", conn)
+                    Return LiveKit.SigText(cmd.ExecuteScalar())
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminRoles LiveSignature", ex)
+            Return ""
+        End Try
+    End Function
 
     Private Shared Sub LoadPeople()
         _people.Clear()

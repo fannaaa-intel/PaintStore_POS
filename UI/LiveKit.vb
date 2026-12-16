@@ -116,6 +116,77 @@ Public Module LiveKit
     End Function
 
     ''' <summary>
+    ''' The live check for a screen: every intervalMs, unless the window is idle
+    ''' or the user is typing on the page, reads signature(); when it differs
+    ''' from the last one, runs onChange. Stops itself once root has left the
+    ''' container. The caller keeps the returned timer and disposes the old
+    ''' one before starting another (nothing when the first read fails).
+    ''' </summary>
+    Public Function Watch(container As Control, root As Control, signature As Func(Of String),
+                          onChange As Action, Optional intervalMs As Integer = 30000) As Timer
+        Dim seen As String = signature()
+        If seen = "" Then Return Nothing
+        Dim t As New Timer With {.Interval = intervalMs}
+        AddHandler t.Tick,
+            Sub()
+                If PageGone(container, root) Then
+                    t.Stop()
+                    Return
+                End If
+                If WindowIdle(container) OrElse UserIsTyping(container) Then Return
+                Dim now As String = signature()
+                If now = "" OrElse now = seen Then Return
+                seen = now
+                onChange()
+            End Sub
+        t.Start()
+        Return t
+    End Function
+
+    Public Sub Unwatch(ByRef t As Timer)
+        If t Is Nothing Then Return
+        t.Stop()
+        t.Dispose()
+        t = Nothing
+    End Sub
+
+    ''' <summary>True while a text box on the page has the keyboard focus.</summary>
+    Public Function UserIsTyping(container As Control) As Boolean
+        Dim f As Form = container.FindForm()
+        If f Is Nothing Then Return False
+        Dim c As Control = f.ActiveControl
+        While TypeOf c Is ContainerControl AndAlso CType(c, ContainerControl).ActiveControl IsNot Nothing
+            c = CType(c, ContainerControl).ActiveControl
+        End While
+        Return c IsNot Nothing AndAlso TypeOf c Is TextBoxBase AndAlso container.Contains(c)
+    End Function
+
+    ''' <summary>
+    ''' The strip's home on a list screen (Dock = Top): a slim row with the
+    ''' "Live - updated" note at the right, then the three tiles. sidePad is the
+    ''' screen's side margin (the tiles' card shadows sit inside it).
+    ''' </summary>
+    Public Function StripHost(sidePad As Integer, tiles As Card(), back As Color) As Panel
+        Dim host As New Panel With {
+            .Dock = DockStyle.Top, .Height = 20 + TileH + Card.Inset * 2 + Theme.S2, .BackColor = back,
+            .Padding = New Padding(sidePad - Card.Inset, 0, sidePad - Card.Inset, Theme.S2)}
+        Dim noteRow As New Panel With {.Dock = DockStyle.Top, .Height = 20, .BackColor = back}
+        Dim note = LiveNote(DateTime.Now)
+        noteRow.Controls.Add(note)
+        AddHandler noteRow.Resize, Sub() note.Location = New Point(noteRow.Width - note.Width - Card.Inset, 0)
+        host.Controls.Add(WaitRow(tiles))
+        host.Controls.Add(noteRow)
+        Return host
+    End Function
+
+    ''' <summary>Height StripHost takes, for screens that size their list from it.</summary>
+    Public ReadOnly Property StripH As Integer
+        Get
+            Return 20 + TileH + Card.Inset * 2 + Theme.S2
+        End Get
+    End Property
+
+    ''' <summary>
     ''' A signature query's result as text. MariaDB returns CONCAT/CONCAT_WS of
     ''' numbers as binary, which Convert.ToString turns into "System.Byte[]" -
     ''' the same every time, so a live page never saw a change.
