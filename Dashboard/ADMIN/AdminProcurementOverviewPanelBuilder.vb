@@ -66,9 +66,13 @@ Public Class AdminProcurementOverviewPanelBuilder
     Private Const PENDING_PO_SQL As String =
         "po.status IN ('Draft','Ordered','Partially Received')"
 
+    ' Not a status of its own: every PO still open (PENDING_PO_SQL). The
+    ' dashboard's "Open purchase orders" tile lands here, over all dates.
+    Public Const OPEN_PO As String = "Open (not yet received)"
+
     ' Status values, verified against the live ENUM definitions.
     Private Shared ReadOnly PoStatuses() As String =
-        {"Draft", "Ordered", "Partially Received", "Received", "Cancelled"}
+        {OPEN_PO, "Draft", "Ordered", "Partially Received", "Received", "Cancelled"}
     Private Shared ReadOnly PrStatuses() As String =
         {"Pending", "Approved", "Rejected", "Quoted", "Converted"}
     Private Shared ReadOnly QuoteStatuses() As String =
@@ -178,11 +182,33 @@ Public Class AdminProcurementOverviewPanelBuilder
         If Not String.IsNullOrEmpty(startStatus) AndAlso
            Array.IndexOf(StatusesForTab(), startStatus) >= 0 Then
             _statusFilter = startStatus
+            ' Open orders can be old: widen the range to the oldest one so the
+            ' list holds every order the dashboard counted.
+            If _activeTab = 0 AndAlso startStatus = OPEN_PO Then
+                Dim oldest As DateTime = OldestOpenOrder()
+                If oldest < _fromDate Then _fromDate = oldest
+            End If
         End If
         ComputePageSize()
         LoadAll()
         Render()
     End Sub
+
+    Private Shared Function OldestOpenOrder() As DateTime
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand(
+                    "SELECT MIN(po.order_date) FROM purchase_orders po WHERE " & PENDING_PO_SQL, conn)
+                    Dim v = cmd.ExecuteScalar()
+                    If v IsNot Nothing AndAlso Not IsDBNull(v) Then Return Convert.ToDateTime(v).Date
+                End Using
+            End Using
+        Catch ex As Exception
+            ErrorLog.Write("AdminProcurementOverview OldestOpenOrder", ex)
+        End Try
+        Return DateTime.Today
+    End Function
 
     Private Shared Sub ResetFiltersForTab()
         _statusFilter = ALL_STATUS
@@ -238,7 +264,11 @@ Public Class AdminProcurementOverviewPanelBuilder
     Private Shared Function PoWhere() As String
         Dim sb As New System.Text.StringBuilder(
             "WHERE po.order_date >= @fromD AND po.order_date < @toD ")
-        If _statusFilter <> ALL_STATUS Then sb.Append("AND po.status = @st ")
+        If _statusFilter = OPEN_PO Then
+            sb.Append("AND " & PENDING_PO_SQL & " ")
+        ElseIf _statusFilter <> ALL_STATUS Then
+            sb.Append("AND po.status = @st ")
+        End If
         Return sb.ToString()
     End Function
 
@@ -246,14 +276,14 @@ Public Class AdminProcurementOverviewPanelBuilder
         cmd.Parameters.AddWithValue("@fromD", _fromDate.Date)
         ' Exclusive upper bound so same-day orders are kept.
         cmd.Parameters.AddWithValue("@toD", _toDate.Date.AddDays(1))
-        If _statusFilter <> ALL_STATUS Then cmd.Parameters.AddWithValue("@st", _statusFilter)
+        If _statusFilter <> ALL_STATUS AndAlso _statusFilter <> OPEN_PO Then cmd.Parameters.AddWithValue("@st", _statusFilter)
     End Sub
 
     Private Shared Sub LoadPurchaseOrders()
         _poRows.Clear()
         _totalRows = 0
         SetSummary(0, "Total POs", MintDark, "0")
-        SetSummary(1, "Pending", AccentAmber, "0")
+        SetSummary(1, "Open", AccentAmber, "0")
         SetSummary(2, "Received", MintPrimary, "0")
         SetSummary(3, "Total Cost", MintDeep, Money(0D))
 
@@ -274,7 +304,7 @@ Public Class AdminProcurementOverviewPanelBuilder
                         If rdr.Read() Then
                             _totalRows = SafeInt(rdr("n"))
                             SetSummary(0, "Total POs", MintDark, _totalRows.ToString("N0"))
-                            SetSummary(1, "Pending", AccentAmber, SafeInt(rdr("pending_n")).ToString("N0"))
+                            SetSummary(1, "Open", AccentAmber, SafeInt(rdr("pending_n")).ToString("N0"))
                             SetSummary(2, "Received", MintPrimary, SafeInt(rdr("recv_n")).ToString("N0"))
                             SetSummary(3, "Total Cost", MintDeep, Money(SafeDec(rdr("total_cost"))))
                         End If
@@ -546,7 +576,7 @@ Public Class AdminProcurementOverviewPanelBuilder
             Case "Total POs" : Return "in the date range"
             Case "Total Requests" : Return "raised by staff"
             Case "Total Price Quotations" : Return "from suppliers"
-            Case "Pending" : Return "awaiting action"
+            Case "Open" : Return "not yet fully received"
             Case "Waiting Approval" : Return "click a request to review it"
             Case "Rejected" : Return "sent back with a reason"
             Case "Received" : Return "delivered in full"
@@ -832,7 +862,7 @@ Public Class AdminProcurementOverviewPanelBuilder
         For Each st In StatusesForTab()
             statusNames.Add(st)
         Next
-        Dim boxStatus As Panel = FilterFields.MakeSelectField(statusNames, 186,
+        Dim boxStatus As Panel = FilterFields.MakeSelectField(statusNames, 214,
             Math.Max(0, statusNames.IndexOf(_statusFilter)),
             Sub(i As Integer)
                 _statusFilter = If(i >= 0 AndAlso i < statusNames.Count,

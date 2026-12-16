@@ -56,6 +56,9 @@ Public Class AdminDashPanelBuilder
         Public Details As String
         Public CreatedAt As DateTime
         Public FullName As String
+        Public Username As String
+        Public RoleName As String
+        Public HasUser As Boolean
     End Class
 
     Private Structure TrendPoint
@@ -88,7 +91,7 @@ Public Class AdminDashPanelBuilder
 
     ' Recent Activity metrics — the card is sized from these so every row fits
     ' inside the rounded border with a visible gap at the bottom.
-    Private Const ACT_ROW_H As Integer = 52
+    Private Const ACT_ROW_H As Integer = 56
     Private Const ACT_HEADER_H As Integer = 56
     ' Rows visible before the list scrolls. The card stays this tall no matter
     ' how many entries come back, instead of growing with the row count.
@@ -129,20 +132,23 @@ Public Class AdminDashPanelBuilder
                 conn.Open()
                 ' One pass with conditional aggregation. The 70-day window
                 ' comfortably covers the start of last month (max ~62 days back).
+                ' Net of refunds (ReceiptDocs.NetSaleSql), the same figure every
+                ' cashier's Home shows, so the store total is the sum of theirs.
+                Dim net As String = ReceiptDocs.NetSaleSql
                 Dim sql As String =
                     "SELECT " &
-                    " COALESCE(SUM(CASE WHEN DATE(sale_datetime)=CURDATE() THEN total END),0) AS d_today, " &
-                    " COALESCE(SUM(CASE WHEN DATE(sale_datetime)=CURDATE() - INTERVAL 1 DAY THEN total END),0) AS d_yest, " &
-                    " COALESCE(SUM(CASE WHEN YEARWEEK(sale_datetime,1)=YEARWEEK(CURDATE(),1) THEN total END),0) AS d_week, " &
-                    " COALESCE(SUM(CASE WHEN YEARWEEK(sale_datetime,1)=YEARWEEK(CURDATE() - INTERVAL 7 DAY,1) THEN total END),0) AS d_lastweek, " &
-                    " COALESCE(SUM(CASE WHEN YEAR(sale_datetime)=YEAR(CURDATE()) " &
-                    "   AND MONTH(sale_datetime)=MONTH(CURDATE()) THEN total END),0) AS d_month, " &
-                    " COALESCE(SUM(CASE WHEN YEAR(sale_datetime)=YEAR(CURDATE() - INTERVAL 1 MONTH) " &
-                    "   AND MONTH(sale_datetime)=MONTH(CURDATE() - INTERVAL 1 MONTH) THEN total END),0) AS d_lastmonth, " &
-                    " COALESCE(SUM(CASE WHEN DATE(sale_datetime)=CURDATE() THEN 1 ELSE 0 END),0) AS d_tx, " &
-                    " COUNT(DISTINCT CASE WHEN DATE(sale_datetime)=CURDATE() THEN user_id END) AS d_cashiers " &
-                    "FROM sales " &
-                    "WHERE status IN ('Completed','Partially Refunded') AND sale_datetime >= CURDATE() - INTERVAL @win DAY"
+                    " COALESCE(SUM(CASE WHEN DATE(s.sale_datetime)=CURDATE() THEN " & net & " END),0) AS d_today, " &
+                    " COALESCE(SUM(CASE WHEN DATE(s.sale_datetime)=CURDATE() - INTERVAL 1 DAY THEN " & net & " END),0) AS d_yest, " &
+                    " COALESCE(SUM(CASE WHEN YEARWEEK(s.sale_datetime,1)=YEARWEEK(CURDATE(),1) THEN " & net & " END),0) AS d_week, " &
+                    " COALESCE(SUM(CASE WHEN YEARWEEK(s.sale_datetime,1)=YEARWEEK(CURDATE() - INTERVAL 7 DAY,1) THEN " & net & " END),0) AS d_lastweek, " &
+                    " COALESCE(SUM(CASE WHEN YEAR(s.sale_datetime)=YEAR(CURDATE()) " &
+                    "   AND MONTH(s.sale_datetime)=MONTH(CURDATE()) THEN " & net & " END),0) AS d_month, " &
+                    " COALESCE(SUM(CASE WHEN YEAR(s.sale_datetime)=YEAR(CURDATE() - INTERVAL 1 MONTH) " &
+                    "   AND MONTH(s.sale_datetime)=MONTH(CURDATE() - INTERVAL 1 MONTH) THEN " & net & " END),0) AS d_lastmonth, " &
+                    " COALESCE(SUM(CASE WHEN DATE(s.sale_datetime)=CURDATE() THEN 1 ELSE 0 END),0) AS d_tx, " &
+                    " COUNT(DISTINCT CASE WHEN DATE(s.sale_datetime)=CURDATE() THEN s.user_id END) AS d_cashiers " &
+                    "FROM sales s " &
+                    "WHERE s.status IN ('Completed','Partially Refunded') AND s.sale_datetime >= CURDATE() - INTERVAL @win DAY"
 
                 Using cmd As New MySqlCommand(sql, conn)
                     cmd.Parameters.AddWithValue("@win", 70)
@@ -182,10 +188,10 @@ Public Class AdminDashPanelBuilder
             Using conn = Db.GetConnection()
                 conn.Open()
                 Using cmd As New MySqlCommand(
-                    "SELECT DATE(sale_datetime) AS d, COALESCE(SUM(total),0) AS t " &
-                    "FROM sales " &
-                    "WHERE status IN ('Completed','Partially Refunded') AND sale_datetime >= CURDATE() - INTERVAL @days DAY " &
-                    "GROUP BY DATE(sale_datetime) ORDER BY d", conn)
+                    "SELECT DATE(s.sale_datetime) AS d, COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) AS t " &
+                    "FROM sales s " &
+                    "WHERE s.status IN ('Completed','Partially Refunded') AND s.sale_datetime >= CURDATE() - INTERVAL @days DAY " &
+                    "GROUP BY DATE(s.sale_datetime) ORDER BY d", conn)
                     cmd.Parameters.AddWithValue("@days", TREND_DAYS - 1)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
@@ -255,8 +261,9 @@ Public Class AdminDashPanelBuilder
                 conn.Open()
                 Using cmd As New MySqlCommand(
                     "SELECT a.action, a.entity_type, a.entity_id, a.details, a.created_at, " &
-                    "u.full_name " &
+                    "a.user_id, u.full_name, u.username, r.role_name " &
                     "FROM activity_logs a LEFT JOIN users u ON a.user_id = u.user_id " &
+                    "LEFT JOIN roles r ON r.role_id = u.role_id " &
                     "ORDER BY a.log_id DESC LIMIT " & ACTIVITY_LIMIT, conn)
                     Using rdr = cmd.ExecuteReader()
                         While rdr.Read()
@@ -268,7 +275,10 @@ Public Class AdminDashPanelBuilder
                                 .CreatedAt = If(IsDBNull(rdr("created_at")),
                                                 DateTime.MinValue,
                                                 Convert.ToDateTime(rdr("created_at"))),
-                                .FullName = SafeStr(rdr("full_name"))
+                                .FullName = SafeStr(rdr("full_name")),
+                                .Username = SafeStr(rdr("username")),
+                                .RoleName = SafeStr(rdr("role_name")),
+                                .HasUser = Not IsDBNull(rdr("user_id"))
                             })
                         End While
                     End Using
@@ -299,6 +309,23 @@ Public Class AdminDashPanelBuilder
     ' =========================================================================
     '  RENDER
     ' =========================================================================
+    ' Kept so the once-a-minute refresh can update figures in place (count-up
+    ' from the old value) instead of rebuilding the page under the admin.
+    Private Shared _kpiCards(3) As KpiCard
+    Private Shared _healthTiles(3) As KpiCard
+    Private Shared _trendPanel As Panel
+    Private Shared _recentWrap As Panel
+    Private Shared _recentList As Panel
+    Private Shared _clock As Timer
+    Private Shared _lastRefresh As DateTime
+    Private Shared _secondsToRefresh As Integer
+    Private Const REFRESH_SECONDS As Integer = 60
+
+    ' Chart interaction: which day the pointer is over (-1 = none) and how far
+    ' the line has drawn in (0..1) on first show.
+    Private Shared _hoverIdx As Integer = -1
+    Private Shared _drawIn As Double = 1.0
+
     Private Shared Sub Render()
         _container.SuspendLayout()
         _container.Controls.Clear()
@@ -311,12 +338,9 @@ Public Class AdminDashPanelBuilder
             .Padding = New Padding(SIDE_PAD, 12, SIDE_PAD, SIDE_PAD)
         }
 
-        ' Docked Top children stack in REVERSE add order (the convention the
-        ' Accountant panels use), so add bottom section first.
-        ' This leading spacer therefore lands BELOW the recent card, keeping it
-        ' off the bottom edge of the scroll region. The host's bottom Padding
-        ' can't do that on its own — padding only reserves space against a Fill
-        ' child, and every section here is docked Top.
+        ' Docked Top children stack in REVERSE add order, so the bottom
+        ' section goes first; the leading spacer keeps the last card off the
+        ' bottom edge of the scroll region.
         host.Controls.Add(Spacer())
         host.Controls.Add(BuildRecentCard())
         host.Controls.Add(Spacer())
@@ -330,135 +354,199 @@ Public Class AdminDashPanelBuilder
 
         _container.Controls.Add(host)
         _container.ResumeLayout()
+
+        _lastRefresh = DateTime.Now
+        StartClock(host)
     End Sub
 
     Private Shared Function Spacer() As Panel
-        Return New Panel With {
-            .Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg
-        }
+        Return New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg}
     End Function
 
     ' =========================================================================
-    '  1 — HEADER ROW
+    '  LIVE: clock every second, data every minute
     ' =========================================================================
+    Private Shared Sub StartClock(host As Control)
+        If _clock IsNot Nothing Then
+            _clock.Stop()
+            _clock.Dispose()
+        End If
+        _secondsToRefresh = REFRESH_SECONDS
+        Dim t As New Timer With {.Interval = 1000}
+        _clock = t
+        AddHandler t.Tick,
+            Sub()
+                If host.IsDisposed OrElse Not host.IsHandleCreated Then
+                    t.Stop()
+                    Return
+                End If
+                If _clockPanel IsNot Nothing Then _clockPanel.Invalidate()
+                _secondsToRefresh -= 1
+                If _secondsToRefresh > 0 Then Return
+                _secondsToRefresh = REFRESH_SECONDS
+                Dim f As Form = host.FindForm()
+                ' Not under a modal or while minimised: wait for the next minute.
+                If f Is Nothing OrElse Form.ActiveForm IsNot f OrElse
+                   f.WindowState = FormWindowState.Minimized Then Return
+                RefreshInPlace()
+            End Sub
+        AddHandler host.Disposed, Sub() t.Dispose()
+        t.Start()
+    End Sub
+
+    Private Shared Sub RefreshInPlace()
+        Try
+            LoadAll()
+            For i As Integer = 0 To 3
+                If _kpiCards(i) Is Nothing OrElse _kpiCards(i).IsDisposed Then Return
+            Next
+            ApplyKpi(_kpiCards(0), _today, True, _today, _yesterday, "vs yesterday")
+            ApplyKpi(_kpiCards(1), _week, True, _week, _lastWeek, "vs last week")
+            ApplyKpi(_kpiCards(2), _month, True, _month, _lastMonth, "vs last month")
+            ApplyKpi(_kpiCards(3), _txToday, False, Nothing, Nothing, TxFootnote())
+            Dim counts = {_lowStock, _pendingPos, _openShifts, _pendingRequests}
+            For i As Integer = 0 To 3
+                If _healthTiles(i) IsNot Nothing AndAlso Not _healthFailed Then _healthTiles(i).Value = counts(i)
+            Next
+            If _trendPanel IsNot Nothing Then _trendPanel.Invalidate()
+            FillRecentList()
+            _lastRefresh = DateTime.Now
+        Catch ex As Exception
+            ErrorLog.Write("AdminDash RefreshInPlace", ex)
+        End Try
+    End Sub
+
+    ' =========================================================================
+    '  1 — HEADER ROW  (greeting + date on the left, live clock on the right)
+    ' =========================================================================
+    Private Shared _clockPanel As Control
+
     Private Shared Function BuildHeaderRow() As Panel
-        Dim row As New Panel With {
-            .Dock = DockStyle.Top, .Height = 84, .BackColor = MintBg
-        }
+        Dim row As New Panel With {.Dock = DockStyle.Top, .Height = 84, .BackColor = MintBg}
 
         Dim hour As Integer = DateTime.Now.Hour
-        Dim partOfDay As String =
-            If(hour < 12, "morning", If(hour < 18, "afternoon", "evening"))
-        Dim who As String = If(String.IsNullOrWhiteSpace(Session.CurrentFullName),
-                               "there", Session.CurrentFullName)
+        Dim partOfDay As String = If(hour < 12, "morning", If(hour < 18, "afternoon", "evening"))
+        Dim who As String = If(String.IsNullOrWhiteSpace(Session.CurrentFullName), "there", Session.CurrentFullName)
 
         Dim lblGreet As New Label With {
             .Text = "Good " & partOfDay & ", " & who,
-            .Font = Theme.Bold(24),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(0, 8),
-            .BackColor = Theme.Clear
+            .Font = Theme.Bold(24), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(0, 8), .BackColor = Theme.Clear
         }
         Dim lblDate As New Label With {
-            .Text = DateTime.Now.ToString("dddd, MMMM d, yyyy"),
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .Location = New Point(2, 54),
-            .BackColor = Theme.Clear
+            .Text = DateTime.Now.ToString("dddd, MMMM d, yyyy") & "   ·   here is how the store is doing",
+            .Font = Theme.Regular(10.5F), .ForeColor = SubText,
+            .AutoSize = True, .Location = New Point(2, 54), .BackColor = Theme.Clear
         }
 
-        ' "N staff on shift" pill
-        Dim pillText As String =
-            If(_healthFailed, "shift count unavailable",
-               _openShifts.ToString() & If(_openShifts = 1, " staff on shift", " staff on shift"))
-        Dim pill As New Label With {
-            .Text = pillText,
-            .Font = Theme.Semibold(9.5F),
-            .ForeColor = If(_healthFailed, FaintText, TintMint.fore),
-            .BackColor = If(_healthFailed, Theme.N100, TintMint.back),
-            .AutoSize = True,
-            .Padding = New Padding(12, 6, 12, 6),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        RoundLabel(pill, Theme.RadiusLg)
+        ' Live clock: the time, and under it a breathing dot with when the
+        ' figures were last refreshed.
+        Dim clock As New BufferedPanel With {.Size = New Size(260, 60), .BackColor = Theme.Clear}
+        AddHandler clock.Paint,
+            Sub(s, e)
+                Dim g = e.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Dim timeText As String = DateTime.Now.ToString("h:mm:ss tt")
+                Dim tf As Font = Theme.Semibold(18)
+                Dim tw As Integer = TextRenderer.MeasureText(timeText, tf).Width
+                TextRenderer.DrawText(g, timeText, tf, New Point(clock.Width - tw, 2), MintDark)
+
+                Dim sub_ As String = "Live  ·  updated " & AgoShort(_lastRefresh)
+                Dim sf As Font = Theme.Regular(9)
+                Dim sw As Integer = TextRenderer.MeasureText(sub_, sf).Width
+                Dim sx As Integer = clock.Width - sw
+                TextRenderer.DrawText(g, sub_, sf, New Point(sx, 38), SubText)
+                Dim cy As Single = 38 + 8
+                If Motion.Enabled Then
+                    Dim p As Double = Motion.Phase(1800)
+                    Dim r As Single = CSng(3 + 5 * p)
+                    Using br As New SolidBrush(Theme.Alpha(Theme.Success, CInt(120 * (1 - p))))
+                        g.FillEllipse(br, sx - 10 - r, cy - r, r * 2, r * 2)
+                    End Using
+                End If
+                Using br As New SolidBrush(Theme.Success)
+                    g.FillEllipse(br, sx - 14.0F, cy - 4, 8, 8)
+                End Using
+            End Sub
+        Motion.Ticker(clock, 60)       ' breathing dot (no-op with motion off)
+        _clockPanel = clock
 
         AddHandler row.Resize,
             Sub()
-                pill.Left = row.Width - pill.Width
-                pill.Top = 16 + (34 - pill.Height) \ 2
+                clock.Left = row.Width - clock.Width
+                clock.Top = 10
             End Sub
 
         row.Controls.Add(lblGreet)
         row.Controls.Add(lblDate)
-        row.Controls.Add(pill)
+        row.Controls.Add(clock)
         Return row
     End Function
 
-    Private Shared Sub PaintPillButton(s As Object, e As PaintEventArgs)
-        Dim bb = CType(s, Button)
-        Dim g = e.Graphics
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-        Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-        End Using
-        TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-            TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-    End Sub
+    Private Shared Function AgoShort(t As DateTime) As String
+        If t = DateTime.MinValue Then Return "—"
+        Dim secs As Integer = CInt(Math.Floor((DateTime.Now - t).TotalSeconds))
+        If secs < 10 Then Return "just now"
+        If secs < 60 Then Return secs.ToString() & "s ago"
+        Return Math.Floor(secs / 60.0).ToString("0") & "m ago"
+    End Function
 
     ' =========================================================================
     '  2 — KPI ROW
     ' =========================================================================
     Private Shared Function BuildKpiRow() As Panel
-        Dim bar As New Panel With {
-            .Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg
-        }
+        Dim bar As New Panel With {.Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg}
 
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill,
-            .ColumnCount = 4,
-            .RowCount = 1,
-            .BackColor = Theme.Clear,
-            .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
+            .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
             grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim c1 = MakeKpiCard("Sales today", _today, True, Icons.Cart, _today, _yesterday, "vs yesterday")
-        Dim c2 = MakeKpiCard("This week", _week, True, Icons.Calendar, _week, _lastWeek, "vs last week")
-        Dim c3 = MakeKpiCard("This month", _month, True, Icons.Chart, _month, _lastMonth, "vs last month")
-        Dim c4 = MakeKpiCard("Transactions", _txToday, False, Icons.List, Nothing, Nothing,
-                             "across " & _cashiersToday.ToString() &
-                             If(_cashiersToday = 1, " cashier", " cashiers"))
+        _kpiCards(0) = MakeKpiCard("Net sales today", Icons.Cart, True)
+        _kpiCards(1) = MakeKpiCard("Net sales this week", Icons.Calendar, True)
+        _kpiCards(2) = MakeKpiCard("Net sales this month", Icons.Chart, True)
+        _kpiCards(3) = MakeKpiCard("Transactions today", Icons.List, False)
+        ApplyKpi(_kpiCards(0), _today, True, _today, _yesterday, "vs yesterday")
+        ApplyKpi(_kpiCards(1), _week, True, _week, _lastWeek, "vs last week")
+        ApplyKpi(_kpiCards(2), _month, True, _month, _lastMonth, "vs last month")
+        ApplyKpi(_kpiCards(3), _txToday, False, Nothing, Nothing, TxFootnote())
 
-        grid.Controls.Add(c1, 0, 0)
-        grid.Controls.Add(c2, 1, 0)
-        grid.Controls.Add(c3, 2, 0)
-        grid.Controls.Add(c4, 3, 0)
-
+        For i As Integer = 0 To 3
+            grid.Controls.Add(_kpiCards(i), i, 0)
+        Next
         bar.Controls.Add(grid)
         Return bar
     End Function
 
-    ' A KpiCard (icon chip, count-up figure). With a prior period the trend
-    ' arrow shows the change; with none, the footnote says "new" or "no change".
-    Private Shared Function MakeKpiCard(caption As String, value As Decimal, isMoney As Boolean,
-                                        glyph As String, current As Decimal?, prior As Decimal?,
-                                        footnote As String) As KpiCard
+    Private Shared Function TxFootnote() As String
+        Return "across " & _cashiersToday.ToString() & If(_cashiersToday = 1, " cashier", " cashiers")
+    End Function
+
+    Private Shared Function MakeKpiCard(caption As String, glyph As String, isMoney As Boolean) As KpiCard
         Dim card As New KpiCard With {
             .Dock = DockStyle.Fill, .Margin = New Padding(0),
             .Caption = caption, .Glyph = glyph,
             .ChipTone = If(isMoney, Tone.Success, Tone.Brand)}
         If isMoney Then card.Formatter = Function(v) Money(v)
+        Return card
+    End Function
+
+    ' Sets a card's figure (counting up from what it showed) and its footnote.
+    ' With a prior period the trend arrow shows the change; with none, the
+    ' footnote says "new" or "no change". Sales figures are after refunds.
+    Private Shared Sub ApplyKpi(card As KpiCard, value As Decimal, isMoney As Boolean,
+                                current As Decimal?, prior As Decimal?, footnote As String)
         If _kpiFailed Then
             card.DisplayText = "Couldn't load"
-            Return card
+            Return
         End If
+        card.DisplayText = Nothing
         Dim foot As String = footnote
+        card.Trend = Nothing
         If current.HasValue AndAlso prior.HasValue Then
             If prior.Value = 0D Then
                 foot = If(current.Value = 0D, "no change ", "new ") & footnote
@@ -468,42 +556,42 @@ Public Class AdminDashPanelBuilder
         End If
         card.Footnote = foot
         card.Value = value
-        Return card
-    End Function
+    End Sub
 
     Private Shared Function Money(v As Decimal) As String
         Return Peso & v.ToString("N2")
     End Function
 
     ' =========================================================================
-    '  3 — SALES TREND CARD
+    '  3 — SALES TREND CARD  (hover a day to read it; the line draws in)
     ' =========================================================================
     Private Shared Function BuildTrendCard() As Panel
-        Dim wrap As New Panel With {
-            .Dock = DockStyle.Top, .Height = 300, .BackColor = MintBg
-        }
+        Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = 300, .BackColor = MintBg}
 
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
+        _trendPanel = card
+        _hoverIdx = -1
 
-        Dim lblTitle As New Label With {
-            .Text = "Sales · Last 30 days",
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(22, 18),
-            .BackColor = Theme.Clear
+        card.Controls.Add(New Label With {
+            .Text = "Net sales  ·  last 30 days",
+            .Font = Theme.Semibold(13), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(22, 18), .BackColor = Theme.Clear
+        })
+        Dim hint As New Label With {
+            .Text = "Point at the line to see a day",
+            .Font = Theme.Regular(9), .ForeColor = FaintText,
+            .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
-        card.Controls.Add(lblTitle)
+        card.Controls.Add(hint)
+        AddHandler card.Resize, Sub() hint.Location = New Point(card.Width - hint.Width - 26, 22)
 
         If _trendFailed Then
             card.Controls.Add(New Label With {
                 .Text = "Couldn't load the sales trend.",
-                .Font = Theme.Regular(10.5F),
-                .ForeColor = FaintText,
-                .AutoSize = True,
-                .Location = New Point(22, 60),
-                .BackColor = Theme.Clear
+                .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
+                .AutoSize = True, .Location = New Point(22, 60), .BackColor = Theme.Clear
             })
+            hint.Visible = False
             AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         Else
             AddHandler card.Paint,
@@ -513,30 +601,64 @@ Public Class AdminDashPanelBuilder
                     PanelRenderer.Draw(CType(s, Panel), e, False)
                 End Sub
             AddHandler card.Resize, Sub() card.Invalidate()
+            AddHandler card.MouseMove,
+                Sub(s, e)
+                    Dim idx As Integer = TrendIndexAt(card, e.X)
+                    If idx <> _hoverIdx Then
+                        _hoverIdx = idx
+                        card.Invalidate()
+                    End If
+                End Sub
+            AddHandler card.MouseLeave,
+                Sub()
+                    If _hoverIdx <> -1 Then
+                        _hoverIdx = -1
+                        card.Invalidate()
+                    End If
+                End Sub
+            ' Draw the line in once the card is on screen.
+            _drawIn = If(Motion.Enabled, 0.0, 1.0)
+            AddHandler card.HandleCreated,
+                Sub()
+                    card.BeginInvoke(New MethodInvoker(
+                        Sub()
+                            Motion.Run(Motion.CountUpMs,
+                                Sub(t)
+                                    _drawIn = t
+                                    If Not card.IsDisposed Then card.Invalidate()
+                                End Sub, owner:=card, key:="drawin")
+                        End Sub))
+                End Sub
         End If
 
         wrap.Controls.Add(card)
         Return wrap
     End Function
 
-    ' Follows AnalyticsPanelBuilder.DrawSalesGraph's approach, against real data.
+    Private Const TR_LEFT As Integer = 74
+    Private Const TR_RIGHT As Integer = 28
+    Private Const TR_TOP As Integer = 62
+    Private Const TR_BOTTOM As Integer = 44
+
+    Private Shared Function TrendIndexAt(panel As Panel, x As Integer) As Integer
+        If _trend.Count < 2 Then Return -1
+        Dim gw As Integer = panel.ClientSize.Width - TR_LEFT - TR_RIGHT
+        If gw <= 10 OrElse x < TR_LEFT - 12 OrElse x > TR_LEFT + gw + 12 Then Return -1
+        Dim f As Double = (x - TR_LEFT) / CDbl(gw)
+        Return Math.Max(0, Math.Min(_trend.Count - 1, CInt(Math.Round(f * (_trend.Count - 1)))))
+    End Function
+
     Private Shared Sub DrawTrend(panel As Panel, e As PaintEventArgs)
-        If _trend.Count = 0 Then Return
+        If _trend.Count < 2 Then Return
 
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
 
-        Const leftMargin As Integer = 74
-        Const rightMargin As Integer = 28
-        Const topMargin As Integer = 62
-        Const bottomMargin As Integer = 44
-
         Dim rect As Rectangle = panel.ClientRectangle
-        Dim gw As Integer = rect.Width - leftMargin - rightMargin
-        Dim gh As Integer = rect.Height - topMargin - bottomMargin
+        Dim gw As Integer = rect.Width - TR_LEFT - TR_RIGHT
+        Dim gh As Integer = rect.Height - TR_TOP - TR_BOTTOM
         If gw <= 10 OrElse gh <= 10 Then Return
 
-        ' Scale
         Dim peak As Decimal = 0D
         For Each p In _trend
             If p.Value > peak Then peak = p.Value
@@ -547,54 +669,90 @@ Public Class AdminDashPanelBuilder
         Using gridPen As New Pen(GridLine, 1)
             Using lblBrush As New SolidBrush(FaintText)
                 Dim lblFont As Font = Theme.Regular(9)
-                    For i As Integer = 4 To 1 Step -1
-                        Dim stepVal As Decimal = maxVal * i / 4D
-                        Dim y As Single = topMargin + gh - CSng(stepVal / maxVal) * gh
-                        g.DrawLine(gridPen, CSng(leftMargin), y, CSng(leftMargin + gw), y)
-                        g.DrawString(ShortMoney(stepVal), lblFont, lblBrush, 16, y - 8)
-                    Next
-                    ' Baseline
-                    g.DrawLine(gridPen, CSng(leftMargin), CSng(topMargin + gh),
-                               CSng(leftMargin + gw), CSng(topMargin + gh))
+                For i As Integer = 4 To 1 Step -1
+                    Dim stepVal As Decimal = maxVal * i / 4D
+                    Dim y As Single = TR_TOP + gh - CSng(stepVal / maxVal) * gh
+                    g.DrawLine(gridPen, CSng(TR_LEFT), y, CSng(TR_LEFT + gw), y)
+                    g.DrawString(ShortMoney(stepVal), lblFont, lblBrush, 16, y - 8)
+                Next
+                g.DrawLine(gridPen, CSng(TR_LEFT), CSng(TR_TOP + gh), CSng(TR_LEFT + gw), CSng(TR_TOP + gh))
             End Using
         End Using
 
-        ' Points
         Dim pts(_trend.Count - 1) As PointF
         For i As Integer = 0 To _trend.Count - 1
-            Dim x As Single = leftMargin + CSng(i / (_trend.Count - 1)) * gw
-            Dim y As Single = topMargin + gh - CSng(_trend(i).Value / maxVal) * gh
+            Dim x As Single = TR_LEFT + CSng(i / (_trend.Count - 1)) * gw
+            Dim y As Single = TR_TOP + gh - CSng(_trend(i).Value / maxVal) * gh
             pts(i) = New PointF(x, y)
         Next
 
-        ' Area fill under the line
+        ' The line and its fill draw in from the left on first show.
+        Dim state = g.Save()
+        Dim revealX As Single = TR_LEFT - 4 + CSng((gw + 8) * Math.Max(0.0, Math.Min(1.0, _drawIn)))
+        g.SetClip(New RectangleF(0, 0, revealX, rect.Height))
+
         Dim area As New List(Of PointF)(pts)
-        area.Add(New PointF(pts(pts.Length - 1).X, topMargin + gh))
-        area.Add(New PointF(pts(0).X, topMargin + gh))
-        Using areaBrush As New SolidBrush(Theme.Alpha(MintPrimary, 38))
+        area.Add(New PointF(pts(pts.Length - 1).X, TR_TOP + gh))
+        area.Add(New PointF(pts(0).X, TR_TOP + gh))
+        Using areaBrush As New LinearGradientBrush(New Rectangle(0, TR_TOP - 1, 10, gh + 2),
+                                                   Theme.Alpha(MintPrimary, 70), Theme.Alpha(MintPrimary, 6), 90.0F)
             g.FillPolygon(areaBrush, area.ToArray())
         End Using
-
-        ' Line
         Using linePen As New Pen(MintPrimary, 2.5F)
             linePen.LineJoin = LineJoin.Round
             g.DrawLines(linePen, pts)
         End Using
+        g.Restore(state)
 
-        ' Dots + x labels every 5th day (30 points is too dense for every one)
+        ' Dots + x labels every 5th day
         Using dotBrush As New SolidBrush(MintPrimary)
             Using lblBrush As New SolidBrush(FaintText)
                 Dim lblFont As Font = Theme.Regular(8.5F)
-                    For i As Integer = 0 To _trend.Count - 1
-                        If i Mod 5 <> 0 AndAlso i <> _trend.Count - 1 Then Continue For
-                        g.FillEllipse(dotBrush, pts(i).X - 3.5F, pts(i).Y - 3.5F, 7, 7)
-                        Dim lbl As String = _trend(i).Day.ToString("M/d")
-                        Dim tw As Single = g.MeasureString(lbl, lblFont).Width
-                        g.DrawString(lbl, lblFont, lblBrush,
-                                     pts(i).X - tw / 2, topMargin + gh + 10)
-                    Next
+                For i As Integer = 0 To _trend.Count - 1
+                    If i Mod 5 <> 0 AndAlso i <> _trend.Count - 1 Then Continue For
+                    If pts(i).X <= revealX Then g.FillEllipse(dotBrush, pts(i).X - 3.5F, pts(i).Y - 3.5F, 7, 7)
+                    Dim lbl As String = _trend(i).Day.ToString("M/d")
+                    Dim tw As Single = g.MeasureString(lbl, lblFont).Width
+                    g.DrawString(lbl, lblFont, lblBrush, pts(i).X - tw / 2, TR_TOP + gh + 10)
+                Next
             End Using
         End Using
+
+        ' Hover: guide line, ring on the day, and a small label with its figure.
+        If _hoverIdx >= 0 AndAlso _hoverIdx < pts.Length AndAlso _drawIn >= 1.0 Then
+            Dim hp As PointF = pts(_hoverIdx)
+            Using guide As New Pen(Theme.Alpha(MintDark, 70), 1)
+                guide.DashStyle = DashStyle.Dash
+                g.DrawLine(guide, hp.X, CSng(TR_TOP - 6), hp.X, CSng(TR_TOP + gh))
+            End Using
+            Using ring As New SolidBrush(Theme.White)
+                g.FillEllipse(ring, hp.X - 6, hp.Y - 6, 12, 12)
+            End Using
+            Using pen As New Pen(MintPrimary, 3)
+                g.DrawEllipse(pen, hp.X - 5, hp.Y - 5, 10, 10)
+            End Using
+
+            Dim d = _trend(_hoverIdx)
+            Dim line1 As String = d.Day.ToString("ddd, MMM d")
+            Dim line2 As String = Money(d.Value)
+            Dim f1 As Font = Theme.Regular(8.5F), f2 As Font = Theme.Bold(11)
+            Dim w As Integer = Math.Max(TextRenderer.MeasureText(line1, f1).Width,
+                                        TextRenderer.MeasureText(line2, f2).Width) + 20
+            Dim h As Integer = 44
+            Dim bx As Integer = CInt(hp.X) - w \ 2
+            bx = Math.Max(TR_LEFT, Math.Min(rect.Width - TR_RIGHT - w, bx))
+            Dim by As Integer = CInt(hp.Y) - h - 12
+            If by < TR_TOP - 20 Then by = CInt(hp.Y) + 14
+            Dim box As New Rectangle(bx, by, w, h)
+            Using sh As New SolidBrush(Theme.Alpha(Color.Black, 28))
+                g.FillRoundedRectangle(sh, New Rectangle(bx + 1, by + 3, w, h), Theme.RadiusMd)
+            End Using
+            Using br As New SolidBrush(Theme.Dark)
+                g.FillRoundedRectangle(br, box, Theme.RadiusMd)
+            End Using
+            TextRenderer.DrawText(g, line1, f1, New Point(bx + 10, by + 5), Theme.N200)
+            TextRenderer.DrawText(g, line2, f2, New Point(bx + 10, by + 20), Theme.White)
+        End If
     End Sub
 
     ' Rounds a peak up to a readable axis maximum.
@@ -614,45 +772,37 @@ Public Class AdminDashPanelBuilder
     End Function
 
     ' =========================================================================
-    '  4 — STORE HEALTH STRIP
+    '  4 — STORE HEALTH STRIP  (each tile opens the list behind its number)
     ' =========================================================================
     Private Shared Function BuildHealthStrip() As Panel
-        Dim bar As New Panel With {
-            .Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg
-        }
+        Dim bar As New Panel With {.Dock = DockStyle.Top, .Height = PageKit.KpiStripH, .BackColor = MintBg}
 
         Dim grid As New TableLayoutPanel With {
-            .Dock = DockStyle.Fill,
-            .ColumnCount = 4,
-            .RowCount = 1,
-            .BackColor = Theme.Clear,
-            .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
+            .Dock = DockStyle.Fill, .ColumnCount = 4, .RowCount = 1,
+            .BackColor = Theme.Clear, .CellBorderStyle = TableLayoutPanelCellBorderStyle.None
         }
         For i As Integer = 0 To 3
             grid.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 25.0F))
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim t1 = MakeHealthTile("Low stock", _lowStock,
-                                "items at or near restock level", Tone.Danger, Icons.Warning, "inventory")
-        Dim t2 = MakeHealthTile("Pending POs", _pendingPos,
-                                "purchase orders awaiting receipt", Tone.Warning, Icons.Truck, "procurement")
-        Dim t3 = MakeHealthTile("Open shifts", _openShifts,
-                                "registers currently open", Tone.Success, Icons.Clock, "")
-        Dim t4 = MakeHealthTile("Requests to approve", _pendingRequests,
-                                "purchase requests waiting for you", Tone.Warning, Icons.Checklist, "requests")
+        _healthTiles(0) = MakeHealthTile("Low stock", _lowStock,
+                                "includes out of stock",
+                                Tone.Danger, Icons.Warning, "lowstock")
+        _healthTiles(1) = MakeHealthTile("Open purchase orders", _pendingPos,
+                                "not yet fully received", Tone.Warning, Icons.Truck, "openpos")
+        _healthTiles(2) = MakeHealthTile("Open shifts", _openShifts,
+                                "cash drawers open right now", Tone.Success, Icons.Clock, "")
+        _healthTiles(3) = MakeHealthTile("Requests to approve", _pendingRequests,
+                                "waiting for your approval", Tone.Warning, Icons.Checklist, "requests")
 
-        grid.Controls.Add(t1, 0, 0)
-        grid.Controls.Add(t2, 1, 0)
-        grid.Controls.Add(t3, 2, 0)
-        grid.Controls.Add(t4, 3, 0)
-
+        For i As Integer = 0 To 3
+            grid.Controls.Add(_healthTiles(i), i, 0)
+        Next
         bar.Controls.Add(grid)
         Return bar
     End Function
 
-    ' A KpiCard toned by what needs attention; clicking it opens the screen
-    ' that deals with it (navKey), when ADMIN_STAFF wired navigation.
     Private Shared Function MakeHealthTile(caption As String, count As Integer,
                                            subLabel As String, chipTone As Tone, glyph As String,
                                            navKey As String) As KpiCard
@@ -670,7 +820,6 @@ Public Class AdminDashPanelBuilder
         If navKey <> "" Then
             AddHandler tile.Click,
                 Sub()
-                    ' No-op when ADMIN_STAFF hasn't wired navigation.
                     Dim nav = NavigateTo
                     If nav Is Nothing Then Return
                     Try
@@ -680,44 +829,54 @@ Public Class AdminDashPanelBuilder
                     End Try
                 End Sub
         End If
-
         Return tile
     End Function
 
     ' =========================================================================
     '  5 — RECENT ACTIVITY
     ' =========================================================================
-    Private Shared Function BuildRecentCard() As Panel
-        ' Height follows the row count instead of a fixed 420, which clipped rows
-        ' and let the last one bleed over the card's bottom edge.
+    Private Shared Function RecentWrapHeight() As Integer
         Dim visibleRows As Integer = Math.Min(_activity.Count, ACT_MAX_ROWS)
-        Dim contentH As Integer =
-            If(_activityFailed OrElse _activity.Count = 0, 80, visibleRows * ACT_ROW_H)
+        Dim contentH As Integer = If(_activityFailed OrElse _activity.Count = 0, 80, visibleRows * ACT_ROW_H)
+        Return ACT_HEADER_H + ACT_PAD_TOP + contentH + ACT_PAD_BOTTOM + PanelRenderer.ContentInset * 2
+    End Function
 
-        Dim wrap As New Panel With {
-            .Dock = DockStyle.Top,
-            .Height = ACT_HEADER_H + ACT_PAD_TOP + contentH + ACT_PAD_BOTTOM + PanelRenderer.ContentInset * 2,
-            .BackColor = MintBg
-        }
+    Private Shared Function BuildRecentCard() As Panel
+        Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = RecentWrapHeight(), .BackColor = MintBg}
+        _recentWrap = wrap
 
         Dim card As New BufferedPanel With {
-            .Dock = DockStyle.Fill,
-            .BackColor = MintBg,
+            .Dock = DockStyle.Fill, .BackColor = MintBg,
             .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = ACT_HEADER_H, .BackColor = Theme.Clear
-        }
+        Dim header As New Panel With {.Dock = DockStyle.Top, .Height = ACT_HEADER_H, .BackColor = Theme.Clear}
         header.Controls.Add(New Label With {
-            .Text = "Recent Activity",
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(22, 18),
-            .BackColor = Theme.Clear
+            .Text = "Recent activity",
+            .Font = Theme.Semibold(13), .ForeColor = MintDark,
+            .AutoSize = True, .Location = New Point(22, 18), .BackColor = Theme.Clear
         })
+        header.Controls.Add(New Label With {
+            .Text = "who did what, newest first",
+            .Font = Theme.Regular(9), .ForeColor = FaintText,
+            .AutoSize = True, .Location = New Point(170, 23), .BackColor = Theme.Clear
+        })
+        ' "View all" opens the full Activity Log.
+        Dim viewAll As New Label With {
+            .Text = "View all activity  " & ChrW(8250),
+            .Font = Theme.Semibold(9.5F), .ForeColor = MintPrimary,
+            .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear
+        }
+        AddHandler viewAll.MouseEnter, Sub() viewAll.Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold Or FontStyle.Underline)
+        AddHandler viewAll.MouseLeave, Sub() viewAll.Font = Theme.Semibold(9.5F)
+        AddHandler viewAll.Click,
+            Sub()
+                Dim nav = NavigateTo
+                If nav IsNot Nothing Then nav("activity")
+            End Sub
+        header.Controls.Add(viewAll)
+        AddHandler header.Resize, Sub() viewAll.Location = New Point(header.Width - viewAll.Width - 22, 22)
         AddHandler header.Paint,
             Sub(s, e)
                 Using pen As New Pen(RowDivider, 1)
@@ -725,21 +884,39 @@ Public Class AdminDashPanelBuilder
                 End Using
             End Sub
 
-        ' Keeps the last row clear of the card's rounded bottom edge so the
-        ' outline reads as a closed container.
-        Dim bottomPad As New Panel With {
-            .Dock = DockStyle.Bottom,
-            .Height = ACT_PAD_BOTTOM,
-            .BackColor = Theme.Clear
-        }
+        Dim bottomPad As New Panel With {.Dock = DockStyle.Bottom, .Height = ACT_PAD_BOTTOM, .BackColor = Theme.Clear}
 
-        Dim list As New Panel With {
-            .Dock = DockStyle.Fill,
-            .BackColor = Theme.Clear,
-            .AutoScroll = True,
-            .Padding = New Padding(0)
-        }
+        Dim list As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True}
+        _recentList = list
+        AddHandler list.Resize,
+            Sub()
+                For Each c As Control In list.Controls
+                    If c.Dock = DockStyle.None Then c.Width = list.ClientSize.Width - ACT_PAD_X * 2
+                Next
+            End Sub
 
+        card.Controls.Add(bottomPad)
+        card.Controls.Add(header)
+        card.Controls.Add(list)
+        header.BringToFront()
+        list.BringToFront()
+        list.AutoScrollMinSize = New Size(0, 1)
+        FillRecentList()
+
+        wrap.Controls.Add(card)
+        Return wrap
+    End Function
+
+    ' (Re)fills the feed rows; used on first render and by the minute refresh.
+    Private Shared Sub FillRecentList()
+        Dim list As Panel = _recentList
+        If list Is Nothing OrElse list.IsDisposed Then Return
+        list.SuspendLayout()
+        Dim old = list.Controls.Cast(Of Control).ToList()
+        list.Controls.Clear()
+        For Each c In old
+            c.Dispose()
+        Next
         If _activityFailed Then
             list.Controls.Add(MessageRow("Couldn't load recent activity."))
         ElseIf _activity.Count = 0 Then
@@ -754,24 +931,10 @@ Public Class AdminDashPanelBuilder
                 row.Width = list.ClientSize.Width - ACT_PAD_X * 2
                 y += ACT_ROW_H
             Next
-            AddHandler list.Resize,
-                Sub()
-                    For Each c As Control In list.Controls
-                        c.Width = list.ClientSize.Width - ACT_PAD_X * 2
-                    Next
-                End Sub
         End If
-
-        card.Controls.Add(bottomPad)
-        card.Controls.Add(header)
-        card.Controls.Add(list)
-        header.BringToFront()
-        list.BringToFront()
-        list.AutoScrollMinSize = New Size(0, 1)
-
-        wrap.Controls.Add(card)
-        Return wrap
-    End Function
+        list.ResumeLayout()
+        If _recentWrap IsNot Nothing AndAlso Not _recentWrap.IsDisposed Then _recentWrap.Height = RecentWrapHeight()
+    End Sub
 
     Private Shared Function MessageRow(text As String) As Panel
         Dim p As New Panel With {
@@ -788,119 +951,82 @@ Public Class AdminDashPanelBuilder
         Return p
     End Function
 
+    ' One feed line: avatar (role colour), "Name  [Role]  did what", the
+    ' @username and details under it, and how long ago on the right. The words
+    ' come from the Activity Log, so both screens describe an action the same way.
     Private Shared Function BuildActivityRow(entry As ActivityEntry, height As Integer) As Panel
-        Dim p As New BufferedPanel With {
-            .Height = height, .BackColor = Theme.Clear
-        }
+        Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
+        Dim sev = AdminActivityLogPanelBuilder.SeverityOf(entry.Action)
 
         AddHandler p.Paint,
             Sub(s, e)
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 If TypeOf p.Tag Is Boolean AndAlso CBool(p.Tag) Then
-                    Dim rc As New Rectangle(8, 3, p.Width - 16, height - 6)
                     Using br As New SolidBrush(RowHover)
-                        e.Graphics.FillRoundedRectangle(br, rc, Theme.RadiusMd)
+                        e.Graphics.FillRoundedRectangle(br, New Rectangle(8, 3, p.Width - 16, height - 6), Theme.RadiusMd)
                     End Using
                 End If
-                ' Inset to the padded content width — the row itself is already
-                ' inset by ACT_PAD_X, so this lands at 22px from the card edge,
-                ' flush with the header rule above.
                 Using pen As New Pen(RowDivider, 1)
                     e.Graphics.DrawLine(pen, 10, p.Height - 1, p.Width - 10, p.Height - 1)
                 End Using
             End Sub
 
-        Dim gl = GlyphFor(entry.Action)
-        Dim glyph As New Label With {
-            .Text = gl.ch,
-            .Font = Theme.Bold(11),
-            .ForeColor = gl.tint.fore,
-            .BackColor = gl.tint.back,
-            .Size = New Size(30, 30),
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Location = New Point(10, (height - 30) \ 2)
+        Dim role As String = If(entry.HasUser, entry.RoleName, "")
+        Dim avatar As Control = RoleStyle.Avatar(If(entry.HasUser, entry.FullName, "System"),
+                                                 entry.Username, role, 32)
+        Dim lblWho As New Label With {
+            .Text = If(Not entry.HasUser, "System",
+                       If(String.IsNullOrWhiteSpace(entry.FullName), "(deleted user)", entry.FullName)),
+            .Font = Theme.Semibold(10.5F), .ForeColor = MintDark,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
-        RoundLabel(glyph, Theme.RadiusXl)
-
-        Dim lblText As New Label With {
-            .Text = SentenceFor(entry),
+        Dim chip As StatusBadge = RoleStyle.Chip(If(role = "", "No role", role))
+        chip.Visible = entry.HasUser      ' "System" already says it: no chip
+        Dim lblWhat As New Label With {
+            .Text = AdminActivityLogPanelBuilder.FriendlyAction(entry.Action),
             .Font = Theme.Regular(10.5F),
-            .ForeColor = Theme.N800,
-            .AutoSize = True,
-            .BackColor = Theme.Clear
+            .ForeColor = If(sev.notable, sev.fore, Theme.N800),
+            .AutoSize = False, .AutoEllipsis = True, .Height = 20, .BackColor = Theme.Clear
+        }
+        Dim subText As String = If(entry.HasUser AndAlso entry.Username <> "", "@" & entry.Username, "")
+        If entry.Details <> "" Then subText &= If(subText = "", "", "  ·  ") & entry.Details
+        Dim lblSub As New Label With {
+            .Text = subText, .Font = Theme.Regular(8.5F), .ForeColor = FaintText,
+            .AutoSize = False, .AutoEllipsis = True, .Height = 16, .BackColor = Theme.Clear
         }
         Dim lblTime As New Label With {
-            .Text = RelativeTime(entry.CreatedAt),
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
+            .Text = RelativeTime(entry.CreatedAt), .Font = Theme.Regular(9.5F),
+            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        p.Controls.AddRange({glyph, lblText, lblTime})
+        p.Controls.AddRange({avatar, lblWho, chip, lblWhat, lblSub, lblTime})
 
         AddHandler p.Resize,
             Sub()
-                lblText.Left = 52
-                lblText.Top = (height - lblText.Height) \ 2
+                avatar.Left = 10 : avatar.Top = (height - avatar.Height) \ 2
                 lblTime.Left = p.Width - lblTime.PreferredWidth - 12
                 lblTime.Top = (height - lblTime.Height) \ 2
+                Dim x As Integer = avatar.Right + 12
+                Dim top1 As Integer = (height - (20 + lblSub.Height)) \ 2
+                lblWho.Left = x : lblWho.Top = top1 + (20 - lblWho.Height) \ 2
+                chip.Left = lblWho.Right + 6 : chip.Top = top1 + (20 - chip.Height) \ 2
+                lblWhat.Left = If(chip.Visible, chip.Right, lblWho.Right) + 8 : lblWhat.Top = top1
+                lblWhat.Width = Math.Max(40, lblTime.Left - lblWhat.Left - 12)
+                lblSub.Left = x : lblSub.Top = top1 + 20
+                lblSub.Width = Math.Max(40, lblTime.Left - x - 12)
             End Sub
 
         PropagateHover(p)
         Return p
     End Function
 
-    ' Glyph + tint per action family.
-    Private Shared Function GlyphFor(action As String) As (ch As String, tint As (fore As Color, back As Color))
-        Select Case action.ToUpper()
-            Case "LOGIN" : Return ("→", TintMint)
-            Case "LOGOUT" : Return ("←", (SubText, Theme.N100))
-            Case "USER_CREATE" : Return ("+", TintMint)
-            Case "USER_EDIT" : Return ("✎", (Theme.InfoText, Theme.InfoBg))
-            Case "USER_ENABLE" : Return ("✓", TintMint)
-            Case "USER_DISABLE" : Return ("✕", TintRed)
-            Case "USER_RESET_PW" : Return ("⟳", (Theme.InfoText, Theme.InfoBg))
-            Case Else
-                If action.ToUpper().StartsWith("SALE") Then Return (Peso, TintMint)
-                Return ("•", (SubText, Theme.N100))
-        End Select
-    End Function
-
-    ' Turns action + details into something readable.
-    Private Shared Function SentenceFor(entry As ActivityEntry) As String
-        Dim who As String = If(String.IsNullOrWhiteSpace(entry.FullName), "Someone", entry.FullName)
-        Dim d As String = entry.Details
-
-        Select Case entry.Action.ToUpper()
-            Case "LOGIN" : Return who & " logged in"
-            Case "LOGOUT" : Return who & " logged out"
-            Case "USER_CREATE"
-                ' details already reads "Created <username> (<role>)"
-                Return If(d <> "", who & " · " & d, who & " created a user")
-            Case "USER_EDIT"
-                Return who & " updated user" & If(d <> "", " " & d, "")
-            Case "USER_ENABLE"
-                Return who & " enabled" & If(d <> "", " " & d, " a user")
-            Case "USER_DISABLE"
-                Return who & " disabled" & If(d <> "", " " & d, " a user")
-            Case "USER_RESET_PW"
-                Return who & " reset the password for" & If(d <> "", " " & d, " a user")
-            Case Else
-                Dim pretty As String = entry.Action.Replace("_", " ").ToLower()
-                If d <> "" Then Return who & " · " & pretty & " — " & d
-                Return who & " · " & pretty
-        End Select
-    End Function
-
     Private Shared Function RelativeTime(t As DateTime) As String
         If t = DateTime.MinValue Then Return "—"
         Dim span As TimeSpan = DateTime.Now - t
         If span.TotalMinutes < 1 Then Return "just now"
-        If span.TotalMinutes < 60 Then Return CInt(span.TotalMinutes).ToString() & "m ago"
-        If span.TotalHours < 24 Then Return CInt(span.TotalHours).ToString() & "h ago"
-        If span.TotalDays < 7 Then Return CInt(span.TotalDays).ToString() & "d ago"
+        If span.TotalMinutes < 60 Then Return Math.Floor(span.TotalMinutes).ToString("0") & "m ago"
+        If span.TotalHours < 24 Then Return Math.Floor(span.TotalHours).ToString("0") & "h ago"
+        If span.TotalDays < 7 Then Return Math.Floor(span.TotalDays).ToString("0") & "d ago"
         Return t.ToString("MMM d, h:mm tt")
     End Function
 

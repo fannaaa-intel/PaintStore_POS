@@ -140,7 +140,7 @@ Public Class AdminUserPanelBuilder
 
     Private Const SIDE_PAD As Integer = 24
     Private Shared ReadOnly ROW_H As Integer = Theme.Dense(64, 54)
-    Private Const SEARCH_PLACEHOLDER As String = "Search by name or username…"
+    Private Const SEARCH_PLACEHOLDER As String = "Search name, username, email, role…"
 
     ' One ToolTip for the whole panel; a per-row instance would leak a
     ' native handle every time the list re-renders.
@@ -294,7 +294,9 @@ Public Class AdminUserPanelBuilder
             If Not InCurrentTab(r) Then Continue For
             If _roleFilter <> 0 AndAlso EffectiveRoleId(r) <> _roleFilter Then Continue For
             If q <> "" AndAlso Not (r.FullName.ToLower().Contains(q) OrElse
-                                    r.Username.ToLower().Contains(q)) Then Continue For
+                                    r.Username.ToLower().Contains(q) OrElse
+                                    If(r.Email, "").ToLower().Contains(q) OrElse
+                                    If(r.RoleName, "").ToLower().Contains(q)) Then Continue For
             _visibleRows.Add(r)
         Next
     End Sub
@@ -799,7 +801,7 @@ Public Class AdminUserPanelBuilder
 
         ' ── Search box ───────────────────────────────────────────────────────
         Dim searchWrap As New Panel With {
-            .Size = New Size(240, 34),
+            .Size = New Size(290, 34),
             .BackColor = CardBg,
             .Cursor = Cursors.IBeam,
             .Anchor = AnchorStyles.Top Or AnchorStyles.Right
@@ -830,7 +832,7 @@ Public Class AdminUserPanelBuilder
             .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
             .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
             .Location = New Point(34, 9),
-            .Width = 196
+            .Width = 246
         }
         AddHandler txtSearch.Enter,
             Sub()
@@ -893,7 +895,7 @@ Public Class AdminUserPanelBuilder
                 stops = {0.0, 0.24, 0.44, 0.58, 0.72}
             Case Else
                 captions = {"FULL NAME", "USERNAME", "ROLE", "STATUS", "CREATED", "ACTIONS"}
-                stops = {0.0, 0.2, 0.34, 0.45, 0.56, 0.7}
+                stops = {0.0, UserStops(1), UserStops(2), UserStops(3), UserStops(4), UserStops(5)}
         End Select
 
         Dim labels(captions.Length - 1) As Label
@@ -1114,6 +1116,10 @@ Public Class AdminUserPanelBuilder
         Next
     End Sub
 
+    ' Column starts for the account rows (header and rows share them). Actions
+    ' get the widest share: three buttons must fit at 1146px.
+    Private Shared ReadOnly UserStops As Double() = {0.0, 0.24, 0.36, 0.46, 0.55, 0.63}
+
     ' ── Single data row (64px) ───────────────────────────────────────────────
     Private Shared Function BuildDataRow(r As UserRecord, height As Integer) As Panel
         Dim p As New BufferedPanel With {
@@ -1137,14 +1143,19 @@ Public Class AdminUserPanelBuilder
                 End Using
             End Sub
 
+        Dim isMe As Boolean = (r.UserId = Session.CurrentUserId AndAlso Session.CurrentUserId <> 0)
+        Dim avatar As Control = RoleStyle.Avatar(r.FullName, r.Username, If(r.IsActive, r.RoleName, ""), 34)
         Dim lblName As New Label With {
             .Text = r.FullName,
             .Font = Theme.Bold(11),
             .ForeColor = If(r.IsActive, MintDark, FaintText),
             .AutoSize = True, .BackColor = Theme.Clear
         }
+        ' Your own account is marked, so nobody has to work out which row
+        ' they are signed in as before editing or disabling.
+        Dim youTag As New StatusBadge With {.Text = "You", .BadgeTone = Tone.Brand, .ShowDot = False, .Visible = isMe}
         Dim lblUser As New Label With {
-            .Text = r.Username,
+            .Text = "@" & r.Username,
             .Font = Theme.Regular(11),
             .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
         }
@@ -1152,17 +1163,13 @@ Public Class AdminUserPanelBuilder
         ' the person cannot receive the code needed to change their password.
         Dim noEmail As Boolean = AccountRequests.HasEmailColumn() AndAlso r.Email = ""
         Dim lblEmail As New Label With {
-            .Text = If(noEmail, "No email - click Edit to add", r.Email),
+            .Text = If(noEmail, "No email yet · use Edit", r.Email),
             .Font = Theme.Regular(8.5F),
             .ForeColor = If(noEmail, Theme.Warning, FaintText),
             .AutoSize = True, .BackColor = Theme.Clear,
             .Visible = AccountRequests.HasEmailColumn()
         }
-        Dim lblRole As New Label With {
-            .Text = r.RoleName,
-            .Font = Theme.Regular(11),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
-        }
+        Dim roleChip As StatusBadge = RoleStyle.Chip(r.RoleName)
         Dim lblCreated As New Label With {
             .Text = If(r.CreatedAt = DateTime.MinValue, "—", r.CreatedAt.ToString("MM/dd/yy")),
             .Font = Theme.Regular(11),
@@ -1186,31 +1193,52 @@ Public Class AdminUserPanelBuilder
             If(r.IsActive, "Disable", "Enable"),
             If(r.IsActive, Theme.DangerBg, Theme.SuccessBg),
             If(r.IsActive, AccentRed, Theme.Brand700))
-        Dim btnReset As Button = MakeActionButton("Reset PW", Theme.InfoBg, Theme.InfoText)
+        Dim btnReset As Button = MakeActionButton("Reset password", Theme.InfoBg, Theme.InfoText)
+        Dim tips As New ToolTip With {.InitialDelay = 300}
+        tips.SetToolTip(btnEdit, "Change name, email, role or quota")
+        tips.SetToolTip(btnReset, "Set a new password for " & r.Username & " (they change it at next log-in)")
+        If isMe AndAlso r.IsActive Then
+            ' You cannot switch off the account you are using.
+            btnToggle.Enabled = False
+            tips.SetToolTip(btnToggle, "You cannot disable your own account")
+        Else
+            tips.SetToolTip(btnToggle, If(r.IsActive, "Stop " & r.Username & " from logging in",
+                                          "Let " & r.Username & " log in again"))
+        End If
+        AddHandler p.Disposed, Sub() tips.Dispose()
 
         AddHandler btnEdit.Click, Sub() EditUser(r)
         AddHandler btnToggle.Click, Sub() ToggleActive(r)
         AddHandler btnReset.Click, Sub() ResetPassword(r)
 
-        p.Controls.AddRange({lblName, lblEmail, lblUser, lblRole, badge, lblCreated,
+        p.Controls.AddRange({avatar, lblName, youTag, lblEmail, lblUser, roleChip, badge, lblCreated,
                              btnEdit, btnToggle, btnReset})
 
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
+                avatar.Left = 20 : avatar.Top = (height - avatar.Height) \ 2
+                Dim nx As Integer = avatar.Right + 10
+                Dim colEnd As Integer = CInt(w * UserStops(1))
+                Dim nameMax As Integer = colEnd - nx - If(isMe, youTag.Width + 6, 0) - 8
+                TextFit.Clamp(lblName, Math.Min(lblName.PreferredWidth, Math.Max(40, nameMax)))
+                TextFit.Clamp(lblEmail, colEnd - nx - 8)
                 If lblEmail.Visible Then
                     Dim blockH As Integer = lblName.Height + lblEmail.Height
-                    lblName.Left = 24 : lblName.Top = (height - blockH) \ 2
-                    lblEmail.Left = 25 : lblEmail.Top = lblName.Bottom
+                    lblName.Left = nx : lblName.Top = (height - blockH) \ 2
+                    lblEmail.Left = nx + 1 : lblEmail.Top = lblName.Bottom
                 Else
-                    lblName.Left = 24 : lblName.Top = (height - lblName.Height) \ 2
+                    lblName.Left = nx : lblName.Top = (height - lblName.Height) \ 2
                 End If
-                lblUser.Left = CInt(w * 0.2) : lblUser.Top = (height - lblUser.Height) \ 2
-                lblRole.Left = CInt(w * 0.34) : lblRole.Top = (height - lblRole.Height) \ 2
-                badge.Left = CInt(w * 0.45) : badge.Top = (height - badge.Height) \ 2
-                lblCreated.Left = CInt(w * 0.56) : lblCreated.Top = (height - lblCreated.Height) \ 2
+                youTag.Left = lblName.Right + 6
+                youTag.Top = lblName.Top + (lblName.Height - youTag.Height) \ 2
+                TextFit.Clamp(lblUser, CInt(w * (UserStops(2) - UserStops(1))) - 8)
+                lblUser.Left = CInt(w * UserStops(1)) : lblUser.Top = (height - lblUser.Height) \ 2
+                roleChip.Left = CInt(w * UserStops(2)) : roleChip.Top = (height - roleChip.Height) \ 2
+                badge.Left = CInt(w * UserStops(3)) : badge.Top = (height - badge.Height) \ 2
+                lblCreated.Left = CInt(w * UserStops(4)) : lblCreated.Top = (height - lblCreated.Height) \ 2
 
-                Dim ax As Integer = CInt(w * 0.7)
+                Dim ax As Integer = CInt(w * UserStops(5))
                 Dim ay As Integer = (height - btnEdit.Height) \ 2
                 btnEdit.Left = ax : btnEdit.Top = ay
                 btnToggle.Left = btnEdit.Right + 6 : btnToggle.Top = ay
@@ -1283,9 +1311,9 @@ Public Class AdminUserPanelBuilder
             notice = vbCrLf & vbCrLf & "A notice is being emailed to " & res.Email & "."
         End If
 
-        AppModal.Show("User """ & res.Username & """ was created." & notice, "User Created",
-                      MessageBoxButtons.OK, MessageBoxIcon.Information)
         Refresh()
+        Toast.Success(_container, "User """ & res.Username & """ was created." &
+                      If(notice <> "", " A notice is being emailed to " & res.Email & ".", ""))
     End Sub
 
     ' =========================================================================
@@ -1326,6 +1354,7 @@ Public Class AdminUserPanelBuilder
 
         ActivityLog.Record("USER_EDIT", "user", r.UserId, r.Username)
         Refresh()
+        Toast.Success(_container, "Saved changes to " & r.Username & ".")
     End Sub
 
     ' =========================================================================
@@ -1378,6 +1407,11 @@ Public Class AdminUserPanelBuilder
 
         ActivityLog.Record(If(newState, "USER_ENABLE", "USER_DISABLE"), "user", r.UserId, r.Username)
         Refresh()
+        If newState Then
+            Toast.Success(_container, r.Username & " can log in again.")
+        Else
+            Toast.Warning(_container, r.Username & " is disabled and can no longer log in.")
+        End If
     End Sub
 
     ' Number of enabled admin accounts. Returns 2 on error so a database
@@ -1514,11 +1548,16 @@ Public Class AdminUserPanelBuilder
             Return
         End If
 
+        ' Someone else's password: they must choose their own at next log-in,
+        ' the same as a password issued from a reset request. Not for your
+        ' own account - you just chose it.
+        Dim forceChange As Boolean = (r.UserId <> Session.CurrentUserId) AndAlso AccountRequests.HasApprovalColumns()
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
                 Using cmd As New MySqlCommand(
-                    "UPDATE users SET password_hash=@pw WHERE user_id=@id", conn)
+                    "UPDATE users SET password_hash=@pw" &
+                    If(forceChange, ", must_change_password=1", "") & " WHERE user_id=@id", conn)
                     cmd.Parameters.AddWithValue("@pw", PasswordHelper.HashPassword(pw))
                     cmd.Parameters.AddWithValue("@id", r.UserId)
                     cmd.ExecuteNonQuery()
@@ -1531,8 +1570,8 @@ Public Class AdminUserPanelBuilder
         End Try
 
         ActivityLog.Record("USER_RESET_PW", "user", r.UserId, r.Username)
-        AppModal.Show("Password for """ & r.Username & """ has been reset.", "Reset Password",
-                      MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Toast.Success(_container, "New password set for " & r.Username & "." &
+                      If(forceChange, " They will choose their own at next log-in.", ""))
     End Sub
 
     ' =========================================================================

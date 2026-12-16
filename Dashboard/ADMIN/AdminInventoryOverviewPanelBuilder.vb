@@ -123,11 +123,13 @@ Public Class AdminInventoryOverviewPanelBuilder
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
-    Public Shared Sub LoadInventoryOverview(container As Panel)
+    ' lowStockOnly: the dashboard's Low stock tile opens the list already
+    ' filtered, so the number clicked is the number of rows shown.
+    Public Shared Sub LoadInventoryOverview(container As Panel, Optional lowStockOnly As Boolean = False)
         _container = container
         _searchQuery = ""
         _categoryId = 0
-        _stockFilter = STOCK_ALL
+        _stockFilter = If(lowStockOnly, STOCK_LOW, STOCK_ALL)
         _currentPage = 0
 
         ComputePageSize()
@@ -544,7 +546,8 @@ Public Class AdminInventoryOverviewPanelBuilder
         Dim stockNames As New List(Of String) From {
             STOCK_ALL, STOCK_IN, STOCK_LOW, STOCK_OUT
         }
-        Dim boxStock As Panel = FilterFields.MakeSelectField(stockNames, 166, 0,
+        Dim boxStock As Panel = FilterFields.MakeSelectField(stockNames, 166,
+            Math.Max(0, stockNames.IndexOf(_stockFilter)),
             Sub(i As Integer)
                 _stockFilter = If(i >= 0 AndAlso i < stockNames.Count,
                                   stockNames(i), STOCK_ALL)
@@ -586,11 +589,11 @@ Public Class AdminInventoryOverviewPanelBuilder
         Dim c1 = MakeSummaryCard("Total Products", MintDark,
                                  _totProducts.ToString("N0"), "active items", _lblTotProducts)
         Dim c2 = MakeSummaryCard("Low Stock", AccentAmber,
-                                 _lowCount.ToString("N0"), "at or near restock level", _lblLow)
+                                 _lowCount.ToString("N0"), "at/near restock level, incl. out of stock", _lblLow)
         Dim c3 = MakeSummaryCard("Out of Stock", AccentRed,
                                  _outCount.ToString("N0"), "nothing on hand", _lblOut)
-        Dim c4 = MakeSummaryCard("Stock Value", MintDeep,
-                                 Money(_stockValue), "qty x unit price", _lblValue)
+        Dim c4 = MakeSummaryCard("Stock Value (retail)", MintDeep,
+                                 Money(_stockValue), "on hand x selling price", _lblValue)
 
         c1.Margin = New Padding(0)
         c2.Margin = New Padding(0)

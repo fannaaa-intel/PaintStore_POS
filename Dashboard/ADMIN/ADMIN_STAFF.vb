@@ -72,17 +72,22 @@ Public Class ADMIN_STAFF
         ' Health tiles on the dashboard jump to a nav section through this hook.
         AdminDashPanelBuilder.NavigateTo =
             Sub(key As String)
+                ' Each tile opens the list already filtered to what it counted.
                 Select Case key
                     Case "inventory" : ScreenHost.Press(inventoryOverview)
                     Case "procurement" : ScreenHost.Press(procurementOverview)
+                    Case "activity" : ScreenHost.Press(activityLogNav)
+                    Case "lowstock"
+                        ShowScreen(inventoryOverview,
+                            Sub() AdminInventoryOverviewPanelBuilder.LoadInventoryOverview(MainContainer, lowStockOnly:=True))
+                    Case "openpos"
+                        ShowScreen(procurementOverview,
+                            Sub() AdminProcurementOverviewPanelBuilder.LoadProcurementOverview(
+                                      MainContainer, 0, AdminProcurementOverviewPanelBuilder.OPEN_PO))
                     Case "requests"
                         ' Straight to the purchase requests waiting for approval.
-                        SetActive(procurementOverview)
-                        MainContainer.SuspendLayout()
-                        ScreenHost.Clear(MainContainer)
-                        AdminProcurementOverviewPanelBuilder.LoadProcurementOverview(MainContainer, 1, "Pending")
-                        MainContainer.ResumeLayout()
-                        MainContainer.Refresh()
+                        ShowScreen(procurementOverview,
+                            Sub() AdminProcurementOverviewPanelBuilder.LoadProcurementOverview(MainContainer, 1, "Pending"))
                 End Select
             End Sub
         ' Roles is read-only, so its user count is the one actionable thing on
@@ -98,6 +103,17 @@ Public Class ADMIN_STAFF
             End Sub
 
         AdminDashPanelBuilder.LoadDashboard(MainContainer)
+    End Sub
+
+    ' Opens a screen through a custom loader (e.g. pre-filtered) with the
+    ' same highlight / dispose / repaint steps as a menu click.
+    Private Sub ShowScreen(navButton As Button, load As Action)
+        SetActive(navButton)
+        MainContainer.SuspendLayout()
+        ScreenHost.Clear(MainContainer)
+        load()
+        MainContainer.ResumeLayout()
+        MainContainer.Refresh()
     End Sub
 
     ' Highlights the menu item (scrolling it into view on a short screen) and

@@ -339,6 +339,7 @@
     <Compile Include="UI\EmptyState.vb" />
     <Compile Include="UI\Toast.vb" />
     <Compile Include="UI\StatusBadge.vb" />
+    <Compile Include="UI\RoleStyle.vb" />
     <Compile Include="UI\Card.vb" />
     <Compile Include="UI\Surface.vb" />
     <Compile Include="UI\Motion.vb" />

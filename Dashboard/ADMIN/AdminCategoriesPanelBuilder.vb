@@ -806,7 +806,10 @@ Public Class AdminCategoriesPanelBuilder
             Return
         End If
 
-        If AppModal.Show("Remove the category """ & r.Name & """?", "Confirm",
+        If AppModal.Show("Remove the category """ & r.Name & """?" & vbCrLf & vbCrLf &
+                         If(Archive.HasArchiveTable(),
+                            "It goes to the Recycle Bin (Settings), where it can be restored.",
+                            "This cannot be undone."), "Confirm",
                          MessageBoxButtons.YesNo, MessageBoxIcon.Warning) <> DialogResult.Yes Then
             Return
         End If

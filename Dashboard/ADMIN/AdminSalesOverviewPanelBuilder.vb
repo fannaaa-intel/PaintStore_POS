@@ -63,6 +63,7 @@ Public Class AdminSalesOverviewPanelBuilder
         Public Discount As Decimal
         Public Vat As Decimal
         Public Total As Decimal
+        Public Net As Decimal
         Public Status As String
     End Class
 
@@ -77,6 +78,19 @@ Public Class AdminSalesOverviewPanelBuilder
     ' ── STATE ─────────────────────────────────────────────────────────────────
     Private Const ALL_CASHIERS As String = "All cashiers"
     Private Const ALL_STATUS As String = "All statuses"
+    ' Sales that still carry money (the cashier's "Sales today" rule).
+    Private Const KEPT_SQL As String = "s.status IN ('Completed','Partially Refunded')"
+
+    ' What a status is called on screen. "Partially Refunded" reads
+    ' "Returned", as on the cashier's Sales History (owner's choice, Dec 2026);
+    ' the database value is unchanged.
+    Private Shared Function ShownStatus(dbStatus As String) As String
+        Select Case dbStatus
+            Case "Partially Refunded" : Return "Returned"
+            Case "OnHold" : Return "On Hold"
+            Case Else : Return dbStatus
+        End Select
+    End Function
     Private Const SEARCH_PLACEHOLDER As String = "Search sale no. or cashier…"
     Private Const SIDE_PAD As Integer = 24
     Private Shared ReadOnly ROW_H As Integer = Theme.Dense(76, 56)
@@ -239,24 +253,27 @@ Public Class AdminSalesOverviewPanelBuilder
                 conn.Open()
 
                 ' 1) Summary over the WHOLE filtered set (not just this page).
+                ' Money is counted the way the cashier's Home counts it: sales
+                ' that still carry money (Completed / Partially Refunded), net
+                ' of refunds. Voided and fully refunded rows are listed but add
+                ' nothing - before, "All statuses" summed them in at full value.
                 Using cmd As New MySqlCommand(
-                    "SELECT COUNT(*) AS n, " &
-                    "COALESCE(SUM(s.total),0) AS sum_total, " &
-                    "COALESCE(AVG(s.total),0) AS avg_total, " &
-                    "COALESCE(SUM(s.vat_amount),0) AS sum_vat " &
+                    "SELECT COUNT(*) AS n_rows, " &
+                    "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN 1 ELSE 0 END),0) AS n, " &
+                    "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN " & ReceiptDocs.NetSaleSql & " ELSE 0 END),0) AS sum_total, " &
+                    "COALESCE(SUM(CASE WHEN " & KEPT_SQL & " THEN s.vat_amount ELSE 0 END),0) AS sum_vat " &
                     joins & BuildWhere(), conn)
                     AddWhereParams(cmd)
                     Using rdr = cmd.ExecuteReader()
                         If rdr.Read() Then
+                            _totalRows = SafeInt(rdr("n_rows"))
                             _sumCount = SafeInt(rdr("n"))
                             _sumTotal = SafeDec(rdr("sum_total"))
-                            _sumAvg = SafeDec(rdr("avg_total"))
+                            _sumAvg = If(_sumCount > 0, Math.Round(_sumTotal / _sumCount, 2), 0D)
                             _sumVat = SafeDec(rdr("sum_vat"))
                         End If
                     End Using
                 End Using
-
-                _totalRows = _sumCount
 
                 Dim totalPages As Integer =
                     Math.Max(1, CInt(Math.Ceiling(_totalRows / _pageSize)))
@@ -268,7 +285,8 @@ Public Class AdminSalesOverviewPanelBuilder
                     "SELECT s.sale_no, s.sale_datetime, u.full_name, " &
                     "COALESCE(pm.name,'—') AS method_name, " &
                     "COALESCE(s.discount_type,'None') AS discount_type, " &
-                    "s.subtotal, s.discount_amount, s.vat_amount, s.total, s.status " &
+                    "s.subtotal, s.discount_amount, s.vat_amount, s.total, s.status, " &
+                    ReceiptDocs.NetSaleSql & " AS net " &
                     joins & BuildWhere() &
                     "ORDER BY s.sale_datetime DESC, s.sale_id DESC " &
                     "LIMIT @lim OFFSET @off", conn)
@@ -288,6 +306,7 @@ Public Class AdminSalesOverviewPanelBuilder
                                 .Discount = SafeDec(rdr("discount_amount")),
                                 .Vat = SafeDec(rdr("vat_amount")),
                                 .Total = SafeDec(rdr("total")),
+                                .Net = SafeDec(rdr("net")),
                                 .Status = SafeStr(rdr("status"))
                             })
                         End While
@@ -568,11 +587,12 @@ Public Class AdminSalesOverviewPanelBuilder
             .AutoSize = True, .Location = New Point(boxCashier.Right + 24, 19),
             .BackColor = Theme.Clear
         }
-        Dim statusNames As New List(Of String)(_statuses)
+        ' Picked index maps back to the raw value in _statuses.
+        Dim statusNames As List(Of String) = _statuses.Select(Function(st) If(st = ALL_STATUS, st, ShownStatus(st))).ToList()
         Dim boxStatus As Panel = FilterFields.MakeSelectField(statusNames, 158, 0,
             Sub(i As Integer)
-                _statusFilter = If(i >= 0 AndAlso i < statusNames.Count,
-                                   statusNames(i), ALL_STATUS)
+                _statusFilter = If(i >= 0 AndAlso i < _statuses.Count,
+                                   _statuses(i), ALL_STATUS)
                 ReQuery()
             End Sub)
         boxStatus.Location = New Point(boxCashier.Right + 72, 11)
@@ -609,14 +629,14 @@ Public Class AdminSalesOverviewPanelBuilder
         Next
         grid.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
-        Dim c1 = MakeSummaryCard("Total Sales", MintPrimary, _lblSumTotal,
-                                 "over the filtered set")
+        Dim c1 = MakeSummaryCard("Net Sales", MintPrimary, _lblSumTotal,
+                                 "after refunds; voids not counted")
         Dim c2 = MakeSummaryCard("Transactions", MintDark, _lblSumCount,
-                                 "sales in range")
+                                 "sales that kept money")
         Dim c3 = MakeSummaryCard("Average Sale", MintDeep, _lblSumAvg,
-                                 "per transaction")
+                                 "net sales per transaction")
         Dim c4 = MakeSummaryCard("Total VAT", MintDeep, _lblSumVat,
-                                 "included in total")
+                                 "included in sales kept")
 
         c1.Margin = New Padding(0)
         c2.Margin = New Padding(0)
@@ -729,6 +749,9 @@ Public Class AdminSalesOverviewPanelBuilder
     Private Shared Function BuildDataRow(r As SaleRow, height As Integer) As Panel
         Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
         Dim isVoided As Boolean = (r.Status.ToLower() = "voided")
+        ' Voided and fully refunded sales kept no money: struck through.
+        Dim keptNothing As Boolean = isVoided OrElse r.Status = "Refunded"
+        Dim isReturned As Boolean = (r.Status = "Partially Refunded")
 
         AddHandler p.Paint,
             Sub(s, e)
@@ -797,14 +820,22 @@ Public Class AdminSalesOverviewPanelBuilder
         }
         Dim lblTotal As New Label With {
             .Text = Money(r.Total),
-            .Font = Theme.GetFont("Segoe UI", 12, If(isVoided, FontStyle.Strikeout Or FontStyle.Bold, FontStyle.Bold)),
-            .ForeColor = If(isVoided, FaintText, MintPrimary),
+            .Font = Theme.GetFont("Segoe UI", 12, If(keptNothing, FontStyle.Strikeout Or FontStyle.Bold, FontStyle.Bold)),
+            .ForeColor = If(keptNothing, FaintText, MintPrimary),
             .AutoSize = True, .BackColor = Theme.Clear
+        }
+        ' A returned sale shows what the store kept under its original total.
+        Dim lblNet As New Label With {
+            .Text = If(isReturned, "kept " & Money(r.Net), If(keptNothing, If(isVoided, "voided", "fully refunded"), "")),
+            .Font = Theme.Regular(8.5F),
+            .ForeColor = If(isReturned, Theme.InfoText, FaintText),
+            .AutoSize = True, .BackColor = Theme.Clear,
+            .Visible = isReturned OrElse keptNothing
         }
 
         Dim badgeClr = GetStatusBadge(r.Status)
         Dim badge As New Label With {
-            .Text = If(r.Status = "", "—", r.Status),
+            .Text = If(r.Status = "", "—", ShownStatus(r.Status)),
             .Font = Theme.Bold(9),
             .ForeColor = badgeClr.fore,
             .BackColor = badgeClr.back,
@@ -814,7 +845,7 @@ Public Class AdminSalesOverviewPanelBuilder
         RoundLabel(badge, Theme.RadiusMd)
 
         p.Controls.AddRange({lblNo, lblWhen, lblCashier, lblMethod, lblDiscType, lblDiscAmt,
-                             lblSubtotal, lblVat, lblTotal, badge})
+                             lblSubtotal, lblVat, lblTotal, lblNet, badge})
 
         AddHandler p.Resize,
             Sub()
@@ -839,7 +870,13 @@ Public Class AdminSalesOverviewPanelBuilder
                 lblVat.Left = CInt(w * 0.63)
                 lblVat.Top = (height - lblVat.Height) \ 2
                 lblTotal.Left = CInt(w * 0.73)
-                lblTotal.Top = (height - lblTotal.Height) \ 2
+                If lblNet.Visible Then
+                    Dim blockH As Integer = lblTotal.Height + lblNet.Height - 2
+                    lblTotal.Top = (height - blockH) \ 2
+                    lblNet.Left = lblTotal.Left + 1 : lblNet.Top = lblTotal.Bottom - 2
+                Else
+                    lblTotal.Top = (height - lblTotal.Height) \ 2
+                End If
                 badge.Left = CInt(w * 0.86)
                 badge.Top = (height - badge.Height) \ 2
             End Sub
@@ -851,7 +888,8 @@ Public Class AdminSalesOverviewPanelBuilder
     Private Shared Function GetStatusBadge(status As String) As (fore As Color, back As Color)
         Select Case status.ToLower()
             Case "completed" : Return BadgeCompleted
-            Case "returned", "refunded", "partially refunded" : Return BadgeReturned
+            Case "partially refunded", "returned" : Return (Theme.InfoText, Theme.InfoBg)
+            Case "refunded" : Return BadgeReturned
             Case "voided", "cancelled" : Return BadgeNeutral
             Case "onhold", "held", "pending" : Return BadgeAmber
             Case Else : Return BadgeNeutral
