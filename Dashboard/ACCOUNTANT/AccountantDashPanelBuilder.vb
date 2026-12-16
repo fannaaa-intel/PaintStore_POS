@@ -619,38 +619,13 @@ Public Class AccountantDashPanelBuilder
                                             .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lblH As New Label With {
-            .Text = "Recent Sales",
-            .Font = Theme.Bold(15),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(18, 16), .BackColor = Theme.Clear
-        }
-        Dim lblCount As New Label With {
-            .Text = _recentSales.Count & " shown",
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        header.Controls.AddRange({lblH, lblCount})
-        AddHandler header.Resize, Sub()
-                                      lblCount.Left = header.Width - lblCount.Width - 18
-                                      lblCount.Top = 20
-                                      ' Narrow screen: drop the count rather than run it into the title.
-                                      lblCount.Visible = lblCount.Left > lblH.Right + 8
-                                  End Sub
-        AddHandler header.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 16, header.Height - 1, header.Width - 16, header.Height - 1)
-                End Using
-            End Sub
+        ' Same title strip as every other card (icon chip, title, muted count).
+        Dim header As Panel = CardHeader.Create("Recent Sales", Icons.History, _recentSales.Count & " shown in this period")
         card.Controls.Add(header)
 
         Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim chNo As New Label With {.Text = "RECEIPT #", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
-        Dim chTotal As New Label With {.Text = "NET", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        Dim chNo As New Label With {.Text = "RECEIPT #", .Font = Theme.FontH3, .ForeColor = Theme.N500, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
+        Dim chTotal As New Label With {.Text = "NET", .Font = Theme.FontH3, .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHdr.Controls.AddRange({chNo, chTotal})
         AddHandler colHdr.Resize,
             Sub()
@@ -761,38 +736,13 @@ Public Class AccountantDashPanelBuilder
                                             .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {.Height = 56, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lblH As New Label With {
-            .Text = "Recent Purchase Orders",
-            .Font = Theme.Bold(15),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(18, 16), .BackColor = Theme.Clear
-        }
-        Dim lblCount As New Label With {
-            .Text = _recentPos.Count & " shown",
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        header.Controls.AddRange({lblH, lblCount})
-        AddHandler header.Resize, Sub()
-                                      lblCount.Left = header.Width - lblCount.Width - 18
-                                      lblCount.Top = 20
-                                      ' Narrow screen: drop the count rather than run it into the title.
-                                      lblCount.Visible = lblCount.Left > lblH.Right + 8
-                                  End Sub
-        AddHandler header.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 16, header.Height - 1, header.Width - 16, header.Height - 1)
-                End Using
-            End Sub
+        ' Same title strip as every other card (icon chip, title, muted count).
+        Dim header As Panel = CardHeader.Create("Recent Purchase Orders", Icons.Truck, _recentPos.Count & " shown in this period")
         card.Controls.Add(header)
 
         Dim colHdr As New Panel With {.Height = 34, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim chPo As New Label With {.Text = "PO NO. / SUPPLIER", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
-        Dim chStat As New Label With {.Text = "STATUS", .Font = Theme.Bold(10.0F), .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
+        Dim chPo As New Label With {.Text = "PO NO. / SUPPLIER", .Font = Theme.FontH3, .ForeColor = Theme.N500, .AutoSize = True, .Location = New Point(18, 9), .BackColor = Theme.Clear}
+        Dim chStat As New Label With {.Text = "STATUS", .Font = Theme.FontH3, .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear, .Anchor = AnchorStyles.Top Or AnchorStyles.Right}
         colHdr.Controls.AddRange({chPo, chStat})
         AddHandler colHdr.Resize,
             Sub()
@@ -917,21 +867,26 @@ Public Class AccountantDashPanelBuilder
     ' =========================================================================
     '  RIGHT — PERIOD SUMMARY
     '
-    '  The sections used to sit at fixed pixel heights (about 560px in all), so
-    '  on a laptop - a shorter screen, or Windows display scaling at 125-150%
-    '  making the text taller than its slot - NET SUMMARY at the bottom was cut
-    '  off. Everything is now placed from the labels' measured heights and
-    '  re-fitted on every resize: normal spacing when there is room, tighter
-    '  spacing, then smaller headline figures, then payment method and
-    '  transactions side by side; only if even that does not fit does the
-    '  card scroll.
+    '  Only what the KPI cards above do NOT already show (owner: the card was
+    '  too crowded). Revenue, Cost of sales and Inventory value are on the KPI
+    '  row, so here: activity (transactions, top payment method), profit
+    '  (pay-outs, net profit, VAT) and stock purchases. Values are plain ink;
+    '  only Net profit carries a colour, because only it has a good/bad sign.
+    '
+    '  Everything is placed from measured heights and re-fitted on resize:
+    '  normal spacing when there is room, tighter spacing next, and the card
+    '  scrolls only if even that does not fit (laptop at 125-150% scaling).
     ' =========================================================================
     Private Shared Function BuildStatsCard() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(4)}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim content As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .AutoScroll = True}
+        Dim header As Panel = CardHeader.Create("Period Summary", Icons.Chart, AccountantPeriod.Text())
+        Dim content As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True}
         card.Controls.Add(content)
+        card.Controls.Add(header)
+        content.BringToFront()
 
         ' Net Profit = revenue - cost of what was SOLD, the Income Statement's
         ' figure. Goods received are booked to Inventory (Ledger: Dr Inventory /
@@ -940,159 +895,106 @@ Public Class AccountantDashPanelBuilder
         ' the Gross Profit card above and with Reports > Income Statement.
         ' Less the drawer pay-outs (operating expenses), plus old pay-ins.
         Dim netProfit As Decimal = _revenue - _cogs - _payOuts + _payIns
-        Dim netClr As Color
-        Dim netSign As String
-        If netProfit > 0 Then
-            netClr = MintDeep
-            netSign = "+"
-        ElseIf netProfit < 0 Then
-            netClr = AccentRed
-            netSign = "-"
-        Else
-            netClr = FaintText
-            netSign = ""
-        End If
+        Dim netClr As Color = If(netProfit > 0, Theme.SuccessText, If(netProfit < 0, Theme.DangerText, Theme.N900))
+        Dim netSign As String = If(netProfit > 0, "+", If(netProfit < 0, "-", ""))
 
-        Dim capFont As Font = Theme.Bold(9)
-        Dim rowFont As Font = Theme.Regular(10.5F)
-        Dim rowBold As Font = Theme.Bold(10.5F)
-        ' Normal / compact sizes for the title and the two headline figures.
-        Dim titleFonts = {Theme.Bold(13), Theme.Bold(12)}
-        Dim methodFonts = {Theme.Bold(22), Theme.Bold(16)}
-        Dim txnFonts = {Theme.Bold(32), Theme.Bold(20)}
+        Dim capFont As Font = Theme.FontH3          ' section caption
+        Dim rowFont As Font = Theme.FontBody
+        Dim valFont As Font = Theme.FontBodyStrong
+        Dim statFont As Font = Theme.FontH1         ' the two activity figures
 
         Dim MakeLbl As Func(Of String, Font, Color, Label) =
             Function(text, fnt, clr) New Label With {
                 .Text = text, .Font = fnt, .ForeColor = clr,
-                .AutoSize = True, .BackColor = Theme.Clear}
+                .AutoSize = True, .BackColor = Theme.Clear, .UseMnemonic = False}
 
-        Dim lblH = MakeLbl("Period Summary", titleFonts(0), MintDark)
-        Dim lblCapMethod = MakeLbl("TOP PAYMENT METHOD", capFont, FaintText)
-        Dim lblMethod = MakeLbl(_topMethod, methodFonts(0), MintDeep)
-        Dim lblCapTxn = MakeLbl("TRANSACTIONS", capFont, FaintText)
-        Dim lblTxnBig = MakeLbl(_txnCount.ToString("N0"), txnFonts(0), MintPrimary)
-        Dim lblCapBars = MakeLbl("REVENUE VS COST OF SALES", capFont, FaintText)
-        Dim lblRevLbl = MakeLbl("Revenue", rowFont, SubText)
-        Dim lblRevVal = MakeLbl(Peso & _revenue.ToString("N2"), rowBold, MintPrimary)
-        Dim lblExpLbl = MakeLbl("Cost of sales", rowFont, SubText)
-        Dim lblExpVal = MakeLbl(Peso & _cogs.ToString("N2"), rowBold, AccentOrange)
-        Dim lblCapSummary = MakeLbl("NET SUMMARY", capFont, FaintText)
-        Dim lblPayLbl = MakeLbl("Cash pay-outs", rowFont, SubText)
-        Dim lblPayVal = MakeLbl(If(_payOuts > 0D, "-", "") & Peso & _payOuts.ToString("N2"), rowBold, AccentRed)
-        Dim lblNetLbl = MakeLbl("Net Profit", rowFont, SubText)
-        Dim lblNetVal = MakeLbl(netSign & Peso & Math.Abs(netProfit).ToString("N2"), rowBold, netClr)
-        Dim lblInvLbl = MakeLbl("Inventory Value", rowFont, SubText)
-        Dim lblInvVal = MakeLbl(Peso & _inventoryValue.ToString("N2"), rowBold, AccentBlue)
-        Dim lblVatLbl = MakeLbl("VAT Collected", rowFont, SubText)
-        Dim lblVatVal = MakeLbl(Peso & _vatCollected.ToString("N2"), rowBold, MintPrimary)
-        ' Committed to suppliers but not delivered yet: kept apart so it is
-        ' never read as spent.
+        ' Activity: two figures side by side.
+        Dim lblCapTxn = MakeLbl("Transactions", Theme.FontSmall, Theme.N500)
+        Dim lblTxn = MakeLbl(_txnCount.ToString("N0"), statFont, Theme.N900)
+        Dim lblCapMethod = MakeLbl("Top payment method", Theme.FontSmall, Theme.N500)
+        Dim lblMethod = MakeLbl(If(String.IsNullOrWhiteSpace(_topMethod) OrElse _topMethod = "N/A", "—", _topMethod),
+                                statFont, Theme.N900)
+
+        ' Profit.
+        Dim lblCapProfit = MakeLbl("PROFIT", capFont, Theme.N500)
+        Dim lblPayLbl = MakeLbl("Cash pay-outs", rowFont, Theme.N600)
+        Dim lblPayVal = MakeLbl(If(_payOuts > 0D, "-", "") & Peso & _payOuts.ToString("N2"), valFont, Theme.N900)
+        Dim lblVatLbl = MakeLbl("VAT collected", rowFont, Theme.N600)
+        Dim lblVatVal = MakeLbl(Peso & _vatCollected.ToString("N2"), valFont, Theme.N900)
+        Dim lblNetLbl = MakeLbl("Net profit", Theme.FontBodyStrong, Theme.N900)
+        Dim lblNetVal = MakeLbl(netSign & Peso & Math.Abs(netProfit).ToString("N2"), Theme.FontLargeBold, netClr)
+
         ' Stock bought from suppliers: received in the period (added to
-        ' Inventory) and still on order. Money spent on stock, not profit or loss.
-        Dim lblCapOpen = MakeLbl("STOCK PURCHASES", capFont, FaintText)
-        Dim lblRecvLbl = MakeLbl("Received this period", rowFont, SubText)
-        Dim lblRecvVal = MakeLbl(Peso & _expenses.ToString("N2"), rowBold, AccentOrange)
-        Dim lblOpenLbl = MakeLbl("Ordered, not yet received", rowFont, SubText)
-        Dim lblOpenVal = MakeLbl(Peso & _openCommitted.ToString("N2"), rowBold, AccentBlue)
-        Dim lblOpenNote = MakeLbl("Added to Inventory; a cost only once sold", Theme.Regular(9), FaintText)
-        Dim tipOpen As New ToolTip()
-        tipOpen.SetToolTip(lblRecvLbl, "Goods suppliers delivered in the period (accepted units x PO unit cost). Booked to Inventory, not to profit.")
-        tipOpen.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
-        tipOpen.SetToolTip(lblNetLbl, "Revenue less cost of sales and cash pay-outs - the same figure as Reports > Income Statement.")
-        tipOpen.SetToolTip(lblVatLbl, "Output VAT on the period's sales less the VAT given back in refunds - the Ledger's Output Tax.")
-        tipOpen.SetToolTip(lblPayLbl, "Cash taken out of the drawer for store expenses (Cash Drawer > Pay Out).")
-        AddHandler card.Disposed, Sub() tipOpen.Dispose()
+        ' Inventory) and still on order. Money spent on stock, not profit or
+        ' loss; committed-but-undelivered is kept apart so it is never read
+        ' as spent.
+        Dim lblCapStock = MakeLbl("STOCK PURCHASES", capFont, Theme.N500)
+        Dim lblRecvLbl = MakeLbl("Received", rowFont, Theme.N600)
+        Dim lblRecvVal = MakeLbl(Peso & _expenses.ToString("N2"), valFont, Theme.N900)
+        Dim lblOpenLbl = MakeLbl("On order", rowFont, Theme.N600)
+        Dim lblOpenVal = MakeLbl(Peso & _openCommitted.ToString("N2"), valFont, Theme.N900)
+        Dim lblStockNote = MakeLbl("Goes to Inventory; a cost only once sold.", Theme.FontSmall, Theme.N400)
 
-        content.Controls.AddRange({lblH, lblCapMethod, lblMethod, lblCapTxn, lblTxnBig,
-                                   lblCapBars, lblRevLbl, lblRevVal, lblExpLbl, lblExpVal,
-                                   lblCapSummary, lblPayLbl, lblPayVal, lblNetLbl, lblNetVal, lblInvLbl, lblInvVal,
-                                   lblVatLbl, lblVatVal, lblCapOpen, lblRecvLbl, lblRecvVal,
-                                   lblOpenLbl, lblOpenVal, lblOpenNote})
+        Dim tips As New ToolTip()
+        tips.SetToolTip(lblRecvLbl, "Goods suppliers delivered in the period (accepted units x PO unit cost). Booked to Inventory, not to profit.")
+        tips.SetToolTip(lblOpenLbl, "What Ordered and Partially Received purchase orders will still cost when the rest arrives.")
+        tips.SetToolTip(lblNetLbl, "Revenue less cost of sales and cash pay-outs - the same figure as Reports > Income Statement.")
+        tips.SetToolTip(lblVatLbl, "Output VAT on the period's sales less the VAT given back in refunds - the Ledger's Output Tax.")
+        tips.SetToolTip(lblPayLbl, "Cash taken out of the drawer for store expenses (Cash Drawer > Pay Out).")
+        AddHandler card.Disposed, Sub() tips.Dispose()
 
-        Const BAR_H As Integer = 8
-        Dim dividers As New List(Of Integer)    ' y of each section divider, unscrolled
-        Dim barY As Integer() = {0, 0}           ' revenue bar, cost-of-sales bar
-        ' The bars grow in once when the card first shows (0..1).
-        Dim barGrow As Double() = {If(Motion.Enabled, 0.0, 1.0)}
-        AddHandler content.HandleCreated,
-            Sub()
-                content.BeginInvoke(New MethodInvoker(
-                    Sub()
-                        Motion.Run(Motion.CountUpMs,
-                            Sub(t)
-                                barGrow(0) = t
-                                If Not content.IsDisposed Then content.Invalidate()
-                            End Sub, owner:=content, key:="bars")
-                    End Sub))
-            End Sub
+        content.Controls.AddRange({lblCapTxn, lblTxn, lblCapMethod, lblMethod,
+                                   lblCapProfit, lblPayLbl, lblPayVal, lblVatLbl, lblVatVal, lblNetLbl, lblNetVal,
+                                   lblCapStock, lblRecvLbl, lblRecvVal, lblOpenLbl, lblOpenVal, lblStockNote})
+
+        Dim dividers As New List(Of Integer)     ' y of each section divider, unscrolled
+        Dim netBand As Integer() = {0, 0}         ' top / height of the Net profit band
+        Dim padX As Integer = Theme.S4
 
         ' Places everything top to bottom and returns the height used.
-        Dim Place As Func(Of Integer, Integer, Integer) =
-            Function(mode, gap)
-                Dim fi As Integer = Math.Min(mode, 1)
-                lblH.Font = titleFonts(fi)
-                lblMethod.Font = methodFonts(fi)
-                lblTxnBig.Font = txnFonts(fi)
+        Dim Place As Func(Of Integer, Integer) =
+            Function(gap)
                 dividers.Clear()
-
                 Dim oy As Integer = content.AutoScrollPosition.Y
-                Dim right As Integer = content.ClientSize.Width - 18
+                Dim w As Integer = content.ClientSize.Width
+                Dim right As Integer = w - padX
                 Dim y As Integer = gap
 
-                Dim PutLeft As Action(Of Label, Integer) =
-                    Sub(l, top)
-                        l.Location = New Point(18, top + oy)
-                    End Sub
-                ' A label + value pair on one line, value right-aligned.
+                Dim PutLeft As Action(Of Label, Integer, Integer) =
+                    Sub(l, x, top) l.Location = New Point(x, top + oy)
+                ' Label + value on one line, value right-aligned, centred on the taller.
                 Dim PutRow As Func(Of Label, Label, Integer, Integer) =
                     Function(l, v, top)
-                        PutLeft(l, top)
-                        v.Location = New Point(Math.Max(l.Right + 8, right - v.Width), top + oy)
-                        Return top + Math.Max(l.Height, v.Height)
+                        Dim h As Integer = Math.Max(l.Height, v.Height)
+                        PutLeft(l, padX, top + (h - l.Height) \ 2)
+                        v.Location = New Point(Math.Max(l.Right + 8, right - v.Width), top + (h - v.Height) \ 2 + oy)
+                        Return top + h
                     End Function
 
-                PutLeft(lblH, y) : y += lblH.Height + gap
+                ' Activity
+                Dim x2 As Integer = w \ 2 + 4
+                PutLeft(lblCapTxn, padX, y) : PutLeft(lblCapMethod, x2, y)
+                y += lblCapTxn.Height + 2
+                PutLeft(lblTxn, padX - 1, y) : PutLeft(lblMethod, x2 - 1, y)
+                y += Math.Max(lblTxn.Height, lblMethod.Height) + gap
                 dividers.Add(y) : y += gap
 
-                lblCapMethod.Text = If(mode = 2, "TOP METHOD", "TOP PAYMENT METHOD")
-                If mode = 2 Then
-                    ' Tightest: payment method and transactions side by side.
-                    Dim x2 As Integer = content.ClientSize.Width \ 2 + 8
-                    PutLeft(lblCapMethod, y)
-                    lblCapTxn.Location = New Point(x2, y + oy)
-                    y += lblCapMethod.Height + 2
-                    PutLeft(lblMethod, y)
-                    lblTxnBig.Location = New Point(x2, y + oy)
-                    y += Math.Max(lblMethod.Height, lblTxnBig.Height) + gap
-                    dividers.Add(y) : y += gap
-                Else
-                    PutLeft(lblCapMethod, y) : y += lblCapMethod.Height + 2
-                    PutLeft(lblMethod, y) : y += lblMethod.Height + gap
-                    dividers.Add(y) : y += gap
-
-                    PutLeft(lblCapTxn, y) : y += lblCapTxn.Height + 2
-                    PutLeft(lblTxnBig, y) : y += lblTxnBig.Height + gap
-                    dividers.Add(y) : y += gap
-                End If
-
-                PutLeft(lblCapBars, y) : y += lblCapBars.Height + gap \ 2
-                y = PutRow(lblRevLbl, lblRevVal, y) + 4
-                barY(0) = y : y += BAR_H + gap \ 2 + 2
-                y = PutRow(lblExpLbl, lblExpVal, y) + 4
-                barY(1) = y : y += BAR_H + gap
+                ' Profit
+                PutLeft(lblCapProfit, padX, y) : y += lblCapProfit.Height + gap \ 2
+                y = PutRow(lblPayLbl, lblPayVal, y) + gap \ 2
+                y = PutRow(lblVatLbl, lblVatVal, y) + gap \ 2 + 2
+                netBand(0) = y
+                y += 6
+                y = PutRow(lblNetLbl, lblNetVal, y) + 6
+                netBand(1) = y - netBand(0)
+                y += gap
                 dividers.Add(y) : y += gap
 
-                PutLeft(lblCapSummary, y) : y += lblCapSummary.Height + gap \ 2
-                y = PutRow(lblPayLbl, lblPayVal, y) + gap \ 2 + 2
-                y = PutRow(lblNetLbl, lblNetVal, y) + gap \ 2 + 2
-                y = PutRow(lblInvLbl, lblInvVal, y) + gap \ 2 + 2
-                y = PutRow(lblVatLbl, lblVatVal, y) + gap
-                dividers.Add(y) : y += gap
-
-                PutLeft(lblCapOpen, y) : y += lblCapOpen.Height + gap \ 2
-                y = PutRow(lblRecvLbl, lblRecvVal, y) + gap \ 2 + 2
-                y = PutRow(lblOpenLbl, lblOpenVal, y) + 2
-                PutLeft(lblOpenNote, y) : y += lblOpenNote.Height + gap
+                ' Stock purchases
+                PutLeft(lblCapStock, padX, y) : y += lblCapStock.Height + gap \ 2
+                y = PutRow(lblRecvLbl, lblRecvVal, y) + gap \ 2
+                y = PutRow(lblOpenLbl, lblOpenVal, y) + 4
+                PutLeft(lblStockNote, padX, y) : y += lblStockNote.Height + gap
                 Return y
             End Function
 
@@ -1105,16 +1007,13 @@ Public Class AccountantDashPanelBuilder
                 Dim avail As Integer = content.ClientSize.Height
                 Dim used As Integer = 0
                 Dim fits As Boolean = False
-                For Each mode In {0, 1, 2}
-                    For Each gap In {16, 12, 8, 6, 4}
-                        used = Place(mode, gap)
-                        If used <= avail Then fits = True : Exit For
-                    Next
-                    If fits Then Exit For
+                For Each gap In {16, 12, 10, 8, 6}
+                    used = Place(gap)
+                    If used <= avail Then fits = True : Exit For
                 Next
-                ' Last resort: smallest layout, and let the card scroll.
+                ' Last resort: tightest spacing, and let the card scroll.
                 content.AutoScrollMinSize = If(fits, Size.Empty, New Size(0, used))
-                If Not fits Then Place(2, 4)
+                If Not fits Then Place(6)
                 content.ResumeLayout()
                 content.Invalidate()
                 fitting = False
@@ -1127,30 +1026,16 @@ Public Class AccountantDashPanelBuilder
                 Dim g = e.Graphics
                 g.TranslateTransform(0, content.AutoScrollPosition.Y)
                 Dim w As Integer = content.ClientSize.Width
-                Using pen As New Pen(RowDivider, 1)
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                ' A soft band behind Net profit: the one figure to read first.
+                Using br As New SolidBrush(Theme.N25)
+                    g.FillRoundedRectangle(br, New Rectangle(padX - 8, netBand(0), w - (padX - 8) * 2, netBand(1)), Theme.RadiusMd)
+                End Using
+                Using pen As New Pen(Theme.N150, 1)
                     For Each dy In dividers
-                        g.DrawLine(pen, 16, dy, w - 16, dy)
+                        g.DrawLine(pen, padX, dy, w - padX, dy)
                     Next
                 End Using
-
-                Dim bw As Integer = w - 36
-                If bw < 4 Then Return
-                Dim maxVal As Decimal = Math.Max(_revenue, Math.Max(_cogs, 1))
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim DrawBar As Action(Of Integer, Decimal, Color, Color) =
-                    Sub(top, value, track, fill)
-                        Using br As New SolidBrush(track)
-                            g.FillRoundedRectangle(br, New Rectangle(18, top, bw, BAR_H), BAR_H \ 2)
-                        End Using
-                        Dim fw As Integer = CInt(bw * CSng(Math.Max(0D, value) / maxVal) * barGrow(0))
-                        If fw >= BAR_H Then
-                            Using br As New SolidBrush(fill)
-                                g.FillRoundedRectangle(br, New Rectangle(18, top, fw, BAR_H), BAR_H \ 2)
-                            End Using
-                        End If
-                    End Sub
-                DrawBar(barY(0), _revenue, Theme.Brand100, MintPrimary)
-                DrawBar(barY(1), _cogs, Theme.WarningBg, AccentOrange)
             End Sub
 
         Return card
