@@ -307,9 +307,128 @@ Public Class CardTableBody
         Me.BackColor = Theme.White
     End Sub
 
+    ' ── Slim scrollbar (opt-in) ──────────────────────────────────────────────
+    ' The native bar is a grey Windows strip that clashes with the card. With
+    ' SlimScrollBar on, it is hidden (same trick as QuietScrollPanel) and a thin
+    ' rounded thumb is drawn in a reserved strip on the right instead: wheel,
+    ' click on the strip and dragging the thumb all scroll.
+    <System.Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function ShowScrollBar(hWnd As IntPtr, wBar As Integer, bShow As Boolean) As Boolean
+    End Function
+    Private Const SB_BOTH As Integer = 3
+    Private Const WM_NCCALCSIZE As Integer = &H83
+    Public Const SlimStripW As Integer = 10
+
+    Private _slim As Boolean
+    Private _dragging As Boolean
+    Private _dragGrab As Integer
+
+    ''' <summary>Hide the Windows scrollbar and draw a thin thumb instead. Reserves SlimStripW px on the right.</summary>
+    Public Property SlimScrollBar As Boolean
+        Get
+            Return _slim
+        End Get
+        Set(value As Boolean)
+            _slim = value
+            Padding = New Padding(Padding.Left, Padding.Top, If(value, SlimStripW, 0), Padding.Bottom)
+            If value AndAlso IsHandleCreated Then ShowScrollBar(Handle, SB_BOTH, False)
+            PerformLayout()
+            Invalidate()
+        End Set
+    End Property
+
+    Private ReadOnly Property MaxScroll As Integer
+        Get
+            Return Math.Max(0, DisplayRectangle.Height - ClientSize.Height)
+        End Get
+    End Property
+
+    Private Function TrackRect() As Rectangle
+        Return New Rectangle(ClientSize.Width - SlimStripW + 3, 4, 4, Math.Max(0, ClientSize.Height - 8))
+    End Function
+
+    Private Function ThumbRect() As Rectangle
+        Dim maxPos As Integer = MaxScroll
+        If maxPos <= 0 Then Return Rectangle.Empty
+        Dim tr As Rectangle = TrackRect()
+        Dim h As Integer = Math.Min(tr.Height, Math.Max(24, CInt(tr.Height * ClientSize.Height / CDbl(DisplayRectangle.Height))))
+        Dim y As Integer = tr.Y + CInt((tr.Height - h) * (-AutoScrollPosition.Y) / CDbl(maxPos))
+        Return New Rectangle(tr.X, y, tr.Width, h)
+    End Function
+
+    Private Sub ScrollTo(pos As Integer)
+        AutoScrollPosition = New Point(0, Math.Max(0, Math.Min(pos, MaxScroll)))
+        InvalidateStrip()
+    End Sub
+
+    Private Sub InvalidateStrip()
+        If _slim Then Invalidate(New Rectangle(ClientSize.Width - SlimStripW, 0, SlimStripW, ClientSize.Height))
+    End Sub
+
+    Protected Overrides Sub WndProc(ByRef m As Message)
+        MyBase.WndProc(m)
+        ' WinForms re-shows the bar whenever the scroll range is recalculated.
+        If _slim AndAlso m.Msg = WM_NCCALCSIZE AndAlso IsHandleCreated Then ShowScrollBar(Handle, SB_BOTH, False)
+    End Sub
+
+    Protected Overrides Sub OnLayout(levent As LayoutEventArgs)
+        MyBase.OnLayout(levent)
+        If _slim AndAlso IsHandleCreated Then ShowScrollBar(Handle, SB_BOTH, False)
+        InvalidateStrip()
+    End Sub
+
+    Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
+        If Not _slim OrElse MaxScroll = 0 Then
+            MyBase.OnMouseWheel(e)
+            Return
+        End If
+        ScrollTo(-AutoScrollPosition.Y - CInt(e.Delta / 120.0 * 48))
+        Dim h = TryCast(e, HandledMouseEventArgs)
+        If h IsNot Nothing Then h.Handled = True
+    End Sub
+
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        If Not _slim OrElse e.Button <> MouseButtons.Left OrElse e.X < ClientSize.Width - SlimStripW Then Return
+        Dim th As Rectangle = ThumbRect()
+        If th.IsEmpty Then Return
+        If e.Y < th.Top OrElse e.Y >= th.Bottom Then
+            ' Click on the strip: centre the thumb there, then keep dragging.
+            DragThumbTo(e.Y - th.Height \ 2)
+            th = ThumbRect()
+        End If
+        _dragging = True
+        _dragGrab = e.Y - th.Top
+        Capture = True
+    End Sub
+
+    Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
+        MyBase.OnMouseMove(e)
+        If _dragging Then DragThumbTo(e.Y - _dragGrab)
+    End Sub
+
+    Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
+        MyBase.OnMouseUp(e)
+        If _dragging Then
+            _dragging = False
+            Capture = False
+            InvalidateStrip()
+        End If
+    End Sub
+
+    Private Sub DragThumbTo(thumbTop As Integer)
+        Dim tr As Rectangle = TrackRect()
+        Dim th As Rectangle = ThumbRect()
+        Dim room As Integer = tr.Height - th.Height
+        If room <= 0 Then Return
+        ScrollTo(CInt((thumbTop - tr.Y) / CDbl(room) * MaxScroll))
+    End Sub
+
     ' Rows are added/removed constantly; keep the empty-state in sync.
     Protected Overrides Sub OnControlAdded(e As ControlEventArgs)
         MyBase.OnControlAdded(e)
+        ' Any scroll (wheel, Tab into a hidden row) moves the rows: redraw the thumb.
+        AddHandler e.Control.LocationChanged, Sub() InvalidateStrip()
         Invalidate()
     End Sub
 
@@ -360,6 +479,11 @@ Public Class CardTableBody
         ' (icon, title and hint, the same on every table: UI/EmptyState).
         If Me.Controls.Count = 0 AndAlso Not String.IsNullOrEmpty(_emptyText) Then
             EmptyState.DrawEmpty(g, New Rectangle(0, 0, Width, Height), EmptyGlyph, _emptyText, EmptyHint)
+        End If
+
+        If _slim Then
+            Dim th As Rectangle = ThumbRect()
+            If Not th.IsEmpty Then Surface.Fill(g, th, 2, If(_dragging, Theme.N500, Theme.N400))
         End If
 
         ' This panel is inset inside the card, so the card's own hairline is

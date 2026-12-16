@@ -200,7 +200,7 @@ Public Class ReturnsPanelBuilder
         Dim lookupTop As Integer = CardHeader.Height + Theme.S3
         Dim lookupH As Integer = Theme.ControlH + 20
         Dim lookupRow As New Panel With {
-            .Top = lookupTop, .Left = 2, .Height = lookupH, .BackColor = Theme.Clear,
+            .Top = lookupTop, .Left = 2, .Height = lookupH, .BackColor = Theme.N0,
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
         }
         AddHandler card.Resize, Sub() lookupRow.Width = card.Width - 4

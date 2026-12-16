@@ -404,19 +404,16 @@ Public Class CashPanelBuilder
             .Top = listTop, .Left = 2, .EmptyText = "",
             .Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top Or AnchorStyles.Bottom
         }
+        ' Thin thumb instead of the grey Windows scrollbar.
+        rowList.SlimScrollBar = True
         AddHandler card.Resize,
             Sub()
                 rowList.Width = card.Width - 4
                 rowList.Height = card.Height - listTop - footerH - 1
             End Sub
 
-        Dim SyncGutter As Action =
-            Sub()
-                Dim sbw As Integer = If(rowList.VerticalScroll.Visible, SystemInformation.VerticalScrollBarWidth, 0)
-                colGrid.Padding = New Padding(Theme.S4, 0, Theme.S4 + sbw, 0)
-            End Sub
-        AddHandler rowList.Layout, Sub() SyncGutter()
-        AddHandler card.Resize, Sub() SyncGutter()
+        ' The rows end where the slim strip begins, so the headings end there too.
+        colGrid.Padding = New Padding(Theme.S4, 0, Theme.S4 + CardTableBody.SlimStripW, 0)
 
         ' Build the strip in the order it should read top-to-bottom, then add in
         ' reverse: with Dock=Top the control added last sits highest, so adding
