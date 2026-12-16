@@ -362,9 +362,10 @@ Public Class TransactionPanelBuilder
         Try
             Using conn = Db.GetConnection()
                 conn.Open()
+                ' Net of refunds, the same figure as the Home "target" tile.
                 Using cmd As New MySqlCommand(
-                    "SELECT COALESCE(SUM(total),0) FROM sales " &
-                    "WHERE shift_id=@sid AND status IN ('Completed','Partially Refunded')", conn)
+                    "SELECT COALESCE(SUM(" & ReceiptDocs.NetSaleSql & "),0) FROM sales s " &
+                    "WHERE s.shift_id=@sid AND s.status IN ('Completed','Partially Refunded')", conn)
                     cmd.Parameters.AddWithValue("@sid", Session.ShiftId)
                     shiftTotal = CDec(cmd.ExecuteScalar())
                 End Using
@@ -374,9 +375,10 @@ Public Class TransactionPanelBuilder
             Return
         End Try
 
-        Dim isOvertime As Boolean = shiftTotal >= Session.UserQuota
-        _quotaBadge.Text = If(isOvertime, "Overtime", "Quota met")
-        _quotaBadge.BadgeTone = If(isOvertime, Tone.Danger, Tone.Success)
+        ' Shown once the shift target is reached, as good news. (It used to say
+        ' "Overtime" in red every time; the "Quota met" branch could never show.)
+        _quotaBadge.Text = "Quota met"
+        _quotaBadge.BadgeTone = Tone.Success
         _quotaBadge.Visible = shiftTotal >= Session.UserQuota
         LayoutCartBadges()
     End Sub
