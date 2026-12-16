@@ -91,12 +91,14 @@ Public Class ProcurementIssuesPanelBuilder
         ' ── Table card ──────────────────────────────────────────────────────
         Dim wrapper As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.PageBg}
         Dim listArea As New BufferedPanel With {
-            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)
+            .Dock = DockStyle.Fill, .BackColor = Theme.PageBg, .Padding = New Padding(PanelRenderer.ContentInset)
         }
         AddHandler listArea.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
         _scrollHost = New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True}
         Dim colHdr As Panel = BuildColHeader()
         colHdr.Dock = DockStyle.Top
+        ' Rounded top corners that follow the card border (a square band hid them).
+        PanelRenderer.RoundTopBand(colHdr)
         listArea.Controls.Add(colHdr)
         listArea.Controls.Add(_scrollHost)
         _scrollHost.BringToFront()

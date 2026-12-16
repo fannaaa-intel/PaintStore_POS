@@ -302,4 +302,256 @@ Public NotInheritable Class FilterFields
         Return box
     End Function
 
+    ' =========================================================================
+    '  BOUND FIELDS  —  the same painted face over an EXISTING ComboBox or
+    '  DateTimePicker, for forms whose code already reads those controls.
+    '
+    '  The native control stays the value holder: it is parked off-screen
+    '  inside the field (still visible, so Tab and arrow keys work on it), and
+    '  the face repaints whenever its value changes. Clicking the face, or
+    '  Alt+Down / F4 on the control, opens the rounded popup instead of the
+    '  Windows one.
+    ' =========================================================================
+    Private Const DTM_CLOSEMONTHCAL As Integer = &H100D
+    <Runtime.InteropServices.DllImport("user32.dll")>
+    Private Shared Function SendMessage(hWnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As IntPtr) As IntPtr
+    End Function
+
+    Private Shared Function NewBoundFace(inner As Control, w As Integer, h As Integer,
+                                         ByRef focused As Func(Of Boolean)) As BufferedPanel
+        Dim box As New BufferedPanel With {.Size = New Size(w, h), .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
+        inner.Location = New Point(-4000, 0)
+        inner.Visible = True
+        box.Controls.Add(inner)
+        Dim hasFocus As Boolean = False
+        AddHandler inner.Enter, Sub()
+                                    hasFocus = True
+                                    box.Invalidate()
+                                End Sub
+        AddHandler inner.Leave, Sub()
+                                    hasFocus = False
+                                    box.Invalidate()
+                                End Sub
+        focused = Function() hasFocus
+        Return box
+    End Function
+
+    Public Shared Function BindSelect(cbo As ComboBox, w As Integer, h As Integer) As Panel
+        Dim focused As Func(Of Boolean) = Nothing
+        Dim box As BufferedPanel = NewBoundFace(cbo, w, h, focused)
+        Dim hot As Boolean = False
+        Dim isOpen As Boolean = False
+        ' The combo's font, so a select matches the text boxes on its form.
+        Dim fnt As Font = cbo.Font
+
+        AddHandler box.Paint,
+            Sub(sn, e)
+                PaintField(box, e.Graphics, hot OrElse isOpen OrElse focused(), True)
+                Dim empty As Boolean = cbo.Text = ""
+                TextRenderer.DrawText(e.Graphics,
+                    If(Not empty, cbo.Text, If(cbo.Items.Count = 0, "Nothing to choose", "Select…")), fnt,
+                    New Rectangle(13, 0, box.Width - 36, box.Height), If(empty, SubText, MintDark),
+                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or
+                    TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+            End Sub
+        AddHandler box.MouseEnter, Sub()
+                                       hot = True
+                                       box.Invalidate()
+                                   End Sub
+        AddHandler box.MouseLeave, Sub()
+                                       hot = False
+                                       box.Invalidate()
+                                   End Sub
+        AddHandler cbo.SelectedIndexChanged, Sub() box.Invalidate()
+        AddHandler cbo.TextChanged, Sub() box.Invalidate()
+
+        Dim open As Action =
+            Sub()
+                If isOpen Then
+                    ClosePopup()
+                    Return
+                End If
+                cbo.Focus()
+                Const ROW_H As Integer = 30
+                Const MAX_ROWS As Integer = 8
+                Dim n As Integer = cbo.Items.Count
+                If n = 0 Then Return
+                Dim pop As Form = MakePopup(box, box.Width, Math.Min(n, MAX_ROWS) * ROW_H + 16)
+                pop.Padding = New Padding(2, 6, 2, 6)
+                isOpen = True
+                box.Invalidate()
+
+                Dim scroller As New CardTableBody With {.Dock = DockStyle.Fill, .EmptyText = "", .BackColor = CardBg}
+                If n > MAX_ROWS Then scroller.SlimScrollBar = True
+                Dim hoverIdx As Integer = -1
+                Dim list As New BufferedPanel With {.Dock = DockStyle.Top, .Height = n * ROW_H, .BackColor = CardBg}
+                AddHandler list.Paint,
+                    Sub(sn2, e2)
+                        e2.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                        For i As Integer = 0 To n - 1
+                            Dim rr As New Rectangle(4, i * ROW_H, list.Width - 8, ROW_H)
+                            If i = hoverIdx OrElse i = cbo.SelectedIndex Then
+                                Using bg As New SolidBrush(RowHover)
+                                    e2.Graphics.FillRoundedRectangle(bg, rr, Theme.RadiusSm)
+                                End Using
+                            End If
+                            TextRenderer.DrawText(e2.Graphics, cbo.GetItemText(cbo.Items(i)), fnt,
+                                New Rectangle(rr.X + 9, rr.Y, rr.Width - 12, rr.Height), MintDark,
+                                TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or
+                                TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix)
+                        Next
+                    End Sub
+                AddHandler list.MouseMove,
+                    Sub(sn2, e2)
+                        Dim i As Integer = e2.Y \ ROW_H
+                        If i < 0 OrElse i >= n Then i = -1
+                        If i <> hoverIdx Then
+                            hoverIdx = i
+                            list.Invalidate()
+                        End If
+                    End Sub
+                AddHandler list.MouseLeave, Sub()
+                                                hoverIdx = -1
+                                                list.Invalidate()
+                                            End Sub
+                AddHandler list.MouseClick,
+                    Sub(sn2, e2)
+                        Dim i As Integer = e2.Y \ ROW_H
+                        If i < 0 OrElse i >= n Then Return
+                        ClosePopup()
+                        cbo.SelectedIndex = i
+                        cbo.Focus()
+                    End Sub
+                AddHandler pop.FormClosed, Sub()
+                                               isOpen = False
+                                               box.Invalidate()
+                                           End Sub
+                scroller.Controls.Add(list)
+                pop.Controls.Add(scroller)
+                pop.Show()
+                ' Start with the current pick in view.
+                If cbo.SelectedIndex >= MAX_ROWS Then
+                    scroller.AutoScrollPosition = New Point(0, (cbo.SelectedIndex - 2) * ROW_H)
+                End If
+            End Sub
+
+        AddHandler box.Click, Sub() open()
+        AddHandler cbo.DropDown,
+            Sub()
+                ' Alt+Down / F4: swap the Windows list for ours.
+                box.BeginInvoke(Sub()
+                                    cbo.DroppedDown = False
+                                    If Not isOpen Then open()
+                                End Sub)
+            End Sub
+        Return box
+    End Function
+
+    ' noneText: shown when the picker has ShowCheckBox and is unchecked (an
+    ' optional date); the popup then also offers a link that clears it.
+    Public Shared Function BindDate(dtp As DateTimePicker, w As Integer, h As Integer,
+                                    Optional noneText As String = "Not set") As Panel
+        Dim focused As Func(Of Boolean) = Nothing
+        Dim box As BufferedPanel = NewBoundFace(dtp, w, h, focused)
+        Dim hot As Boolean = False
+        Dim isOpen As Boolean = False
+        Dim fnt As Font = Theme.FontBody
+        Dim isNone As Func(Of Boolean) = Function() dtp.ShowCheckBox AndAlso Not dtp.Checked
+
+        AddHandler box.Paint,
+            Sub(sn, e)
+                Dim active As Boolean = hot OrElse isOpen OrElse focused()
+                PaintField(box, e.Graphics, active, False)
+                TextRenderer.DrawText(e.Graphics,
+                    If(isNone(), noneText, dtp.Value.ToString("MMM d, yyyy")), fnt,
+                    New Rectangle(13, 0, box.Width - 40, box.Height),
+                    If(isNone(), SubText, MintDark),
+                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
+                Dim gx As Integer = box.Width - 27
+                Dim gy As Integer = box.Height \ 2 - 7
+                Using pn As New Pen(If(active, MintPrimary, SubText), 1.3F)
+                    e.Graphics.DrawRectangle(pn, gx, gy + 2, 13, 11)
+                    e.Graphics.DrawLine(pn, gx, gy + 6, gx + 13, gy + 6)
+                    e.Graphics.DrawLine(pn, gx + 4, gy, gx + 4, gy + 3)
+                    e.Graphics.DrawLine(pn, gx + 9, gy, gx + 9, gy + 3)
+                End Using
+            End Sub
+        AddHandler box.MouseEnter, Sub()
+                                       hot = True
+                                       box.Invalidate()
+                                   End Sub
+        AddHandler box.MouseLeave, Sub()
+                                       hot = False
+                                       box.Invalidate()
+                                   End Sub
+        AddHandler dtp.ValueChanged, Sub() box.Invalidate()
+
+        Dim open As Action =
+            Sub()
+                If isOpen Then
+                    ClosePopup()
+                    Return
+                End If
+                dtp.Focus()
+                Dim cal As New MonthCalendar With {
+                    .MaxSelectionCount = 1,
+                    .MinDate = dtp.MinDate, .MaxDate = dtp.MaxDate,
+                    .SelectionStart = dtp.Value, .SelectionEnd = dtp.Value,
+                    .TitleBackColor = MintPrimary, .TitleForeColor = Theme.White,
+                    .TrailingForeColor = Theme.N350, .ForeColor = MintDark,
+                    .BackColor = CardBg, .Location = New Point(PAD_CAL, PAD_CAL)
+                }
+                Dim pop As Form = MakePopup(box, 100, 100)
+                isOpen = True
+                box.Invalidate()
+                AddHandler cal.DateSelected,
+                    Sub(sn2, e2)
+                        ClosePopup()
+                        dtp.Value = e2.Start.Date
+                        If dtp.ShowCheckBox Then dtp.Checked = True
+                        box.Invalidate()
+                        dtp.Focus()
+                    End Sub
+                AddHandler pop.FormClosed, Sub()
+                                               isOpen = False
+                                               box.Invalidate()
+                                           End Sub
+                pop.Controls.Add(cal)
+                Dim clear As Label = Nothing
+                If dtp.ShowCheckBox Then
+                    clear = New Label With {
+                        .Text = "No date", .Font = Theme.FontBodyStrong, .ForeColor = MintPrimary,
+                        .AutoSize = True, .Cursor = Cursors.Hand, .BackColor = Theme.Clear}
+                    AddHandler clear.Click,
+                        Sub()
+                            ClosePopup()
+                            dtp.Checked = False
+                            box.Invalidate()
+                        End Sub
+                    pop.Controls.Add(clear)
+                End If
+                pop.Show()
+                ' The calendar sizes itself once shown (see MakeDateField).
+                Dim extra As Integer = If(clear Is Nothing, 0, 26)
+                pop.Size = New Size(cal.Width + PAD_CAL * 2, cal.Height + PAD_CAL * 2 + extra)
+                If clear IsNot Nothing Then clear.Location = New Point(PAD_CAL + 4, cal.Bottom + 4)
+                Dim scr As Rectangle = Screen.FromControl(box).WorkingArea
+                Dim anchorPt As Point = box.PointToScreen(Point.Empty)
+                Dim px As Integer = Math.Min(anchorPt.X, scr.Right - pop.Width - 8)
+                Dim py As Integer = anchorPt.Y + box.Height + 4
+                If py + pop.Height > scr.Bottom Then py = anchorPt.Y - pop.Height - 4
+                pop.Location = New Point(Math.Max(scr.Left + 8, px), py)
+            End Sub
+
+        AddHandler box.Click, Sub() open()
+        AddHandler dtp.DropDown,
+            Sub()
+                box.BeginInvoke(Sub()
+                                    SendMessage(dtp.Handle, DTM_CLOSEMONTHCAL, IntPtr.Zero, IntPtr.Zero)
+                                    If Not isOpen Then open()
+                                End Sub)
+            End Sub
+        Return box
+    End Function
+
 End Class

@@ -333,33 +333,36 @@ Public Class ProcurementSuppliersPanelBuilder
         ' Taller than the list header: this one carries a subtitle under the
         ' title, and the two are stacked by measurement rather than by a guessed
         ' offset, which is what let them overlap.
+        ' Same header as the other sub-pages: ghost back button, plain title,
+        ' muted subtitle.
         Dim header As New Panel With {
-            .Height = 96, .BackColor = MintBg,
-            .Padding = New Padding(0, 0, 24, 0), .Dock = DockStyle.Top
+            .Height = 72, .BackColor = MintBg, .Dock = DockStyle.Top
         }
-        Dim picBackF As PictureBox = BuildBackArrow()
-        AddHandler picBackF.Click, Sub() If editingId > 0 Then LoadDetail(editingId) Else RenderList()
+        Dim picBackF = AppButton.IconOnly(Icons.Back, "Back", ButtonVariant.Ghost,
+                                          Sub() If editingId > 0 Then LoadDetail(editingId) Else RenderList())
+        picBackF.SurfaceColor = MintBg
+        picBackF.TabStop = False
         Dim lblTitle As New Label With {
             .Text = If(supplierId > 0, "Edit Supplier", "Add Supplier"),
-            .Font = Theme.Bold(22),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(picBackF.Right + 10, 20), .BackColor = Theme.Clear
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblTitleSub As New Label With {
             .Text = If(supplierId > 0,
                        "Update this supplier's details.",
                        "Register a new supplier. Fields marked * are required."),
-            .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = True, .BackColor = Theme.Clear,
-            .Location = New Point(picBackF.Right + 12, 58)
+            .Font = Theme.FontBody, .ForeColor = Theme.N500,
+            .AutoSize = True, .BackColor = Theme.Clear
         }
         header.Controls.AddRange({picBackF, lblTitle, lblTitleSub})
 
         ' PreferredHeight is only meaningful once the label has a parent and a
-        ' font applied, so the subtitle is placed from the title's real height
-        ' here rather than from a hard-coded y.
-        lblTitleSub.Top = lblTitle.Top + lblTitle.PreferredHeight + 2
-        picBackF.Top = lblTitle.Top + (lblTitle.PreferredHeight - picBackF.Height) \ 2
+        ' font applied, so the block is placed from the real heights.
+        Dim blockH As Integer = lblTitle.PreferredHeight + 2 + lblTitleSub.PreferredHeight
+        Dim hTop As Integer = (header.Height - blockH) \ 2
+        picBackF.Location = New Point(Theme.PagePad - 6, hTop + (lblTitle.PreferredHeight - picBackF.Height) \ 2)
+        lblTitle.Location = New Point(picBackF.Right + 8, hTop)
+        lblTitleSub.Location = New Point(picBackF.Right + 10, hTop + lblTitle.PreferredHeight + 2)
 
         ' ── Body ──────────────────────────────────────────────────────────────
         ' AutoScroll stays on as a safety net for a small or scaled display, but
@@ -549,43 +552,13 @@ Public Class ProcurementSuppliersPanelBuilder
             .Location = New Point(30, (btnBarH - 18) \ 2)
         }
 
-        Dim btnCancel As New Button With {
-            .Text = "Cancel", .Size = New Size(112, 40),
-            .FlatStyle = FlatStyle.Flat, .BackColor = Theme.White,
-            .ForeColor = SubText, .Font = Theme.Semibold(10), .Cursor = Cursors.Hand
-        }
-        btnCancel.FlatAppearance.BorderSize = 0
-        AddHandler btnCancel.Paint, Sub(s, e) PaintOutlineButton(CType(s, Button), e, CardBorder)
-        AddHandler btnCancel.MouseEnter,
-            Sub()
-                btnCancel.BackColor = MintBg
-                btnCancel.Invalidate()
-            End Sub
-        AddHandler btnCancel.MouseLeave,
-            Sub()
-                btnCancel.BackColor = Theme.White
-                btnCancel.Invalidate()
-            End Sub
+        Dim btnCancel As AppButton = AppButton.Create("Cancel", ButtonVariant.Secondary)
         AddHandler btnCancel.Click, Sub() If editingId > 0 Then LoadDetail(editingId) Else RenderList()
 
-        btnSaveRef = New Button With {
-            .Text = If(supplierId > 0, "Save Changes", "Add Supplier"),
-            .Size = New Size(152, 40), .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintPrimary, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(10), .Cursor = Cursors.Hand, .Tag = ""
-        }
-        btnSaveRef.FlatAppearance.BorderSize = 0
-        AddHandler btnSaveRef.Paint, Sub(s, e) PaintFilledButton(CType(s, Button), e)
-        AddHandler btnSaveRef.MouseEnter,
-            Sub()
-                btnSaveRef.BackColor = MintDeep
-                btnSaveRef.Invalidate()
-            End Sub
-        AddHandler btnSaveRef.MouseLeave,
-            Sub()
-                btnSaveRef.BackColor = MintPrimary
-                btnSaveRef.Invalidate()
-            End Sub
+        Dim btnSave As AppButton = AppButton.Create(If(supplierId > 0, "Save Changes", "Add Supplier"),
+                                                    ButtonVariant.Primary, If(supplierId > 0, Icons.Save, Icons.Add))
+        btnSave.Tag = ""
+        btnSaveRef = btnSave
         AddHandler btnSaveRef.Click, Sub() CommitSupplier()
 
         btnBar.Controls.AddRange({lblRequired, btnCancel, btnSaveRef})
@@ -660,19 +633,20 @@ Public Class ProcurementSuppliersPanelBuilder
     Private Shared Function AddSectionHeader(parent As Panel, title As String,
                                              caption As String, y As Integer,
                                              padX As Integer) As Integer
+        ' Sentence-case H2 + muted caption, like the CardHeader titles elsewhere.
         Dim lblTitle As New Label With {
-            .Text = title.ToUpperInvariant(),
-            .Font = Theme.Bold(9.5F),
-            .ForeColor = MintDeep, .AutoSize = True,
-            .Location = New Point(padX, y), .BackColor = Theme.Clear
+            .Text = title,
+            .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True,
+            .Location = New Point(padX - 2, y), .BackColor = Theme.Clear
         }
         Dim lblCaption As New Label With {
-            .Text = caption, .Font = Theme.Regular(9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear,
-            .Location = New Point(padX, y + 17)
+            .Text = caption, .Font = Theme.FontSmall,
+            .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear,
+            .Location = New Point(padX, y + lblTitle.PreferredHeight)
         }
         parent.Controls.AddRange({lblTitle, lblCaption})
-        Return y + 36
+        Return y + lblTitle.PreferredHeight + lblCaption.PreferredHeight + 6
     End Function
 
     ' A hairline between two sections.
@@ -848,8 +822,8 @@ Public Class ProcurementSuppliersPanelBuilder
                                          Optional multiline As Boolean = False,
                                          Optional placeholder As String = "") As TextBox
         Dim lbl As New Label With {
-            .Text = label, .Font = Theme.Semibold(9.5F),
-            .ForeColor = SubText, .AutoSize = True,
+            .Text = label, .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N700, .AutoSize = True,
             .Location = New Point(x, y), .BackColor = Theme.Clear
         }
 
@@ -861,7 +835,7 @@ Public Class ProcurementSuppliersPanelBuilder
 
         Dim txt As New TextBox With {
             .BorderStyle = BorderStyle.None, .BackColor = CardBg,
-            .ForeColor = MintDark, .Font = Theme.Regular(10.5F),
+            .ForeColor = Theme.N900, .Font = Theme.FontMedium,
             .Text = If(value, ""),
             .Location = New Point(12, If(multiline, 10, (tileH - 20) \ 2)),
             .Width = width - 24,
@@ -872,8 +846,8 @@ Public Class ProcurementSuppliersPanelBuilder
 
         If placeholder <> "" Then
             Dim phLabel As New Label With {
-                .Text = placeholder, .Font = Theme.GetFont("Segoe UI", 10, FontStyle.Italic),
-                .ForeColor = Theme.N350, .BackColor = Theme.Clear,
+                .Text = placeholder, .Font = Theme.FontMedium,
+                .ForeColor = Theme.N400, .BackColor = Theme.Clear,
                 .AutoSize = False, .Size = New Size(width - 26, If(multiline, 22, tileH)),
                 .Location = New Point(13, If(multiline, 9, 0)),
                 .Cursor = Cursors.IBeam,
@@ -899,8 +873,8 @@ Public Class ProcurementSuppliersPanelBuilder
                     Using fill As New SolidBrush(CardBg)
                         e.Graphics.FillPath(fill, path)
                     End Using
-                    Using pen As New Pen(If(txt.Focused, MintPrimary, Theme.N200),
-                                         If(txt.Focused, 1.8F, 1.2F))
+                    Using pen As New Pen(If(txt.Focused, Theme.Brand600, Theme.N400),
+                                         If(txt.Focused, 1.5F, 1.0F))
                         e.Graphics.DrawPath(pen, path)
                     End Using
                 End Using
@@ -914,34 +888,20 @@ Public Class ProcurementSuppliersPanelBuilder
     End Function
 
     ' ── DROPDOWN FIELD ───────────────────────────────────────────────────────
-    ' Same tile as AddFormField so the two line up on a shared row. The combo is
-    ' owner-drawn flat, because a stock ComboBox paints a raised 3D border that
-    ' would not match anything else on this form.
+    ' Same 44px tile as AddFormField so the two line up on a shared row. The
+    ' ComboBox holds the value (CommitSupplier reads it); FilterFields paints
+    ' the face and the rounded list, so there is no grey Windows arrow button.
     Private Shared Function AddFormCombo(parent As Panel, label As String,
                                          x As Integer, y As Integer, width As Integer,
                                          items As String(), value As String,
                                          emptyText As String) As ComboBox
         Dim lbl As New Label With {
-            .Text = label, .Font = Theme.Semibold(9.5F),
-            .ForeColor = SubText, .AutoSize = True,
+            .Text = label, .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N700, .AutoSize = True,
             .Location = New Point(x, y), .BackColor = Theme.Clear
         }
 
-        Dim tileH As Integer = 44
-        Dim tile As New Panel With {
-            .Location = New Point(x, y + 22), .Size = New Size(width, tileH),
-            .BackColor = CardBg
-        }
-
-        Dim cbo As New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList,
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Regular(10.5F),
-            .BackColor = CardBg, .ForeColor = MintDark,
-            .Location = New Point(10, (tileH - 24) \ 2),
-            .Width = width - 20,
-            .DrawMode = DrawMode.OwnerDrawFixed, .ItemHeight = 22
-        }
+        Dim cbo As New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.FontMedium}
 
         ' A blank first entry is how "not specified" is chosen; without it a
         ' dropdown-list combo cannot be returned to empty.
@@ -957,57 +917,12 @@ Public Class ProcurementSuppliersPanelBuilder
             cbo.SelectedIndex = 0
         End If
 
-        AddHandler cbo.DrawItem,
-            Sub(s, e)
-                If e.Index < 0 Then Return
-                e.DrawBackground()
-                Dim text As String = cbo.Items(e.Index).ToString()
-                Dim isEmptyRow As Boolean = (emptyText <> "" AndAlso e.Index = 0)
-                Using br As New SolidBrush(If(isEmptyRow, FaintText, MintDark))
-                    Dim sf As New StringFormat With {.LineAlignment = StringAlignment.Center}
-                    e.Graphics.DrawString(text, cbo.Font, br,
-                        New RectangleF(e.Bounds.X + 2, e.Bounds.Y, e.Bounds.Width, e.Bounds.Height), sf)
-                End Using
-            End Sub
+        Dim field As Panel = FilterFields.BindSelect(cbo, width, 44)
+        field.Location = New Point(x, y + 22)
 
-        tile.Controls.Add(cbo)
-
-        AddHandler tile.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = tile.ClientRectangle
-                rect.Inflate(-1, -1)
-                Using path As GraphicsPath = RoundRect(rect, Theme.RadiusMd)
-                    Using fill As New SolidBrush(CardBg)
-                        e.Graphics.FillPath(fill, path)
-                    End Using
-                    Using pen As New Pen(If(cbo.Focused, MintPrimary, Theme.N200),
-                                         If(cbo.Focused, 1.8F, 1.2F))
-                        e.Graphics.DrawPath(pen, path)
-                    End Using
-                End Using
-                ' Chevron, drawn over the combo's own flat button area.
-                Using pen As New Pen(SubText, 1.6F)
-                    pen.StartCap = LineCap.Round
-                    pen.EndCap = LineCap.Round
-                    pen.LineJoin = LineJoin.Round
-                    Dim cx As Single = tile.Width - 20
-                    Dim cy As Single = tile.Height / 2.0F - 1
-                    e.Graphics.DrawLines(pen, New PointF() {
-                        New PointF(cx - 5, cy - 2),
-                        New PointF(cx, cy + 3),
-                        New PointF(cx + 5, cy - 2)
-                    })
-                End Using
-            End Sub
-
-        AddHandler cbo.Enter, Sub() tile.Invalidate()
-        AddHandler cbo.Leave, Sub() tile.Invalidate()
-
-        parent.Controls.AddRange({lbl, tile})
+        parent.Controls.AddRange({lbl, field})
         Return cbo
     End Function
-
     Private Shared Sub CommitSupplier()
         If Not Permissions.Require(Permissions.ManageSuppliers, "add or edit suppliers") Then Return
         If btnSaveRef IsNot Nothing AndAlso CStr(If(btnSaveRef.Tag, "")) = "done" Then Return

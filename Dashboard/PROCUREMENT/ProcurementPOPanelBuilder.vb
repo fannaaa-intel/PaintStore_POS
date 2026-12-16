@@ -629,123 +629,83 @@ Public Class ProcurementPOPanelBuilder
         RecomputeGrand()
     End Sub
 
+    ' Same header as the other sub-pages (Put-Away, Add Supplier): ghost back
+    ' button, plain title, one primary action on the right.
     Private Shared Function BuildFormHeader() As Panel
-        Dim region As New Panel With {.Height = 80, .BackColor = MintBg, .Padding = New Padding(0, 0, 24, 0)}
+        Dim region As New Panel With {.Height = 72, .BackColor = MintBg}
 
-        ' ← chevron icon (previous.png)
-        Dim iconPath As String = IO.Path.Combine(Application.StartupPath, "previous.png")
-        Dim picBack As New PictureBox With {
-            .Size = New Size(22, 22),
-            .Location = New Point(24, 34),
-            .BackColor = Theme.Clear,
-            .SizeMode = PictureBoxSizeMode.Zoom,
-            .Cursor = Cursors.Hand
-        }
-        If IO.File.Exists(iconPath) Then
-            Try
-                Dim raw As Image = Image.FromFile(iconPath)
-                ' Tint to MintDeep by re-drawing with a colour matrix
-                Dim bmp As New Bitmap(raw.Width, raw.Height)
-                Using g As Graphics = Graphics.FromImage(bmp)
-                    Dim cm As New Imaging.ColorMatrix(New Single()() {
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 0, 0},
-                        New Single() {0, 0, 0, 1, 0},
-                        New Single() {CSng(0 / 255.0F), CSng(130 / 255.0F), CSng(109 / 255.0F), 0, 1}
-                    })
-                    Dim ia As New Imaging.ImageAttributes()
-                    ia.SetColorMatrix(cm)
-                    g.DrawImage(raw, New Rectangle(0, 0, bmp.Width, bmp.Height),
-                                0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel, ia)
-                End Using
-                picBack.Image = bmp
-                raw.Dispose()
-            Catch
-                picBack.Image = Nothing
-            End Try
-        End If
-        AddHandler picBack.Click, Sub() TryLeaveNewPO()
-        AddHandler picBack.MouseEnter,
-            Sub()
-                picBack.BackColor = Theme.Alpha(Theme.Brand600, 30)
-                picBack.Padding = New Padding(2)
-            End Sub
-        AddHandler picBack.MouseLeave,
-            Sub()
-                picBack.BackColor = Theme.Clear
-                picBack.Padding = New Padding(0)
-            End Sub
+        Dim picBack = AppButton.IconOnly(Icons.Back, "Back to Purchase Orders", ButtonVariant.Ghost, Sub() TryLeaveNewPO())
+        picBack.SurfaceColor = MintBg
+        picBack.TabStop = False
 
         Dim lblTitle As New Label With {
-            .Text = "New Purchase Order", .Font = Theme.Bold(22),
-            .ForeColor = MintDark, .AutoSize = True,
-            .Location = New Point(picBack.Right + 10, 22),
-            .BackColor = Theme.Clear
+            .Text = "New Purchase Order",
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim lblSub As New Label With {
+            .Text = "Pick approved requests, choose the supplier, then save.",
+            .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear
         }
 
+        Dim btnSave As AppButton = AppButton.Create("Save Purchase Order", ButtonVariant.Primary, Icons.Save)
+        btnSave.SurfaceColor = MintBg
+        btnSave.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        AddHandler btnSave.Click, Sub() CommitNewPO()
+        btnSaveRef = btnSave
 
-        btnSaveRef = New Button With {
-            .Text = "Save Purchase Order", .Size = New Size(210, 44),
-            .FlatStyle = FlatStyle.Flat, .BackColor = MintDeep, .ForeColor = Theme.White,
-            .Font = Theme.Semibold(11), .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleCenter,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        btnSaveRef.FlatAppearance.BorderSize = 0
-        RoundControl(btnSaveRef, Theme.RadiusLg)
-        AddHover(btnSaveRef, MintDeep, DeepHover)
-        AddHandler btnSaveRef.Click, Sub() CommitNewPO()
-
-        region.Controls.AddRange({picBack, lblTitle, btnSaveRef})
-        AddHandler region.Resize, Sub()
-                                      btnSaveRef.Top = 18
-                                      btnSaveRef.Left = region.Width - 24 - btnSaveRef.Width
-                                  End Sub
-        btnSaveRef.Top = 18
-        btnSaveRef.Left = 700
+        region.Controls.AddRange({picBack, lblTitle, lblSub, btnSave})
+        Dim doLayout As Action =
+            Sub()
+                Dim x0 As Integer = Theme.PagePad - 6
+                Dim blockH As Integer = lblTitle.PreferredHeight + 2 + lblSub.PreferredHeight
+                Dim top As Integer = (region.Height - blockH) \ 2
+                picBack.Location = New Point(x0, top + (lblTitle.PreferredHeight - picBack.Height) \ 2)
+                lblTitle.Location = New Point(picBack.Right + 8, top)
+                lblSub.Location = New Point(picBack.Right + 10, top + lblTitle.PreferredHeight + 2)
+                btnSave.Location = New Point(region.Width - Theme.PagePad - btnSave.Width, (region.Height - btnSave.Height) \ 2)
+            End Sub
+        AddHandler region.Resize, Sub() doLayout()
+        doLayout()
         Return region
     End Function
 
     ' ---- Left: pending-requests picker ----
     Private Shared Function BuildPendingPicker() As Panel
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        ' Page colour behind, contents 2px in: the rounded border stays visible.
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim pendings As List(Of PendingReqLite) = LoadPendingLite()
 
-        Dim header As Panel = BuildCardHeader("Approved Requests",
+        Dim header As Panel = CardHeader.Create("Approved Requests", Icons.Checklist,
             If(pendings.Count = 0, "Nothing waiting",
                pendings.Count & If(pendings.Count = 1, " request waiting", " requests waiting") &
                "  " & ChrW(8226) & "  tap to add"))
-        header.Dock = DockStyle.Top
 
         Dim rowsHost As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
-            .Padding = New Padding(14, 12, 14, 12)
+            .Padding = New Padding(Theme.S2, Theme.S2, Theme.S2, Theme.S2)
         }
         card.Controls.Add(rowsHost)
         card.Controls.Add(header)
         rowsHost.BringToFront()
 
         If pendings.Count = 0 Then
-            Dim lbl As New Label With {
-                .Text = "No approved requests right now." & Environment.NewLine &
-                        "Purchase orders are made only from approved requests (PR).",
-                .Font = Theme.Regular(11), .ForeColor = SubText, .AutoSize = False,
-                .TextAlign = ContentAlignment.TopCenter, .Dock = DockStyle.Top, .Height = 60,
-                .BackColor = Theme.Clear
-            }
-            rowsHost.Controls.Add(lbl)
+            rowsHost.Padding = New Padding(0, 0, 0, Theme.RadiusLg)
+            rowsHost.Controls.Add(PageKit.EmptyHost(
+                "No approved requests right now. Purchase orders are made only from approved requests (PR).",
+                Icons.Checklist))
         Else
             Dim y As Integer = 4
             For Each req In pendings
-                Dim row As Panel = BuildPendingPickRow(req, 78)
+                Dim row As Panel = BuildPendingPickRow(req, 72)
                 row.Location = New Point(0, y)
                 row.Width = rowsHost.ClientSize.Width - 4
                 row.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
                 rowsHost.Controls.Add(row)
-                y += 88
+                y += 76
             Next
             Dim onListResize As EventHandler = Sub(s, e)
                                                    Dim w As Integer = rowsHost.ClientSize.Width - 4
@@ -783,10 +743,10 @@ Public Class ProcurementPOPanelBuilder
 
                 Dim rect As New Rectangle(8, 3, row.Width - 14, row.Height - 6)
                 Using path As GraphicsPath = RoundRect(rect, Theme.RadiusLg)
-                    Using b As New SolidBrush(If(hovered, Theme.SuccessBg, TileBg))
+                    Using b As New SolidBrush(If(hovered, Theme.RowHover, Theme.N0))
                         g.FillPath(b, path)
                     End Using
-                    Using pen As New Pen(If(hovered, Theme.Brand200, Theme.Brand50), 1.2F)
+                    Using pen As New Pen(If(hovered, Theme.Brand200, Theme.N150), 1.0F)
                         g.DrawPath(pen, path)
                     End Using
                 End Using
@@ -836,8 +796,8 @@ Public Class ProcurementPOPanelBuilder
         Const textX As Integer = 74
 
         Dim lblName As New Label With {
-            .Text = req.ProductName, .Font = Theme.Bold(12),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(textX, 16),
+            .Text = req.ProductName, .Font = Theme.Semibold(10.5F),
+            .ForeColor = Theme.N900, .AutoSize = True, .Location = New Point(textX, 16),
             .BackColor = Theme.Clear
         }
 
@@ -858,18 +818,18 @@ Public Class ProcurementPOPanelBuilder
         ' Add pill
         Dim lblAdd As New Label With {
             .Text = "+  Add", .Font = Theme.Semibold(10),
-            .ForeColor = Theme.White, .BackColor = MintPrimary,
+            .ForeColor = MintPrimary, .BackColor = Theme.Brand50,
             .AutoSize = False, .TextAlign = ContentAlignment.MiddleCenter,
             .Cursor = Cursors.Hand, .Anchor = AnchorStyles.Top Or AnchorStyles.Right
         }
         RoundLabel(lblAdd, Theme.RadiusMd)
-        lblAdd.Size = New Size(74, 34)   ' set AFTER RoundLabel so region applies
+        lblAdd.Size = New Size(68, 30)   ' set AFTER RoundLabel so region applies
         AddHandler lblAdd.MouseEnter, Sub()
-                                          Motion.FadeBack(lblAdd, MintHover)
+                                          Motion.FadeBack(lblAdd, Theme.Brand100)
                                           hovered = True : row.Invalidate()
                                       End Sub
         AddHandler lblAdd.MouseLeave, Sub()
-                                          Motion.FadeBack(lblAdd, MintPrimary)
+                                          Motion.FadeBack(lblAdd, Theme.Brand50)
                                           hovered = False : row.Invalidate()
                                       End Sub
 
@@ -903,86 +863,41 @@ Public Class ProcurementPOPanelBuilder
     Private Shared Function BuildLineEditor() As Panel
         Dim host As New Panel With {.Dock = DockStyle.Fill, .BackColor = Theme.Clear}
 
-        ' Items card fills the rest — contains header(+add), rows, and grand-total footer
-        Dim itemsCard As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg}
+        ' Items card fills the rest: header, rows, and the total footer.
+        ' Page colour behind, contents 2px in, so the rounded border shows.
+        Dim itemsCard As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                                 .Padding = New Padding(2, 2, 2, 0)}
         AddHandler itemsCard.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
-        ' --- grand-total footer (bottom, inside the card): dark mint gradient
-        '     "TOTAL" card, mirroring the POS Transaction screen ---
-        ' Inset the gradient pill well inside the card so it never overlaps the
-        ' card's rounded bottom border, and keep the footer short enough that it
-        ' doesn't clip the scrolling line rows above it.
-        Dim grandBar As New BufferedPanel With {
-            .Height = 84, .Dock = DockStyle.Bottom, .BackColor = Theme.Clear,
-            .Padding = New Padding(20, 10, 22, 16)
+        ' --- total footer: the same quiet strip as the Cash Count card (light
+        '     band, small caption, large figure) instead of a dark gradient. ---
+        Dim grandBar As New CardFooterPanel With {
+            .Height = Theme.Dense(56, 48), .Dock = DockStyle.Bottom, .BackColor = Theme.N25,
+            .Padding = New Padding(Theme.S4, 0, Theme.S4, 0)
         }
-        AddHandler grandBar.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim r As New Rectangle(
-                    grandBar.Padding.Left, grandBar.Padding.Top,
-                    Math.Max(0, grandBar.Width - grandBar.Padding.Horizontal - 1),
-                    Math.Max(0, grandBar.Height - grandBar.Padding.Vertical - 1))
-                If r.Width <= 4 OrElse r.Height <= 4 Then Return
-                Using path As GraphicsPath = RoundRect(r, Theme.RadiusLg)
-                    Using br As New LinearGradientBrush(r, MintDark, TotalDeep, 90.0F)
-                        e.Graphics.FillPath(br, path)
-                    End Using
-                End Using
-            End Sub
-
         Dim lblCap As New Label With {
-            .Text = "TOTAL", .Font = Theme.Bold(14),
-            .ForeColor = Theme.Brand100, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = "TOTAL", .Font = Theme.FontH3, .ForeColor = Theme.N600,
+            .AutoSize = False, .Dock = DockStyle.Left, .Width = 140,
+            .TextAlign = ContentAlignment.MiddleLeft, .BackColor = Theme.Clear
         }
         lblGrandRef = New Label With {
-            .Text = Peso & "0.00", .Font = Theme.Bold(22),
-            .ForeColor = GoldValue, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = Peso & "0.00", .Font = Theme.FontDisplayKpi, .ForeColor = Theme.N900,
+            .AutoSize = False, .Dock = DockStyle.Fill, .AutoEllipsis = True,
+            .TextAlign = ContentAlignment.MiddleRight, .BackColor = Theme.Clear
         }
-        grandBar.Controls.AddRange({lblCap, lblGrandRef})
+        ' Fill before Left, so the caption keeps its strip.
+        grandBar.Controls.Add(lblGrandRef)
+        grandBar.Controls.Add(lblCap)
+        ' Docked, so nothing to re-position when the total changes.
+        grandBar.Tag = CType(Sub()
+                             End Sub, Action)
 
-        ' Center both labels inside the gradient card (not the whole footer panel)
-        Dim layoutGrand As Action =
-            Sub()
-                Dim padL As Integer = grandBar.Padding.Left
-                Dim padR As Integer = grandBar.Padding.Right
-                Dim padT As Integer = grandBar.Padding.Top
-                Dim cardH As Integer = grandBar.Height - grandBar.Padding.Vertical
-                Dim pillRight As Integer = grandBar.Width - padR
-
-                lblCap.Left = padL + 18
-                lblCap.Top = padT + (cardH - lblCap.Height) \ 2
-
-                Dim valX As Integer = pillRight - 18 - lblGrandRef.Width
-                ' never let the value cross into the caption
-                Dim minX As Integer = lblCap.Right + 16
-                If valX < minX Then valX = minX
-                lblGrandRef.Left = valX
-                lblGrandRef.Top = padT + (cardH - lblGrandRef.Height) \ 2
-            End Sub
-        grandBar.Tag = layoutGrand          ' RecomputeGrand re-runs this on text change
-        AddHandler grandBar.Resize, Sub() layoutGrand()
-
-        ' --- header with title + inline add control (top, inside the card) ---
-        Dim headerPanel As New Panel With {.Height = 92, .Dock = DockStyle.Top, .BackColor = Theme.Clear}
-        Dim lblItems As New Label With {
-        .Text = "Line Items", .Font = Theme.Bold(15),
-        .ForeColor = MintDark, .AutoSize = True, .Location = New Point(20, 14), .BackColor = Theme.Clear
-    }
+        ' --- header (top, inside the card) ---
         ' No free product search: every PO line comes from an APPROVED PR line
         ' (Approved Requests on the left, a price quote, or an accepted
         ' quotation), so nothing is ordered that the admin did not approve.
-        Dim lblLinesHint As New Label With {
-            .Text = "Lines come from approved purchase requests (PR) only. Pick them under Approved Requests. " &
-                    "You may lower a quantity or change the unit cost, but not order more than was approved.",
-            .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = False,
-            .Location = New Point(22, 44), .Size = New Size(560, 40),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right,
-            .BackColor = Theme.Clear
-        }
-
-        Dim headDiv As New Panel With {.Height = 1, .BackColor = RowDivider, .Dock = DockStyle.Bottom}
-        headerPanel.Controls.AddRange({lblItems, lblLinesHint, headDiv})
+        Dim headerPanel As Panel = CardHeader.Create("Line Items", Icons.List,
+            "From approved requests only. You may lower a quantity or change the unit cost, not order more.")
 
         ' --- rows region (fill, inside the card) ---
         ' NoScrollBarPanel still scrolls -- by wheel, and by following focus --
@@ -1019,180 +934,89 @@ Public Class ProcurementPOPanelBuilder
     End Function
 
     ' Height of the "Order Details" card itself. The quote panel stacks directly
-    ' below it, so wrapper height must be measured from this exact value — a
-    ' hard-coded 230 here used to leave the quote card clipped by 5px.
-    Private Const CARD_H As Integer = 225
+    ' below it, so the wrapper height is measured from this exact value.
+    ' header + gap + caption + field + gap + button row + bottom pad
+    Private Shared ReadOnly FLD_H As Integer = Theme.ControlH + 4
+    Private Shared ReadOnly CARD_H As Integer =
+        CardHeader.Height + Theme.S4 + 22 + FLD_H + Theme.S3 + Theme.ControlH + Theme.S4
 
     Private Shared Function BuildSettingsCard() As Panel
         ' Outer wrapper — grows when quote panel expands
         Dim wrapper As New Panel With {.BackColor = Theme.Clear, .Height = CARD_H}
 
-        Dim card As New BufferedPanel With {.Height = CARD_H, .BackColor = CardBg, .Dock = DockStyle.Top}
+        Dim card As New BufferedPanel With {.Height = CARD_H, .BackColor = MintBg, .Dock = DockStyle.Top,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
-        Dim lblSection As New Label With {
-            .Text = "Order Details", .Font = Theme.Bold(15),
-            .ForeColor = MintDark, .AutoSize = True, .Location = New Point(22, 16),
-            .BackColor = Theme.Clear
-        }
-        Dim lblHint As New Label With {
-            .Text = "Who you're ordering from, and when.",
-            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .Location = New Point(22, 42), .BackColor = Theme.Clear
-        }
+        Dim header As Panel = CardHeader.Create("Order Details", Icons.Document, "Who you're ordering from, and when.")
+        card.Controls.Add(header)
 
         Dim lblSup As Label = MakeFieldLabel("Supplier")
         Dim lblOrder As Label = MakeFieldLabel("Order Date")
         Dim lblExp As Label = MakeFieldLabel("Expected Date")
 
         ' --- Supplier ---
-        cmbSupplierRef = New ComboBox With {
-            .DropDownStyle = ComboBoxStyle.DropDownList, .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Regular(11), .BackColor = CardBg
-        }
+        ' The ComboBox / DateTimePickers stay as the value holders (the save
+        ' code reads them); FilterFields paints the minimal face and popup.
+        cmbSupplierRef = New ComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Font = Theme.FontBody}
         For Each s In LoadSuppliers() : cmbSupplierRef.Items.Add(s) : Next
         If cmbSupplierRef.Items.Count > 0 Then cmbSupplierRef.SelectedIndex = 0
-        Dim supField As Panel = MakeField(cmbSupplierRef, 320, 48)
+        Dim supField As Panel = FilterFields.BindSelect(cmbSupplierRef, 320, FLD_H)
 
         ' --- Order Date ---
         dtOrderRef = New DateTimePicker With {
-            .Format = DateTimePickerFormat.Custom, .CustomFormat = "MMM d, yyyy",
-            .Font = Theme.Regular(11), .Value = DateTime.Today
+            .Format = DateTimePickerFormat.Custom, .CustomFormat = "MMM d, yyyy", .Value = DateTime.Today
         }
-        ThemeCalendar(dtOrderRef)
-        Dim orderField As Panel = MakeField(dtOrderRef, 170, 48)
+        Dim orderField As Panel = FilterFields.BindDate(dtOrderRef, 170, FLD_H)
 
-        ' --- Expected Date ---
+        ' --- Expected Date (optional: "No date" in the calendar clears it) ---
         dtExpectedRef = New DateTimePicker With {
             .Format = DateTimePickerFormat.Custom, .CustomFormat = "MMM d, yyyy",
-            .Font = Theme.Regular(11), .ShowCheckBox = True, .Checked = True,
-            .Value = DateTime.Today.AddDays(7)
+            .ShowCheckBox = True, .Checked = True, .Value = DateTime.Today.AddDays(7)
         }
-        ThemeCalendar(dtExpectedRef)
-        Dim expField As Panel = MakeField(dtExpectedRef, 210, 48)
+        Dim expField As Panel = FilterFields.BindDate(dtExpectedRef, 210, FLD_H, "No expected date")
 
-        ' --- Add Quote button — matches palette: solid MintDeep, white text, icon from file ---
-        Dim btnAddQuote As New Button With {
-            .Text = "  Add Price Quote",
-            .Size = New Size(196, 44),
-            .FlatStyle = FlatStyle.Flat,
-            .BackColor = MintDeep,
-            .ForeColor = Theme.White,
-            .Font = Theme.Semibold(10),
-            .Cursor = Cursors.Hand,
-            .TextAlign = ContentAlignment.MiddleLeft,
-            .ImageAlign = ContentAlignment.MiddleLeft,
-            .TextImageRelation = TextImageRelation.ImageBeforeText,
-            .Padding = New Padding(10, 0, 12, 0),
-            .Anchor = AnchorStyles.Bottom Or AnchorStyles.Right
-        }
-        btnAddQuote.FlatAppearance.BorderSize = 0
-        RoundControl(btnAddQuote, Theme.RadiusMd)
-        AddHover(btnAddQuote, MintDeep, DeepHover)
-        ' Override hover so it stays dark while expanded
-        AddHandler btnAddQuote.MouseLeave,
-            Sub()
-                btnAddQuote.BackColor = If(quoteExpanded, DeepHover, MintDeep)
-            End Sub
+        ' --- Price quote toggle: a secondary button, so Save stays the one primary ---
+        Dim btnAddQuote As AppButton = AppButton.Create("Add Price Quote", ButtonVariant.Secondary, Icons.ChevronDown)
+        btnAddQuote.Anchor = AnchorStyles.Top Or AnchorStyles.Right
 
-        ' Load and tint down-arrow icon (white, 18×18)
-        Dim iconDown As Image = Nothing
-        Dim iconUp As Image = Nothing
-        Dim downPath As String = IO.Path.Combine(Application.StartupPath, "down-arrow.png")
-        Dim upPath As String = IO.Path.Combine(Application.StartupPath, "up-arrow.png")
-
-        Dim TintWhite As Func(Of String, Image) =
-            Function(path As String) As Image
-                If Not IO.File.Exists(path) Then Return Nothing
-                Try
-                    Dim raw As Image = Image.FromFile(path)
-                    Dim bmp As New Bitmap(18, 18)
-                    Using g As Graphics = Graphics.FromImage(bmp)
-                        g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
-                        Dim cm As New Imaging.ColorMatrix(New Single()() {
-                            New Single() {0, 0, 0, 0, 0},
-                            New Single() {0, 0, 0, 0, 0},
-                            New Single() {0, 0, 0, 0, 0},
-                            New Single() {0, 0, 0, 1, 0},
-                            New Single() {1, 1, 1, 0, 1}
-                        })
-                        Dim ia As New Imaging.ImageAttributes()
-                        ia.SetColorMatrix(cm)
-                        g.DrawImage(raw, New Rectangle(0, 0, 18, 18),
-                                    0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel, ia)
-                    End Using
-                    raw.Dispose()
-                    Return bmp
-                Catch
-                    Return Nothing
-                End Try
-            End Function
-
-        iconDown = TintWhite(downPath)
-        iconUp = TintWhite(upPath)
-        btnAddQuote.Image = iconDown
-
-        card.Controls.AddRange({lblSection, lblHint, lblSup, supField, lblOrder, orderField, lblExp, expField, btnAddQuote})
-
-        ' force native controls to repaint at their final width (kills the ghost arrow)
-        Dim repaintFields As Action =
-            Sub()
-                For Each fld As Control In New Control() {supField, orderField, expField}
-                    fld.Invalidate()
-                    If fld.Controls.Count > 0 Then fld.Controls(0).Refresh()
-                Next
-            End Sub
+        card.Controls.AddRange({lblSup, supField, lblOrder, orderField, lblExp, expField, btnAddQuote})
 
         Dim doLayout As Action =
             Sub()
                 If card.Width < 120 Then Return
-                Const padL As Integer = 22
-                Const padR As Integer = 22
-                Const gap As Integer = 16
-                Const labY As Integer = 74
-                Const fldY As Integer = 98
-                Const fldH As Integer = 48
+                Dim padL As Integer = Theme.S4 + PanelRenderer.ContentInset
+                Dim padR As Integer = Theme.S4 + PanelRenderer.ContentInset
+                Dim gap As Integer = Theme.S3
+                Dim labY As Integer = CardHeader.Height + Theme.S4
+                Dim fldY As Integer = labY + 22
 
                 Dim avail As Integer = card.Width - padL - padR - gap * 2
-                Dim supW As Integer = CInt(avail * 0.4)
-                Dim orderW As Integer = CInt(avail * 0.28)
+                Dim supW As Integer = CInt(avail * 0.44)
+                Dim orderW As Integer = CInt(avail * 0.26)
                 Dim expW As Integer = avail - supW - orderW
-
-                If orderW < 150 Then orderW = 150
-                If expW < 190 Then expW = 190
-                supW = avail - orderW - expW
-                If supW < 170 Then supW = 170
+                If orderW < 140 Then orderW = 140
+                If expW < 160 Then expW = 160
+                supW = Math.Max(170, avail - orderW - expW)
 
                 Dim x As Integer = padL
                 lblSup.Location = New Point(x, labY)
-                supField.SetBounds(x, fldY, supW, fldH)
-
+                supField.SetBounds(x, fldY, supW, FLD_H)
                 x = supField.Right + gap
                 lblOrder.Location = New Point(x, labY)
-                orderField.SetBounds(x, fldY, orderW, fldH)
-
+                orderField.SetBounds(x, fldY, orderW, FLD_H)
                 x = orderField.Right + gap
                 lblExp.Location = New Point(x, labY)
-                expField.SetBounds(x, fldY, expW, fldH)
+                expField.SetBounds(x, fldY, expW, FLD_H)
 
-                ' Quote button — sits below the field row, right-aligned
                 btnAddQuote.Left = card.Width - padR - btnAddQuote.Width
-                btnAddQuote.Top = fldY + fldH + 12
-
-                repaintFields()
+                btnAddQuote.Top = fldY + FLD_H + Theme.S3
+                For Each f As Control In New Control() {supField, orderField, expField}
+                    f.Invalidate()
+                Next
             End Sub
 
         AddHandler card.Resize, Sub() doLayout()
-        AddHandler card.HandleCreated,
-            Sub()
-                card.BeginInvoke(Sub()
-                                     doLayout()
-                                     card.BeginInvoke(Sub()
-                                                          doLayout()
-                                                          repaintFields()
-                                                      End Sub)
-                                 End Sub)
-            End Sub
         doLayout()
 
         ' ── Inline Quote Panel (expands below the card, with margins) ─────────────
@@ -1222,15 +1046,10 @@ Public Class ProcurementPOPanelBuilder
                 quoteExpanded = Not quoteExpanded
                 quoteMargin.Visible = quoteExpanded
                 quoteHostPanelRef.Visible = quoteExpanded
-                If quoteExpanded Then
-                    btnAddQuote.Text = "  Hide Price Quote"
-                    btnAddQuote.Image = iconUp
-                    btnAddQuote.BackColor = DeepHover
-                Else
-                    btnAddQuote.Text = "  Add Price Quote"
-                    btnAddQuote.Image = iconDown
-                    btnAddQuote.BackColor = MintDeep
-                End If
+                btnAddQuote.Text = If(quoteExpanded, "Hide Price Quote", "Add Price Quote")
+                btnAddQuote.Glyph = If(quoteExpanded, Icons.ChevronUp, Icons.ChevronDown)
+                btnAddQuote.Width = btnAddQuote.PreferredWidth()
+                btnAddQuote.Left = btnAddQuote.Parent.Width - Theme.S4 - PanelRenderer.ContentInset - btnAddQuote.Width
                 SyncQuoteHeight()
             End Sub
 
@@ -1251,19 +1070,19 @@ Public Class ProcurementPOPanelBuilder
 
     ' ── Inline Quote Panel — appears below Order Details card ───────────────────
     Private Shared Function BuildQuotePanel() As Panel
-        Dim quoteCard As New BufferedPanel With {.Height = 300, .BackColor = CardBg}
+        Dim quoteCard As New BufferedPanel With {.Height = 300, .BackColor = MintBg}
         AddHandler quoteCard.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         ' Header — generous top padding, bigger title, clearly separated subtitle
         Dim lblHead As New Label With {
             .Text = "Price Quote Details",
-            .Font = Theme.Bold(15),
-            .ForeColor = MintDark, .AutoSize = True,
+            .Font = Theme.FontH2,
+            .ForeColor = Theme.N900, .AutoSize = True,
             .Location = New Point(24, 20), .BackColor = Theme.Clear
         }
         Dim lblSubHead As New Label With {
             .Text = "Record the supplier's quoted price before placing the order.",
-            .Font = Theme.Regular(10.5F), .ForeColor = SubText, .AutoSize = True,
+            .Font = Theme.FontSmall, .ForeColor = Theme.N500, .AutoSize = True,
             .Location = New Point(24, 46), .BackColor = Theme.Clear
         }
         Dim divider As New Panel With {
@@ -1298,7 +1117,7 @@ Public Class ProcurementPOPanelBuilder
             End Sub
         ReloadRequestPicker()
 
-        Dim reqField As Panel = MakeField(cmbReq, 340, 44)
+        Dim reqField As Panel = FilterFields.BindSelect(cmbReq, 340, 44)
 
         Dim dtValid As New DateTimePicker With {
             .Format = DateTimePickerFormat.Custom, .CustomFormat = "MMM d, yyyy",
@@ -1306,7 +1125,7 @@ Public Class ProcurementPOPanelBuilder
             .Value = DateTime.Today.AddDays(14)
         }
         ThemeCalendar(dtValid)
-        Dim validField As Panel = MakeField(dtValid, 170, 44)
+        Dim validField As Panel = FilterFields.BindDate(dtValid, 170, 44)
 
         ' Row 2 — Unit Price + running Total label
         Dim lblPrice As Label = MakeFieldLabel("Quoted Unit Price (" & Peso & ")")
@@ -1640,31 +1459,13 @@ Public Class ProcurementPOPanelBuilder
         linesHostRef.SuspendLayout()
         linesHostRef.Controls.Clear()
 
-        ' Empty state — dashed placeholder card
+        ' Empty state — the same icon + title + hint as every other list.
         If newLines.Count = 0 Then
-            Dim ph As New BufferedPanel With {.BackColor = Theme.Clear}
-            AddHandler ph.Paint,
-                Sub(s, e)
-                    e.Graphics.SmoothingMode = Drawing2D.SmoothingMode.AntiAlias
-                    Dim r As New Rectangle(2, 2, ph.Width - 6, ph.Height - 6)
-                    Using pen As New Pen(InputBorder, 1.4F)
-                        pen.DashStyle = Drawing2D.DashStyle.Dash
-                        Using path As Drawing2D.GraphicsPath = RoundRect(r, Theme.RadiusLg)
-                            e.Graphics.DrawPath(pen, path)
-                        End Using
-                    End Using
-                End Sub
-            ph.Location = New Point(0, 8)
-            ph.Size = New Size(linesHostRef.ClientSize.Width - 4, 130)
+            Dim ph As Control = EmptyState.Create("No line items yet",
+                "Add lines from Approved Requests on the left.", Icons.List)
+            ph.Location = New Point(0, Theme.S6)
+            ph.Size = New Size(linesHostRef.ClientSize.Width, 160)
             ph.Anchor = AnchorStyles.Left Or AnchorStyles.Right Or AnchorStyles.Top
-            Dim lbl As New Label With {
-                .Text = "No line items yet" & Environment.NewLine &
-                        "Add lines from Approved Requests on the left.",
-                .Font = Theme.Regular(12), .ForeColor = SubText, .AutoSize = False,
-                .TextAlign = ContentAlignment.MiddleCenter, .Dock = DockStyle.Fill,
-                .BackColor = Theme.Clear
-            }
-            ph.Controls.Add(lbl)
             linesHostRef.Controls.Add(ph)
             linesHostRef.ResumeLayout()
             Return
@@ -3321,9 +3122,10 @@ Public Class ProcurementPOPanelBuilder
 
     ' Small uppercase field caption.
     Private Shared Function MakeFieldLabel(text As String) As Label
+        ' Sentence-case field label, as on AppTextBox.
         Return New Label With {
-            .Text = text.ToUpperInvariant(), .Font = Theme.Semibold(10),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = text, .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N700, .AutoSize = True, .BackColor = Theme.Clear
         }
     End Function
 

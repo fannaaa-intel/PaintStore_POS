@@ -162,7 +162,7 @@ Public Class ProcurementQuotationsPanelBuilder
         container.BackColor = MintBg
 
         Dim listHost As New Panel With {
-            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(24, 4, 24, 20)
+            .Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(Theme.PagePad, 4, Theme.PagePad, 20)
         }
         Dim rowsHost As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True
@@ -176,11 +176,14 @@ Public Class ProcurementQuotationsPanelBuilder
         container.Controls.Add(topRegion)
 
         ' Card wrapping header + rows
-        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = CardBg, .Padding = New Padding(2, Theme.RadiusLg \ 2, 2, 2)}
+        ' Page colour behind the card, contents 2px in, so the rounded border
+        ' and corners stay visible (a white BackColor showed outside the curve).
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PaintCard(CType(s, Panel), e)
 
         Dim header As Panel = BuildHeaderRow()
         header.Dock = DockStyle.Top
+        PanelRenderer.RoundTopBand(header)
 
         Dim body As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = Theme.Clear, .AutoScroll = True,
