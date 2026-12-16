@@ -65,10 +65,26 @@ Public Class LowStockChart
     Private Const ROW_H As Integer = 44
     Private Const BAR_H As Integer = 14
 
+    ' Bars grow in once when the chart first shows (0..1).
+    Private _grow As Double = 1.0
+
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
         BackColor = Theme.White
+        If Motion.Enabled Then _grow = 0.0
+    End Sub
+
+    Protected Overrides Sub OnHandleCreated(e As EventArgs)
+        MyBase.OnHandleCreated(e)
+        BeginInvoke(New MethodInvoker(
+            Sub()
+                Motion.Run(Motion.CountUpMs,
+                    Sub(t)
+                        _grow = t
+                        If Not IsDisposed Then Invalidate()
+                    End Sub, owner:=Me, key:="grow")
+            End Sub))
     End Sub
 
     Public Sub SetItems(items As IEnumerable(Of Item))
@@ -167,7 +183,7 @@ Public Class LowStockChart
 
             Dim restock As Integer = Math.Max(1, it.Restock)
             Dim frac As Single = Math.Min(1.0F, CSng(Math.Max(0, it.Qty)) / restock)
-            Dim fillW As Integer = CInt(trackW * frac)
+            Dim fillW As Integer = CInt(trackW * frac * _grow)
             ' Same tiers as Stock Levels: Out (0), Critical (at or below the
             ' restock level), Low (within 25% above it).
             Dim isOut As Boolean = it.Qty <= 0
@@ -190,12 +206,8 @@ Public Class LowStockChart
                 End Using
             End If
 
-            ' The line marks the stock on hand: through the red dot at zero,
-            ' otherwise at the end of the bar.
-            Dim tickX As Integer = If(isOut, trackL + 3, Math.Min(trackR - 1, Math.Max(trackL + 1, trackL + fillW)))
-            Using pen As New Pen(DashChartColors.Ink, 2)
-                g.DrawLine(pen, tickX, barY - 4, tickX, barY + BAR_H + 4)
-            End Using
+            ' (Dec 2026: the dark marker line was dropped - the filled bar
+            ' already shows the stock on hand, and "3 / 10" says it in numbers.)
 
             ' "3 / 10" and the status word.
             Dim valRect As New Rectangle(trackR + 8, top + 4, VALUE_W, 20)
@@ -209,6 +221,14 @@ Public Class LowStockChart
             TextRenderer.DrawText(g, tierWord, Theme.Regular(8.5F), stRect,
                                   DashChartColors.Ink2, TextFormatFlags.Left Or TextFormatFlags.NoPrefix)
         Next
+
+        ' Room left under the rows: say what a click does.
+        Dim hintY As Integer = 4 + _items.Count * ROW_H + 14
+        If hintY + 18 < Height Then
+            TextRenderer.DrawText(g, "Click an item to adjust its stock  ·  View all for the full list",
+                                  Theme.Regular(8.5F), New Rectangle(4, hintY, Width - 8, 18),
+                                  DashChartColors.Ink3, TextFormatFlags.Left Or TextFormatFlags.NoPrefix)
+        End If
     End Sub
 End Class
 
@@ -235,10 +255,26 @@ Public Class MovementChart
     Private Const AXIS_W As Integer = 40
     Private Const XLABEL_H As Integer = 26
 
+    ' Bars grow in once when the chart first shows (0..1).
+    Private _grow As Double = 1.0
+
     Public Sub New()
         SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or ControlStyles.ResizeRedraw, True)
         BackColor = Theme.White
+        If Motion.Enabled Then _grow = 0.0
+    End Sub
+
+    Protected Overrides Sub OnHandleCreated(e As EventArgs)
+        MyBase.OnHandleCreated(e)
+        BeginInvoke(New MethodInvoker(
+            Sub()
+                Motion.Run(Motion.CountUpMs,
+                    Sub(t)
+                        _grow = t
+                        If Not IsDisposed Then Invalidate()
+                    End Sub, owner:=Me, key:="grow")
+            End Sub))
     End Sub
 
     Public Sub SetDays(days As IEnumerable(Of DayPoint))
@@ -385,12 +421,12 @@ Public Class MovementChart
 
             ' In: grows up from the baseline, rounded at the data end only.
             If d.UnitsIn > 0 Then
-                Dim h As Integer = Math.Max(2, zeroY - yFor(d.UnitsIn) - 1)
+                Dim h As Integer = Math.Max(2, CInt((zeroY - yFor(d.UnitsIn) - 1) * _grow))
                 FillBar(g, DashChartColors.StockIn, New Rectangle(cx - barW \ 2, zeroY - 1 - h, barW, h), roundTop:=True)
             End If
             ' Out: grows down from the baseline.
             If d.UnitsOut < 0 Then
-                Dim h As Integer = Math.Max(2, yFor(d.UnitsOut) - zeroY - 1)
+                Dim h As Integer = Math.Max(2, CInt((yFor(d.UnitsOut) - zeroY - 1) * _grow))
                 FillBar(g, DashChartColors.StockOut, New Rectangle(cx - barW \ 2, zeroY + 2, barW, h), roundTop:=False)
             End If
 

@@ -184,6 +184,11 @@ Public Class INVENTORY_STAFF
         MainContainer.Refresh()
     End Sub
 
+    ' Opens Receive Goods (the list of orders on the way) - used by the dashboard.
+    Public Sub OpenReceive()
+        receive_Click(_btnReceive, EventArgs.Empty)
+    End Sub
+
     ' Opens Receive Goods with one PO pre-loaded.
     Public Sub OpenReceiveForPO(poId As Integer)
         SetActive(_btnReceive)
