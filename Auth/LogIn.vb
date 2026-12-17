@@ -14,9 +14,10 @@ Public Class LogIn
     Private txtPass As TextBox
     Private _btnLogin As AppButton
 
-    ' Paint-in progress of the three brush strokes and the drips (0..1).
-    Private ReadOnly _strokeP(2) As Double
-    Private _dripP As Double
+    ' Paint-in progress (0..1): swooshes and blobs, the fan deck, the splatter.
+    Private _splashP As Double
+    Private _fanP As Double
+    Private _dropP As Double
     Private _splitX As Integer
     ' The art is rendered once per animation frame into this bitmap; Paint
     ' (run again for each transparent label over it) only copies it.
@@ -34,8 +35,8 @@ Public Class LogIn
         AddHandler Me.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
-                ' Soft paint strokes on the page around the card: bottom left,
-                ' and the same set turned round at the top right. Cached, since
+                ' Faded abstract paint clusters on the page around the card:
+                ' bottom left and top right, each in its own palette. Cached, since
                 ' the page repaints whenever the card fades or the form resizes.
                 Dim cs As Size = Me.ClientSize
                 If cs.Width > 0 AndAlso cs.Height > 0 Then
@@ -44,9 +45,7 @@ Public Class LogIn
                         _pageBmp = New Bitmap(cs.Width, cs.Height, Imaging.PixelFormat.Format32bppPArgb)
                         Using pg = Graphics.FromImage(_pageBmp)
                             pg.Clear(Theme.PageBg)
-                            Dim k As Single = Math.Max(1.2F, cs.Height / 768.0F * 2.0F)
-                            PaintArt.DrawStrokeSet(pg, New PointF(-20 * k, cs.Height - 470 * k), k, 0, Theme.PageBg, 0.8)
-                            PaintArt.DrawStrokeSet(pg, New PointF(cs.Width + 20 * k, 470 * k), k, 180, Theme.PageBg, 0.84)
+                            PaintArt.DrawBackdrop(pg, New Rectangle(Point.Empty, cs), Theme.PageBg, 0.84)
                         End Using
                     End If
                     g.DrawImageUnscaled(_pageBmp, 0, 0)
@@ -63,7 +62,7 @@ Public Class LogIn
             Sub()
                 Motion.Reveal(loginCard, Motion.Slow)
                 txtUser.Focus()
-                PaintInStroke(0)
+                PaintIn()
             End Sub
         ' After a git pull the code can be newer than this laptop's database.
         AddHandler Me.Shown, Sub() SchemaCheck.WarnIfOutdated()
@@ -103,7 +102,7 @@ Public Class LogIn
                 If _artDirty Then
                     Using ag = Graphics.FromImage(_artBmp)
                         ag.Clear(Theme.Clear)
-                        PaintArt.DrawPanel(ag, _strokeP, _dripP)
+                        PaintArt.DrawPanel(ag, _splashP, _fanP, _dropP)
                     End Using
                     _artDirty = False
                 End If
@@ -191,7 +190,7 @@ Public Class LogIn
         loginCard.Controls.Add(lblSub)
 
         ' Under the tagline: rotating sayings (SayingsCarousel), above the
-        ' brush strokes that fill the lower part of the panel.
+        ' paint art that fills the lower part of the panel.
         Dim sayings As New SayingsCarousel With {
             .Bounds = New Rectangle(pad, PaintArt.SayingsTop, splitX - pad * 2, 134)
         }
@@ -217,10 +216,10 @@ Public Class LogIn
         AddHandler host.Paint,
             Sub(s As Object, pe As PaintEventArgs)
                 Surface.HighQuality(pe.Graphics)
-                ' A very faint pair of strokes in the empty lower corner, below
-                ' the form, so the white side carries the theme too.
-                PaintArt.DrawStrokeSet(pe.Graphics, New PointF(host.Width - 240, host.Height - 370),
-                                       0.72F, 0, Theme.White, 0.82)
+                ' A very faint paint cluster in the empty lower-right corner,
+                ' below the form, so the white side carries the theme too.
+                PaintArt.DrawCluster(pe.Graphics, New PointF(host.Width + 8, host.Height + 6),
+                                     0.62F, True, False, 2, Theme.White, 0.8)
                 PaintArt.DrawUnderline(pe.Graphics, New PointF(lblWelcome.Left + 3, lblWelcome.Bottom + 1), 76)
             End Sub
         curY += 42
@@ -548,25 +547,30 @@ Public Class LogIn
     End Sub
 
     ' ===== PAINT-IN =====
-    ' The strokes paint in left to right, one after another, then the drips
-    ' run. With motion off (Windows setting or PAINTPOS_MOTION=off) each
-    ' Motion.Run jumps to its end at once, so the art is drawn static.
-    Private Sub PaintInStroke(i As Integer)
+    ' The swooshes paint in and the blobs swell, then the colour fan deck
+    ' opens, then the splatter lands. With motion off (Windows setting or
+    ' PAINTPOS_MOTION=off) each Motion.Run jumps to its end at once, so the
+    ' art is drawn static.
+    Private Sub PaintIn()
         If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
-        If i > 2 Then
-            Motion.Run(450,
-                Sub(t)
-                    _dripP = t
-                    InvalidateArt()
-                End Sub, owner:=loginCard, key:="drip")
-            Return
-        End If
-        Motion.Run(600,
+        Dim linear As Func(Of Double, Double) = Function(t) t
+        Motion.Run(700,
             Sub(t)
-                _strokeP(i) = t
+                _splashP = t
                 InvalidateArt()
             End Sub,
-            Sub() PaintInStroke(i + 1), AddressOf Motion.EaseInOut, loginCard, "stroke" & i)
+            Sub() Motion.Run(800,
+                Sub(t)
+                    _fanP = t
+                    InvalidateArt()
+                End Sub,
+                Sub() Motion.Run(500,
+                    Sub(t)
+                        _dropP = t
+                        InvalidateArt()
+                    End Sub, ease:=linear, owner:=loginCard, key:="drops"),
+                linear, loginCard, "fan"),
+            linear, loginCard, "splash")
     End Sub
 
     Private Sub InvalidateArt()
