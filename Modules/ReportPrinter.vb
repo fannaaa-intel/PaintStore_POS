@@ -618,6 +618,17 @@ Public Class ReportPrinter
                     Dim lineL As Single = x + 8
                     Dim lineR As Single = x + colW - 16
                     g.DrawString(s.Caption & ":", fCap, mutedBr, x, y)
+                    ' A drawn signature (Settings > Report Signatories) sits on
+                    ' the rule, centred, as if signed by hand.
+                    If s.Signature IsNot Nothing Then
+                        Dim area As New RectangleF(lineL + 6, y + 16, lineR - lineL - 12, 50)
+                        Dim k As Single = Math.Min(area.Width / s.Signature.Width, area.Height / s.Signature.Height)
+                        Dim dw As Single = s.Signature.Width * k, dh As Single = s.Signature.Height * k
+                        Dim oldMode = g.InterpolationMode
+                        g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
+                        g.DrawImage(s.Signature, area.X + (area.Width - dw) / 2, area.Bottom - dh, dw, dh)
+                        g.InterpolationMode = oldMode
+                    End If
                     g.DrawLine(rule, lineL, y + 60, lineR, y + 60)
                     Dim box As New RectangleF(lineL, y + 64, lineR - lineL, 20)
                     If s.Name <> "" Then g.DrawString(s.Name, fName, inkBr, box, center)

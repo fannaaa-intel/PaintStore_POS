@@ -620,79 +620,134 @@ Public Class SettingsPanelBuilder
             loadErr = "Could not load your activity: " & ErrorLog.ForUser(ex)
         End Try
 
-        Dim card As Panel = NewCard("My Activity", 0)
-        Dim wrap As Panel = FillCardWrap(card)
+        ' A card filling the tab: header (with the range chips on the right),
+        ' then a scrolling timeline grouped by day.
+        Dim wrap As New Panel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                    .Padding = New Padding(SIDE_PAD, 4, SIDE_PAD, SIDE_PAD)}
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
+        AddHandler card.Paint, Sub(sn, e) PanelRenderer.Draw(CType(sn, Panel), e, True)
+        wrap.Controls.Add(card)
 
-        ' Range as chips (Today / Last 7 days / ...), like the other filters.
-        Dim cbo As New FilterTabs(ActivityRanges, _activityRange)
-        cbo.Width = cbo.NeededWidth
-        AddHandler cbo.SelectedChanged,
+        Dim chips As New FilterTabs(ActivityRanges, _activityRange)
+        chips.Width = chips.NeededWidth
+        AddHandler chips.SelectedChanged,
             Sub(sender As Object, i As Integer)
                 _activityRange = i
                 ShowTab(SettingsTab.Activity)
             End Sub
-        card.Controls.Add(cbo)
-        Dim lblCount As New Label With {
-            .Text = rows.Count.ToString("N0") & If(rows.Count = 1, " entry", " entries") &
-                    If(rows.Count >= 500, " (latest 500)", ""),
-            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Theme.Clear
-        }
-        card.Controls.Add(lblCount)
-        AddHandler card.Resize,
+        Dim period As String = ActivityRanges(_activityRange).ToLowerInvariant()
+        Dim summary As String =
+            If(loadErr <> "", "Could not load",
+               rows.Count.ToString("N0") & If(rows.Count = 1, " entry", " entries") &
+               If(rows.Count >= 500, " (latest 500)", "") &
+               If(_activityRange = 0, " today", If(_activityRange = 3, " in all", " in the " & period)))
+        Dim header As Panel = CardHeader.Create("My activity", Icons.History, summary,
+                                                reserveRight:=chips.Width + Theme.S4)
+        header.Controls.Add(chips)
+        AddHandler header.Resize,
             Sub()
-                cbo.Location = New Point(card.Width - cbo.Width - 24, 16)
-                lblCount.Location = New Point(cbo.Left - lblCount.Width - 14, 22)
+                chips.Location = New Point(header.Width - chips.Width - Theme.S4, (header.Height - chips.Height) \ 2)
             End Sub
 
         Dim list As FlowLayoutPanel = NewRowList(card)
+        list.Padding = New Padding(Theme.S2, Theme.S2, 0, Theme.S3)
+        card.Controls.Add(header)
+        header.SendToBack()
         If loadErr <> "" Then
             list.Controls.Add(EmptyRow(loadErr))
         ElseIf rows.Count = 0 Then
-            list.Controls.Add(EmptyRow("Nothing recorded for you in this period."))
+            Dim empty As Panel = PageKit.EmptyHost("Nothing recorded yet. Sign-ins, sales and changes you make show up here.",
+                                                   Icons.History)
+            empty.Height = 220
+            list.Controls.Add(empty)
         Else
-            Dim lastDay As Date = Date.MinValue
-            For Each r In rows
-                If r.at.Date <> lastDay Then
-                    lastDay = r.at.Date
-                    list.Controls.Add(DayHeader(lastDay))
-                End If
-                list.Controls.Add(ActivityRow(r.at, r.action, r.details))
+            ' Group by day, so each row knows if it is the first / last of its day
+            ' (the timeline rail stops at the ends of a day).
+            Dim days = rows.GroupBy(Function(r) r.at.Date).ToList()
+            For Each d In days
+                Dim items = d.ToList()
+                list.Controls.Add(DayHeader(d.Key, items.Count))
+                For k As Integer = 0 To items.Count - 1
+                    list.Controls.Add(ActivityRow(items(k).at, items(k).action, items(k).details,
+                                                  k = 0, k = items.Count - 1))
+                Next
             Next
         End If
         _host.Controls.Add(wrap)
     End Sub
 
-    Private Shared Function DayHeader(d As Date) As Control
+    ' "Today · Thu, Dec 17" on the left, the day's count on the right.
+    Private Shared Function DayHeader(d As Date, count As Integer) As Control
         Dim caption As String =
             If(d = DateTime.Today, "Today",
-               If(d = DateTime.Today.AddDays(-1), "Yesterday", d.ToString("dddd, MMMM d, yyyy")))
-        Return New Label With {
-            .Text = caption.ToUpperInvariant(), .Font = Theme.Bold(8.5F),
-            .ForeColor = FaintText, .AutoSize = False, .Height = 30,
-            .TextAlign = ContentAlignment.BottomLeft, .Padding = New Padding(14, 0, 0, 4),
-            .Margin = New Padding(0), .BackColor = Theme.Clear
-        }
+               If(d = DateTime.Today.AddDays(-1), "Yesterday", d.ToString("dddd")))
+        Dim dateText As String = d.ToString("MMM d, yyyy")
+        Dim p As New BufferedPanel With {.Height = 40, .Margin = New Padding(0), .BackColor = Theme.Clear}
+        AddHandler p.Paint,
+            Sub(sn, e)
+                Dim g = e.Graphics
+                Dim f As Font = Theme.FontBodyStrong
+                Dim w1 As Integer = TextRenderer.MeasureText(caption, f, Size.Empty, TextFormatFlags.NoPadding).Width
+                Dim r As New Rectangle(14, 14, p.Width - 28, 22)
+                TextRenderer.DrawText(g, caption, f, r, Theme.N900, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding)
+                TextRenderer.DrawText(g, "  " & ChrW(183) & "  " & dateText, Theme.FontBody,
+                                      New Rectangle(r.X + w1, r.Y, r.Width - w1, r.Height), Theme.N500,
+                                      TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding)
+                TextRenderer.DrawText(g, count & If(count = 1, " entry", " entries"), Theme.FontBody, r, Theme.N400,
+                                      TextFormatFlags.Right Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding)
+            End Sub
+        AddHandler p.Resize, Sub() p.Invalidate()
+        Return p
     End Function
 
-    ' One entry: time, a kind icon (routine / change / needs attention, the
-    ' Activity Log's own grouping), the action in plain words, details.
-    Private Shared Function ActivityRow(at As DateTime, rawAction As String, details As String) As Control
+    ' One entry on the day's timeline: time, a dot on the rail coloured by
+    ' kind (routine / change / needs attention, the Activity Log's own
+    ' grouping), the action in plain words and its details under it.
+    Private Shared Function ActivityRow(at As DateTime, rawAction As String, details As String,
+                                        firstOfDay As Boolean, lastOfDay As Boolean) As Control
         Dim kind = AdminActivityLogPanelBuilder.KindOf(rawAction)
-        Dim sev = AdminActivityLogPanelBuilder.SeverityOf(rawAction)
-        Dim p As New BufferedPanel With {.Height = 46, .Margin = New Padding(0), .BackColor = Theme.Clear}
+        Dim dot As Color = If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Theme.Danger,
+                              If(kind = AdminActivityLogPanelBuilder.ActionKind.Change, Theme.Info, Theme.Primary))
+        Dim actionText As String = AdminActivityLogPanelBuilder.FriendlyAction(rawAction)
+        Dim det As String = If(details, "").Trim()
+        Dim p As New BufferedPanel With {.Height = If(det = "", 44, 56), .Margin = New Padding(0), .BackColor = Theme.Clear}
         Dim hover As Boolean = False
+        Const railX As Integer = 104
         AddHandler p.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+            Sub(sn, e)
+                Dim g = e.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
                 If hover Then
                     Using br As New SolidBrush(Theme.RowHover)
-                        e.Graphics.FillRoundedRectangle(br, New Rectangle(6, 3, p.Width - 12, p.Height - 6), Theme.RadiusMd)
+                        g.FillRoundedRectangle(br, New Rectangle(railX + 14, 2, p.Width - railX - 22, p.Height - 4), Theme.RadiusMd)
                     End Using
                 End If
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 12, p.Height - 1, p.Width - 12, p.Height - 1)
+                Dim cy As Integer = If(det = "", p.Height \ 2, 20)
+                ' Rail: through the row, stopping at the day's first / last dot.
+                Using pen As New Pen(Theme.N150, 2.0F)
+                    g.DrawLine(pen, railX, If(firstOfDay, cy, 0), railX, If(lastOfDay, cy, p.Height))
                 End Using
+                Using ring As New SolidBrush(CardBg)
+                    g.FillEllipse(ring, railX - 7, cy - 7, 14, 14)
+                End Using
+                Using br As New SolidBrush(dot)
+                    g.FillEllipse(br, railX - 4.5F, cy - 4.5F, 9.0F, 9.0F)
+                End Using
+                TextRenderer.DrawText(g, at.ToString("h:mm tt"), Theme.FontSmall,
+                                      New Rectangle(0, cy - 10, railX - 16, 20), Theme.N500,
+                                      TextFormatFlags.Right Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPadding)
+                Dim tx As Integer = railX + 24
+                TextRenderer.DrawText(g, actionText, Theme.FontBodyStrong,
+                                      New Rectangle(tx, cy - 10, p.Width - tx - 16, 20),
+                                      If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Theme.DangerText, Theme.N900),
+                                      TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or
+                                      TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
+                If det <> "" Then
+                    TextRenderer.DrawText(g, det, Theme.FontSmall, New Rectangle(tx, cy + 10, p.Width - tx - 16, 18), Theme.N500,
+                                          TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.EndEllipsis Or
+                                          TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
+                End If
             End Sub
         AddHandler p.MouseEnter,
             Sub()
@@ -704,26 +759,12 @@ Public Class SettingsPanelBuilder
                 hover = False
                 p.Invalidate()
             End Sub
-        Dim lblTime As New Label With {
-            .Text = at.ToString("h:mm tt"), .Font = Theme.Regular(10), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(14, 13), .BackColor = Theme.Clear}
-        Dim ic As Control = IconChip(
-            If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Icons.Warning,
-               If(kind = AdminActivityLogPanelBuilder.ActionKind.Change, Icons.Edit, Icons.Check)),
-            If(kind = AdminActivityLogPanelBuilder.ActionKind.Alert, Tone.Danger,
-               If(kind = AdminActivityLogPanelBuilder.ActionKind.Change, Tone.Info, Tone.Neutral)), 26)
-        ic.Location = New Point(100, 10)
-        Dim lblAction As New Label With {
-            .Text = AdminActivityLogPanelBuilder.FriendlyAction(rawAction), .Font = Theme.Semibold(10.5F),
-            .ForeColor = If(kind = AdminActivityLogPanelBuilder.ActionKind.Routine, MintDark, sev.fore),
-            .AutoSize = True, .Location = New Point(136, 12), .BackColor = Theme.Clear}
-        Dim lblDetails As New Label With {
-            .Text = details, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = False, .AutoEllipsis = True, .Location = New Point(330, 12),
-            .Height = 22, .BackColor = Theme.Clear}
-        lblDetails.Location = New Point(390, 13)
-        p.Controls.AddRange({lblTime, ic, lblAction, lblDetails})
-        AddHandler p.Resize, Sub() lblDetails.Width = Math.Max(60, p.Width - lblDetails.Left - 16)
+        AddHandler p.Resize, Sub() p.Invalidate()
+        If det <> "" Then
+            Dim tips As New ToolTip()
+            tips.SetToolTip(p, det)
+            AddHandler p.Disposed, Sub() tips.Dispose()
+        End If
         Return p
     End Function
 
@@ -1179,92 +1220,285 @@ Public Class SettingsPanelBuilder
     ' =========================================================================
     Private Shared Sub BuildSignatoriesTab()
         Dim scroll As Panel = NewScrollHost()
-        Dim card As Panel = NewCard("Report Signatories", 470)
-
         Dim ready As Boolean = ReportSignatories.HasColumns()
+        Dim canSign As Boolean = ready AndAlso SharedImages.HasTable()
         Dim s As ReportSignatories.Settings = ReportSignatories.Load()
+        Dim isAcct As Boolean = ReportSignatories.IsAccountantReport()
 
-        card.Controls.Add(New Label With {
-            .Text = "These names are printed at the bottom of every report you print or save as " &
-                    "PDF. Leave a name blank to get an empty line to sign by hand. " &
-                    "(Accountant reports print Verified by and Approved by only; Inventory reports have no Verified by line.)",
-            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = False,
-            .Size = New Size(820, 40), .Location = New Point(24, 52), .BackColor = Theme.Clear})
+        ' ── Signers card ────────────────────────────────────────────────────
+        Dim card As BufferedPanel = ModernCard()
+        card.Controls.Add(CardHeader.Create("Report signatories", Icons.Edit,
+                                            "Names and signatures printed at the foot of every report."))
+        Dim inset As Integer = PanelRenderer.ContentInset
+        Dim pad As Integer = inset + Theme.S5
 
-        Dim y As Integer = 104
-        Dim addCaption As Action(Of String) =
-            Sub(text As String)
-                card.Controls.Add(New Label With {
-                    .Text = text, .Font = Theme.Semibold(11), .ForeColor = MintDark,
-                    .AutoSize = True, .Location = New Point(24, y), .BackColor = Theme.Clear})
-            End Sub
-        Dim addField As Func(Of String, Integer, String, TextBox) =
-            Function(label As String, x As Integer, value As String) As TextBox
-                card.Controls.Add(New Label With {
-                    .Text = label, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
-                    .AutoSize = True, .Location = New Point(x, y + 30), .BackColor = Theme.Clear})
-                Dim tb As New TextBox With {
-                    .Text = value, .Font = Theme.Regular(11), .Width = 300,
-                    .Location = New Point(x, y + 52), .MaxLength = 100,
-                    .BorderStyle = BorderStyle.FixedSingle, .Enabled = ready}
-                card.Controls.Add(tb)
-                Return tb
-            End Function
+        Dim lblIntro As New Label With {
+            .Text = "Leave a name blank to sign that line by hand on paper. Draw a signature and it prints " &
+                    "above the name on every report you print or save as PDF.",
+            .Font = Theme.FontBody, .ForeColor = Theme.N600, .AutoSize = False, .BackColor = Theme.Clear}
+        Dim prepared As Control = InfoStrip(Icons.Contact,
+            If(isAcct, "Prepared by is left off your reports: your name prints in the Generated ... by line at the foot of each page.",
+               "Prepared by is filled in automatically: " & Session.CurrentFullName & " (" &
+               ReportSignatories.PositionTitle(Session.CurrentRole) & "), or whoever is signed in when the report is made."))
 
-        ' Prepared by is always whoever generates the report.
-        addCaption("Prepared by")
-        card.Controls.Add(New Label With {
-            .Text = If(ReportSignatories.IsAccountantReport(),
-                    "Not a signature line on your reports: your name prints in the " &
-                    "Generated ... by line at the foot of each page.",
-                    "Filled in automatically: " & Session.CurrentFullName & "  (" &
-                    ReportSignatories.PositionTitle(Session.CurrentRole) & ")" &
-                    " - or whoever is signed in when the report is made."),
-            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = True,
-            .Location = New Point(24, y + 30), .BackColor = Theme.Clear})
-        y += 70
+        Dim secChecked = SignerSection("Verified by", "Not printed on Inventory reports.", s.CheckedName, s.CheckedPosition,
+                                       "e.g. Accountant", s.CheckedSignature, ready, canSign)
+        Dim secApproved = SignerSection("Approved by", "", s.ApprovedName, s.ApprovedPosition,
+                                        "e.g. Owner", s.ApprovedSignature, ready, canSign)
 
-        addCaption("Verified by")
-        Dim txtCheckedName As TextBox = addField("Name", 24, s.CheckedName)
-        Dim txtCheckedPos As TextBox = addField("Position", 344, s.CheckedPosition)
-        y += 100
-
-        addCaption("Approved by")
-        Dim txtApprovedName As TextBox = addField("Name", 24, s.ApprovedName)
-        Dim txtApprovedPos As TextBox = addField("Position  (e.g. Owner)", 344, s.ApprovedPosition)
-        y += 100
-
-        Dim btnSave As Button = MakeButton("Save Signatories", True, 170)
-        btnSave.Location = New Point(24, y + 6)
+        Dim lblState As New Label With {
+            .Font = Theme.FontSmall, .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear,
+            .Text = If(Not ready, "Not set up in the database yet - run migrations.sql section 20 in phpMyAdmin.",
+                    If(Not canSign, "Drawn signatures need migrations.sql section 31; names can be saved now.", ""))}
+        If Not ready OrElse Not canSign Then lblState.ForeColor = Theme.WarningText
+        Dim btnSave As AppButton = AppButton.Create("Save signatories", ButtonVariant.Primary, Icons.Save)
         btnSave.Enabled = ready
-        card.Controls.Add(btnSave)
 
-        If Not ready Then
-            card.Controls.Add(New Label With {
-                .Text = "Not set up in the database yet - run migrations.sql section 20 in phpMyAdmin.",
-                .Font = Theme.Semibold(10), .ForeColor = Theme.Warning, .AutoSize = True,
-                .Location = New Point(210, y + 14), .BackColor = Theme.Clear})
-        End If
+        card.Controls.AddRange({lblIntro, prepared, secChecked.Panel, secApproved.Panel, lblState, btnSave})
+
+        ' ── Live preview card ───────────────────────────────────────────────
+        Dim prevCard As BufferedPanel = ModernCard()
+        prevCard.Controls.Add(CardHeader.Create("How it prints", Icons.Print,
+            If(isAcct, "Your reports carry Verified by and Approved by.",
+                       "Inventory reports leave out Verified by; Accountant reports leave out Prepared by.")))
+        Dim paper As New BufferedPanel With {.BackColor = CardBg}
+        AddHandler paper.Paint,
+            Sub(sn, e)
+                Dim signers As New List(Of ReportSignatories.Signer)
+                If Not isAcct Then
+                    signers.Add(New ReportSignatories.Signer With {.Caption = "Prepared by",
+                        .Name = If(Session.CurrentFullName, ""), .Position = ReportSignatories.PositionTitle(Session.CurrentRole)})
+                End If
+                signers.Add(secChecked.Current("Verified by"))
+                signers.Add(secApproved.Current("Approved by"))
+                PaintSignaturePreview(e.Graphics, paper.ClientRectangle, signers)
+                For Each sg In signers
+                    If sg.Signature IsNot Nothing Then sg.Signature.Dispose()
+                Next
+            End Sub
+        prevCard.Controls.Add(paper)
+
+        Dim dirty As Boolean = False
+        Dim markDirty As Action =
+            Sub()
+                paper.Invalidate()
+                If dirty OrElse Not ready Then Return
+                dirty = True
+                lblState.ForeColor = Theme.N500
+                lblState.Text = "Unsaved changes"
+            End Sub
+        secChecked.OnChange = markDirty
+        secApproved.OnChange = markDirty
+
+        Dim hdrH As Integer = CardHeader.Height
+        Dim doLayout As Action =
+            Sub()
+                Dim w As Integer = card.Width
+                If w < 200 Then Return
+                Dim full As Integer = w - pad * 2
+                Dim y As Integer = inset + hdrH + Theme.S4
+                lblIntro.SetBounds(pad, y, full, TextRenderer.MeasureText(lblIntro.Text, lblIntro.Font,
+                                   New Size(full, 0), TextFormatFlags.WordBreak).Height + 2)
+                y = lblIntro.Bottom + Theme.S3
+                prepared.SetBounds(pad, y, full, 40)
+                y = prepared.Bottom + Theme.S4
+                Dim gap As Integer = Theme.S4
+                Dim colW As Integer = (full - gap) \ 2
+                secChecked.Panel.SetBounds(pad, y, colW, secChecked.Panel.Height)
+                secApproved.Panel.SetBounds(pad + colW + gap, y, full - colW - gap, secApproved.Panel.Height)
+                y = Math.Max(secChecked.Panel.Bottom, secApproved.Panel.Bottom) + Theme.S4
+                btnSave.Location = New Point(w - pad - btnSave.Width, y)
+                lblState.Location = New Point(pad, y + (btnSave.Height - lblState.Height) \ 2)
+                card.Height = btnSave.Bottom + Theme.S5 + inset
+
+                paper.SetBounds(pad, inset + hdrH + Theme.S4, prevCard.Width - pad * 2, 150)
+                prevCard.Height = paper.Bottom + Theme.S5 + inset
+            End Sub
+        AddHandler card.Resize, Sub() doLayout()
+        AddHandler prevCard.Resize, Sub() doLayout()
 
         AddHandler btnSave.Click,
             Sub()
                 Dim err As String = ReportSignatories.Save(New ReportSignatories.Settings With {
-                    .CheckedName = txtCheckedName.Text,
-                    .CheckedPosition = txtCheckedPos.Text,
-                    .ApprovedName = txtApprovedName.Text,
-                    .ApprovedPosition = txtApprovedPos.Text})
+                    .CheckedName = secChecked.NameBox.Text,
+                    .CheckedPosition = secChecked.PosBox.Text,
+                    .ApprovedName = secApproved.NameBox.Text,
+                    .ApprovedPosition = secApproved.PosBox.Text,
+                    .CheckedSignature = If(canSign, secChecked.Pad.ToPng(), Nothing),
+                    .ApprovedSignature = If(canSign, secApproved.Pad.ToPng(), Nothing)})
                 If err <> "" Then
                     AppModal.Show(err, "Report Signatories", MessageBoxButtons.OK, MessageBoxIcon.Error)
                 Else
-                    AppModal.Show("Saved. New reports will show these names.", "Report Signatories",
-                                  MessageBoxButtons.OK, MessageBoxIcon.Information)
-                    ShowTab(SettingsTab.Signatories)
+                    Toast.ShowToast(card, "Saved. New reports will show these signatories.", Tone.Success)
+                    dirty = False
+                    lblState.Text = "Saved"
                 End If
             End Sub
 
+        ' Dock=Top stacks in reverse: the preview goes under the signers card.
+        scroll.Controls.Add(prevCard)
+        scroll.Controls.Add(Spacer())
         scroll.Controls.Add(card)
         _host.Controls.Add(scroll)
+        doLayout()
     End Sub
+
+    ' One signer: name, position and a signature pad, in a bordered section.
+    Private Class SignerUI
+        Public Panel As Panel
+        Public NameBox As AppTextBox
+        Public PosBox As AppTextBox
+        Public Pad As SignaturePad
+        Public OnChange As Action
+
+        ' What the preview shows right now (the caller disposes Signature).
+        Public Function Current(caption As String) As ReportSignatories.Signer
+            Return New ReportSignatories.Signer With {
+                .Caption = caption, .Name = NameBox.Text.Trim(), .Position = PosBox.Text.Trim(),
+                .Signature = Pad.ToImage()}
+        End Function
+    End Class
+
+    Private Shared Function SignerSection(title As String, note As String, name As String, position As String,
+                                          posHint As String, signature As Byte(),
+                                          ready As Boolean, canSign As Boolean) As SignerUI
+        Dim ui As New SignerUI()
+        Dim p As New BufferedPanel With {.BackColor = CardBg}
+        AddHandler p.Paint,
+            Sub(sn, e)
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Dim rc = p.ClientRectangle : rc.Inflate(-1, -1)
+                Using pen As New Pen(Theme.N150, 1.0F)
+                    e.Graphics.DrawRoundedRectangle(pen, rc, Theme.RadiusLg)
+                End Using
+            End Sub
+        Dim lblTitle As New Label With {.Text = title, .Font = Theme.Semibold(11), .ForeColor = Theme.N900,
+                                        .AutoSize = True, .BackColor = Theme.Clear}
+        Dim lblNote As New Label With {.Text = note, .Font = Theme.FontSmall, .ForeColor = Theme.N500,
+                                       .AutoSize = True, .BackColor = Theme.Clear}
+        ui.NameBox = New AppTextBox With {.Label = "Name", .Placeholder = "Blank = sign by hand", .Text = name, .Enabled = ready}
+        ui.NameBox.Field.MaxLength = 100
+        ui.PosBox = New AppTextBox With {.Label = "Position", .Placeholder = posHint, .Text = position, .Enabled = ready}
+        ui.PosBox.Field.MaxLength = 100
+        Dim lblSig As New Label With {.Text = "Signature", .Font = Theme.FontBodyStrong, .ForeColor = Theme.N700,
+                                      .AutoSize = True, .BackColor = Theme.Clear}
+        ui.Pad = New SignaturePad With {.Height = 120, .Enabled = canSign}
+        If Not canSign Then ui.Pad.Hint = "Signatures need database section 31"
+        ui.Pad.LoadPng(signature)
+        Dim btnUndo = AppButton.Create("Undo", ButtonVariant.Ghost, Icons.Back, Nothing, AppButtonSize.Sm)
+        Dim btnClear = AppButton.Create("Clear", ButtonVariant.Ghost, Icons.Delete, Nothing, AppButtonSize.Sm)
+        btnUndo.SurfaceColor = CardBg : btnClear.SurfaceColor = CardBg
+        Dim syncButtons As Action =
+            Sub()
+                btnUndo.Enabled = canSign AndAlso ui.Pad.CanUndo
+                btnClear.Enabled = canSign AndAlso ui.Pad.HasInk
+            End Sub
+        syncButtons()
+        AddHandler btnUndo.Click, Sub() ui.Pad.Undo()
+        AddHandler btnClear.Click, Sub() ui.Pad.Clear()
+        AddHandler ui.Pad.Changed,
+            Sub()
+                syncButtons()
+                If ui.OnChange IsNot Nothing Then ui.OnChange()
+            End Sub
+        AddHandler ui.NameBox.TextChanged, Sub() If ui.OnChange IsNot Nothing Then ui.OnChange()
+        AddHandler ui.PosBox.TextChanged, Sub() If ui.OnChange IsNot Nothing Then ui.OnChange()
+
+        p.Controls.AddRange({lblTitle, lblNote, ui.NameBox, ui.PosBox, lblSig, btnUndo, btnClear, ui.Pad})
+        Const ip As Integer = 16
+        Dim tbH As Integer = ui.NameBox.Height
+        p.Height = ip + 24 + Theme.S3 + tbH + Theme.S3 + tbH + Theme.S4 + 28 + ui.Pad.Height + ip
+        AddHandler p.Resize,
+            Sub()
+                Dim w As Integer = p.Width - ip * 2
+                lblTitle.Location = New Point(ip, ip)
+                lblNote.Location = New Point(lblTitle.Right + 8, ip + (lblTitle.Height - lblNote.Height) \ 2 + 1)
+                Dim y As Integer = ip + 24 + Theme.S3
+                ui.NameBox.SetBounds(ip, y, w, tbH)
+                y += tbH + Theme.S3
+                ui.PosBox.SetBounds(ip, y, w, tbH)
+                y += tbH + Theme.S4
+                btnClear.Location = New Point(p.Width - ip - btnClear.Width, y)
+                btnUndo.Location = New Point(btnClear.Left - 4 - btnUndo.Width, y)
+                lblSig.Location = New Point(ip, y + (btnClear.Height - lblSig.Height) \ 2)
+                y += 28
+                ui.Pad.SetBounds(ip, y, w, ui.Pad.Height)
+            End Sub
+        ui.Panel = p
+        Return ui
+    End Function
+
+    ' The report's signature block, as ReportPrinter draws it, on a white strip.
+    Private Shared Sub PaintSignaturePreview(g As Graphics, area As Rectangle, signers As List(Of ReportSignatories.Signer))
+        g.SmoothingMode = SmoothingMode.AntiAlias
+        g.Clear(CardBg)
+        Dim rc = area : rc.Inflate(-1, -1)
+        Using pen As New Pen(Theme.N150, 1.0F) With {.DashStyle = DashStyle.Dash}
+            g.DrawRoundedRectangle(pen, rc, Theme.RadiusMd)
+        End Using
+        If signers.Count = 0 Then Return
+        Dim left As Integer = area.X + 24, w As Integer = area.Width - 48
+        Dim y As Integer = area.Y + 18
+        Dim colW As Single = w / CSng(signers.Count)
+        Dim fCap As Font = Theme.GetFont("Segoe UI", 9.0F, FontStyle.Italic)
+        Dim fName As Font = Theme.GetFont("Segoe UI", 9.5F, FontStyle.Bold)
+        Dim fPos As Font = Theme.GetFont("Segoe UI", 8.5F)
+        Using ink As New SolidBrush(Theme.N900), muted As New SolidBrush(Theme.N500), rule As New Pen(Theme.N700, 1.0F)
+            Dim center As New StringFormat With {.Alignment = StringAlignment.Center, .Trimming = StringTrimming.EllipsisCharacter,
+                                                 .FormatFlags = StringFormatFlags.NoWrap}
+            For i As Integer = 0 To signers.Count - 1
+                Dim sg = signers(i)
+                Dim x As Single = left + i * colW
+                Dim lineL As Single = x + 8, lineR As Single = x + colW - 16
+                Dim ruleY As Single = y + 74
+                g.DrawString(sg.Caption & ":", fCap, muted, x, y)
+                If sg.Signature IsNot Nothing Then
+                    Dim box As New RectangleF(lineL + 6, y + 18, lineR - lineL - 12, 62)
+                    Dim k As Single = Math.Min(1.0F, Math.Min(box.Width / sg.Signature.Width, box.Height / sg.Signature.Height))
+                    Dim dw As Single = sg.Signature.Width * k, dh As Single = sg.Signature.Height * k
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic
+                    g.DrawImage(sg.Signature, box.X + (box.Width - dw) / 2, box.Bottom - dh, dw, dh)
+                End If
+                g.DrawLine(rule, lineL, ruleY, lineR, ruleY)
+                Dim nameBox As New RectangleF(lineL, ruleY + 4, lineR - lineL, 20)
+                If sg.Name <> "" Then
+                    g.DrawString(sg.Name, fName, ink, nameBox, center)
+                ElseIf sg.Signature Is Nothing Then
+                    g.DrawString("(sign by hand)", fPos, muted, nameBox, center)
+                End If
+                If sg.Position <> "" Then g.DrawString(sg.Position, fPos, muted, New RectangleF(lineL, ruleY + 24, lineR - lineL, 18), center)
+            Next
+        End Using
+    End Sub
+
+    ' A light grey strip with an icon and one line of text.
+    Private Shared Function InfoStrip(glyph As String, text As String) As Control
+        Dim p As New BufferedPanel With {.BackColor = CardBg, .Height = 40}
+        AddHandler p.Paint,
+            Sub(sn, e)
+                Dim g = e.Graphics
+                g.SmoothingMode = SmoothingMode.AntiAlias
+                Dim rc = p.ClientRectangle : rc.Inflate(-1, -1)
+                Using br As New SolidBrush(Theme.N50)
+                    g.FillRoundedRectangle(br, rc, Theme.RadiusMd)
+                End Using
+                Icons.Draw(g, glyph, New Rectangle(12, 0, 18, p.Height), Theme.N500, 14)
+                TextRenderer.DrawText(g, text, Theme.FontBody, New Rectangle(38, 0, p.Width - 48, p.Height), Theme.N700,
+                    TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or
+                    TextFormatFlags.NoPrefix Or TextFormatFlags.SingleLine)
+            End Sub
+        AddHandler p.Resize, Sub() p.Invalidate()
+        Return p
+    End Function
+
+    ' A modern card for the page: white rounded surface, contents 2px in so
+    ' the border stays whole; a CardHeader docks at its top.
+    Private Shared Function ModernCard() As BufferedPanel
+        Dim card As New BufferedPanel With {.Dock = DockStyle.Top, .Height = 200, .BackColor = MintBg,
+                                            .Padding = New Padding(PanelRenderer.ContentInset)}
+        AddHandler card.Paint, Sub(sn, e) PanelRenderer.Draw(CType(sn, Panel), e, True)
+        Return card
+    End Function
 
     ' =========================================================================
     '  BUILDING BLOCKS

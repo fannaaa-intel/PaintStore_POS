@@ -1,3 +1,5 @@
+Imports System.Drawing
+Imports System.IO
 Imports MySql.Data.MySqlClient
 
 ' =============================================================================
@@ -12,6 +14,11 @@ Imports MySql.Data.MySqlClient
 '  Stored in store_settings (migration 20). On a database without those
 '  columns the block still prints, with blank Checked / Approved lines to be
 '  filled in by hand, so a report never fails over a missing migration.
+'
+'  Drawn signatures (Settings > Report Signatories) are transparent PNGs in
+'  stored_images (section 31) under SigKeyChecked / SigKeyApproved, so every
+'  laptop on the network prints them and backups carry them. No signature =
+'  the line is left to sign by hand, as before.
 ' =============================================================================
 Public Module ReportSignatories
 
@@ -19,13 +26,20 @@ Public Module ReportSignatories
         Public Caption As String = ""     ' "Prepared by"
         Public Name As String = ""        ' blank = a line to sign on
         Public Position As String = ""    ' "Accountant"
+        Public Signature As Image         ' drawn signature, or Nothing
     End Class
+
+    Public Const SigKeyChecked As String = "signatures/verified_by.png"
+    Public Const SigKeyApproved As String = "signatures/approved_by.png"
 
     Public Class Settings
         Public CheckedName As String = ""
         Public CheckedPosition As String = ""
         Public ApprovedName As String = ""
         Public ApprovedPosition As String = ""
+        ' PNG bytes; Nothing = no drawn signature (sign by hand).
+        Public CheckedSignature As Byte()
+        Public ApprovedSignature As Byte()
     End Class
 
     Private _hasColumns As Boolean? = Nothing
@@ -73,7 +87,64 @@ Public Module ReportSignatories
             ErrorLog.Write("ReportSignatories.Load", swallowed)
             ' Fall back to blank lines rather than blocking the report.
         End Try
+        s.CheckedSignature = LoadSignature(SigKeyChecked)
+        s.ApprovedSignature = LoadSignature(SigKeyApproved)
         Return s
+    End Function
+
+    ' A drawn signature's PNG bytes, or Nothing (none, or section 31 not run).
+    Public Function LoadSignature(key As String) As Byte()
+        Try
+            If Not SharedImages.HasTable() Then Return Nothing
+            Using conn = Db.GetConnection()
+                conn.Open()
+                Using cmd As New MySqlCommand("SELECT image_data FROM stored_images WHERE image_key = @k", conn)
+                    cmd.Parameters.AddWithValue("@k", key)
+                    Dim o As Object = cmd.ExecuteScalar()
+                    If o Is Nothing OrElse IsDBNull(o) Then Return Nothing
+                    Dim b = DirectCast(o, Byte())
+                    Return If(b.Length = 0, Nothing, b)
+                End Using
+            End Using
+        Catch swallowed As Exception
+            ErrorLog.Write("ReportSignatories.LoadSignature", swallowed)
+            Return Nothing
+        End Try
+    End Function
+
+    ' Stores (or, for Nothing, removes) a drawn signature.
+    Private Sub SaveSignature(conn As MySqlConnection, key As String, png As Byte())
+        If png Is Nothing OrElse png.Length = 0 Then
+            Using cmd As New MySqlCommand("DELETE FROM stored_images WHERE image_key = @k", conn)
+                cmd.Parameters.AddWithValue("@k", key)
+                cmd.ExecuteNonQuery()
+            End Using
+        Else
+            Using cmd As New MySqlCommand(
+                "INSERT INTO stored_images (image_key, image_data, byte_size) VALUES (@k, @d, @n) " &
+                "ON DUPLICATE KEY UPDATE image_data = VALUES(image_data), " &
+                "  byte_size = VALUES(byte_size), uploaded_at = NOW()", conn)
+                cmd.Parameters.AddWithValue("@k", key)
+                cmd.Parameters.Add("@d", MySqlDbType.LongBlob).Value = png
+                cmd.Parameters.AddWithValue("@n", png.Length)
+                cmd.ExecuteNonQuery()
+            End Using
+        End If
+    End Sub
+
+    ' PNG bytes to an Image that does not hold the stream open.
+    Public Function ToImage(png As Byte()) As Image
+        If png Is Nothing OrElse png.Length = 0 Then Return Nothing
+        Try
+            Using ms As New MemoryStream(png)
+                Using img = Image.FromStream(ms)
+                    Return New Bitmap(img)
+                End Using
+            End Using
+        Catch swallowed As Exception
+            ErrorLog.Write("ReportSignatories.ToImage", swallowed)
+            Return Nothing
+        End Try
     End Function
 
     ' Returns "" on success, otherwise the reason it could not be saved.
@@ -95,9 +166,19 @@ Public Module ReportSignatories
                     cmd.Parameters.AddWithValue("@ap", s.ApprovedPosition.Trim())
                     If cmd.ExecuteNonQuery() = 0 Then Return "The store settings row is missing."
                 End Using
+                ' Drawn signatures live in stored_images (section 31).
+                Dim drew As Boolean = (s.CheckedSignature IsNot Nothing OrElse s.ApprovedSignature IsNot Nothing)
+                If SharedImages.HasTable() Then
+                    SaveSignature(conn, SigKeyChecked, s.CheckedSignature)
+                    SaveSignature(conn, SigKeyApproved, s.ApprovedSignature)
+                ElseIf drew Then
+                    Return "The names were saved, but the drawn signatures were not: " &
+                           "run migrations.sql section 31 in phpMyAdmin first."
+                End If
             End Using
             ActivityLog.Record("SIGNATORIES_UPDATE", "store_settings", 1,
-                               "Verified by: " & s.CheckedName & "; Approved by: " & s.ApprovedName)
+                               "Verified by: " & s.CheckedName & If(s.CheckedSignature IsNot Nothing, " (signed)", "") &
+                               "; Approved by: " & s.ApprovedName & If(s.ApprovedSignature IsNot Nothing, " (signed)", ""))
             Return ""
         Catch ex As Exception
             Return "Could not save the signatories: " & ErrorLog.ForUser(ex)
@@ -120,9 +201,11 @@ Public Module ReportSignatories
         End If
         ' Stored as "checked" (sig_checked_*); printed as Verified by.
         If includeChecked Then
-            list.Add(New Signer With {.Caption = "Verified by", .Name = s.CheckedName, .Position = s.CheckedPosition})
+            list.Add(New Signer With {.Caption = "Verified by", .Name = s.CheckedName, .Position = s.CheckedPosition,
+                                      .Signature = ToImage(s.CheckedSignature)})
         End If
-        list.Add(New Signer With {.Caption = "Approved by", .Name = s.ApprovedName, .Position = s.ApprovedPosition})
+        list.Add(New Signer With {.Caption = "Approved by", .Name = s.ApprovedName, .Position = s.ApprovedPosition,
+                                  .Signature = ToImage(s.ApprovedSignature)})
         Return list
     End Function
 

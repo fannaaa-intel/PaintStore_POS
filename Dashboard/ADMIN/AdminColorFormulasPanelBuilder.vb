@@ -511,93 +511,35 @@ Public Class AdminColorFormulasPanelBuilder
             .Location = New Point(SIDE_PAD, 16)
         })
 
-        Dim btnNew As Button = MakePillButton("+  New Formula", 150, MintPrimary, Theme.White, True)
+        Dim btnNew As AppButton = AppButton.Create("New formula", ButtonVariant.Primary, Icons.Add)
+        btnNew.SurfaceColor = MintBg
+        btnNew.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnNew.Click, Sub() RenderForm(0)
 
-        Dim searchWrap As Panel = Nothing
-        Dim txtSearch As TextBox = Nothing
-        BuildSearchBox(searchWrap, txtSearch)
+        ' Same search field as the other list pages (AppTextBox with a glyph).
+        Dim search As AppTextBox = PageKit.SearchBox(SEARCH_PLACEHOLDER, 260)
+        search.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        search.Text = _searchQuery
+        AddHandler search.TextChanged,
+            Sub()
+                _searchQuery = search.Text.Trim()
+                ApplySearch()
+                PopulateRows()
+            End Sub
 
         AddHandler titleBar.Resize,
             Sub()
                 btnNew.Left = titleBar.Width - btnNew.Width - SIDE_PAD
                 btnNew.Top = (titleBar.Height - btnNew.Height) \ 2
-                searchWrap.Left = btnNew.Left - searchWrap.Width - 10
-                searchWrap.Top = (titleBar.Height - searchWrap.Height) \ 2
+                search.Left = btnNew.Left - search.Width - Theme.S3
+                search.Top = (titleBar.Height - search.Height) \ 2
             End Sub
 
-        titleBar.Controls.Add(searchWrap)
+        titleBar.Controls.Add(search)
         titleBar.Controls.Add(btnNew)
         region.Controls.Add(titleBar)
         Return region
     End Function
-
-    Private Shared Sub BuildSearchBox(ByRef wrap As Panel, ByRef txt As TextBox)
-        wrap = New Panel With {
-            .Size = New Size(250, 34),
-            .BackColor = CardBg,
-            .Cursor = Cursors.IBeam,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        Dim focusedFlag As Boolean = False
-        Dim wrapLocal As Panel = wrap
-
-        AddHandler wrap.Paint,
-            Sub(s, e)
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rc = wrapLocal.ClientRectangle : rc.Inflate(-1, -1)
-                Using b As New SolidBrush(CardBg)
-                    e.Graphics.FillRoundedRectangle(b, rc, Theme.RadiusMd)
-                End Using
-                Using p As New Pen(If(focusedFlag, MintPrimary, RowDivider),
-                                   If(focusedFlag, 1.8F, 1.0F))
-                    e.Graphics.DrawRoundedRectangle(p, rc, Theme.RadiusMd)
-                End Using
-                Using p As New Pen(Theme.N350, 1.4F)
-                    e.Graphics.DrawEllipse(p, 10, 10, 12, 12)
-                    e.Graphics.DrawLine(p, 20, 20, 25, 25)
-                End Using
-            End Sub
-
-        txt = New TextBox With {
-            .Font = Theme.Regular(10),
-            .BorderStyle = BorderStyle.None,
-            .BackColor = CardBg,
-            .ForeColor = If(_searchQuery = "", SubText, Theme.N800),
-            .Text = If(_searchQuery = "", SEARCH_PLACEHOLDER, _searchQuery),
-            .Location = New Point(34, 9),
-            .Width = 204
-        }
-        Dim txtLocal As TextBox = txt
-
-        AddHandler txt.Enter,
-            Sub()
-                focusedFlag = True
-                If txtLocal.Text = SEARCH_PLACEHOLDER Then
-                    txtLocal.Text = ""
-                    txtLocal.ForeColor = Theme.N800
-                End If
-                wrapLocal.Invalidate()
-            End Sub
-        AddHandler txt.Leave,
-            Sub()
-                focusedFlag = False
-                If String.IsNullOrWhiteSpace(txtLocal.Text) Then
-                    txtLocal.Text = SEARCH_PLACEHOLDER
-                    txtLocal.ForeColor = SubText
-                End If
-                wrapLocal.Invalidate()
-            End Sub
-        AddHandler txt.TextChanged,
-            Sub()
-                If txtLocal.Text = SEARCH_PLACEHOLDER Then Return
-                _searchQuery = txtLocal.Text.Trim()
-                ApplySearch()
-                PopulateRows()
-            End Sub
-        AddHandler wrap.Click, Sub() txtLocal.Focus()
-        wrap.Controls.Add(txt)
-    End Sub
 
     Private Shared Function BuildColHeader() As Panel
         Dim hdr As New Panel With {.Height = HDR_H, .BackColor = Theme.Clear}
@@ -613,11 +555,12 @@ Public Class AdminColorFormulasPanelBuilder
         AddHandler hdr.Resize,
             Sub()
                 Dim w = hdr.Width
-                labels(0).Left = 76
-                labels(1).Left = CInt(w * 0.3)
-                labels(2).Left = CInt(w * 0.44)
-                labels(3).Left = CInt(w * 0.55)
-                labels(4).Left = CInt(w * 0.72)
+                labels(0).Left = 74
+                labels(1).Left = CInt(w * 0.36)
+                labels(2).Left = CInt(w * 0.5)
+                labels(3).Left = CInt(w * 0.6)
+                ' ACTIONS sits over the two buttons, which hug the right edge.
+                labels(4).Left = w - 16 - 210
             End Sub
 
         Return hdr
@@ -673,7 +616,8 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Function BuildDataRow(r As FormulaRow, height As Integer) As Panel
         Dim p As New BufferedPanel With {.Height = height, .BackColor = Theme.Clear}
-        Dim swatchClr As Color = HexToColor(r.ColorHex, Theme.N150)
+        Dim hasHex As Boolean = Not HasNoHex(r)
+        Dim swatchClr As Color = HexToColor(r.ColorHex, Theme.N100)
 
         AddHandler p.Paint,
             Sub(s, e)
@@ -685,38 +629,48 @@ Public Class AdminColorFormulasPanelBuilder
                         g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                     End Using
                 End If
-                ' Colour swatch, filled from color_hex
-                Dim sw As New Rectangle(24, (height - 34) \ 2, 34, 34)
-                Using br As New SolidBrush(swatchClr)
-                    g.FillRoundedRectangle(br, sw, Theme.RadiusMd)
-                End Using
-                Using pen As New Pen(Theme.Alpha(Theme.Shadow, 60), 1.0F)
-                    g.DrawRoundedRectangle(pen, sw, Theme.RadiusMd)
-                End Using
+                ' Round paint swatch, as on the product rows; dashed when the
+                ' formula has no colour code yet.
+                Dim sw As New Rectangle(26, (height - 32) \ 2, 32, 32)
+                If hasHex Then
+                    Using br As New SolidBrush(swatchClr)
+                        g.FillEllipse(br, sw)
+                    End Using
+                    Using pen As New Pen(Theme.Alpha(Theme.N900, 36), 1.0F)
+                        g.DrawEllipse(pen, sw)
+                    End Using
+                    Using br As New SolidBrush(Theme.Alpha(Theme.White, 70))
+                        g.FillEllipse(br, sw.X + 7, sw.Y + 6, 10, 6)
+                    End Using
+                Else
+                    Using pen As New Pen(Theme.N300, 1.2F) With {.DashStyle = DashStyle.Dash}
+                        g.DrawEllipse(pen, sw)
+                    End Using
+                End If
                 Using pen As New Pen(RowDivider, 1)
                     g.DrawLine(pen, 20, p.Height - 1, p.Width - 20, p.Height - 1)
                 End Using
             End Sub
 
         Dim lblName As New Label With {
-            .Text = If(r.Name = "", "—", r.Name),
-            .Font = Theme.Bold(11),
-            .ForeColor = MintDark, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = If(r.Name = "", "-", r.Name), .UseMnemonic = False,
+            .Font = Theme.FontBodyStrong, .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear
         }
+        ' Under the name: the colour code, and a warning when the base paint
+        ' cannot be sold today.
         Dim lblHex As New Label With {
-            .Text = If(r.ColorHex = "", "no hex", r.ColorHex.ToUpper()),
-            .Font = Theme.Regular(9),
-            .ForeColor = FaintText, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = If(hasHex, r.ColorHex.ToUpper(), "No colour code") &
+                    If(r.BaseOut, "  " & ChrW(183) & "  base paint out of stock", ""),
+            .Font = Theme.FontSmall, .UseMnemonic = False,
+            .ForeColor = If(r.BaseOut, Theme.DangerText, Theme.N500), .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblType As New Label With {
-            .Text = If(r.PaintType = "", "—", r.PaintType),
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = If(r.PaintType = "", "-", r.PaintType), .UseMnemonic = False,
+            .Font = Theme.FontBody, .ForeColor = Theme.N700, .AutoSize = True, .BackColor = Theme.Clear
         }
         Dim lblSize As New Label With {
-            .Text = If(r.SizeLabel = "", "—", r.SizeLabel),
-            .Font = Theme.Regular(10.5F),
-            .ForeColor = SubText, .AutoSize = True, .BackColor = Theme.Clear
+            .Text = If(r.SizeLabel = "", "-", r.SizeLabel), .UseMnemonic = False,
+            .Font = Theme.FontBody, .ForeColor = Theme.N700, .AutoSize = True, .BackColor = Theme.Clear
         }
 
         Dim tint = If(r.ComponentCount > 0, TintMint, TintGrey)
@@ -729,8 +683,8 @@ Public Class AdminColorFormulasPanelBuilder
         }
         RoundLabel(compPill, Theme.RadiusMd)
 
-        Dim btnEdit As Button = MakeActionButton("View / Edit", Theme.N200, MintDark, 96)
-        Dim btnDelete As Button = MakeActionButton("Delete", Theme.DangerBg, AccentRed, 84)
+        Dim btnEdit As AppButton = AppButton.Create("Edit", ButtonVariant.Secondary, Icons.Edit, Nothing, AppButtonSize.Sm)
+        Dim btnDelete As AppButton = AppButton.Create("Remove", ButtonVariant.Secondary, Icons.Delete, Nothing, AppButtonSize.Sm)
         AddHandler btnEdit.Click, Sub() RenderForm(r.FormulaId)
         AddHandler btnDelete.Click, Sub() DeleteFormula(r)
 
@@ -739,17 +693,16 @@ Public Class AdminColorFormulasPanelBuilder
         AddHandler p.Resize,
             Sub()
                 Dim w = p.Width
-                lblName.Left = 76
-                lblName.Top = (height \ 2) - lblName.Height - 1
-                lblHex.Left = 76
-                lblHex.Top = (height \ 2) + 2
-                lblType.Left = CInt(w * 0.3) : lblType.Top = (height - lblType.Height) \ 2
-                lblSize.Left = CInt(w * 0.44) : lblSize.Top = (height - lblSize.Height) \ 2
-                compPill.Left = CInt(w * 0.55) : compPill.Top = (height - compPill.Height) \ 2
-                Dim ax As Integer = CInt(w * 0.72)
+                lblName.Left = 74
+                lblName.Top = (height \ 2) - lblName.Height
+                lblHex.Left = 74
+                lblHex.Top = (height \ 2) + 1
+                lblType.Left = CInt(w * 0.36) : lblType.Top = (height - lblType.Height) \ 2
+                lblSize.Left = CInt(w * 0.5) : lblSize.Top = (height - lblSize.Height) \ 2
+                compPill.Left = CInt(w * 0.6) : compPill.Top = (height - compPill.Height) \ 2
                 Dim ay As Integer = (height - btnEdit.Height) \ 2
-                btnEdit.Left = ax : btnEdit.Top = ay
-                btnDelete.Left = btnEdit.Right + 6 : btnDelete.Top = ay
+                btnDelete.Left = w - 16 - btnDelete.Width : btnDelete.Top = ay
+                btnEdit.Left = btnDelete.Left - 8 - btnEdit.Width : btnEdit.Top = ay
             End Sub
 
         PropagateHover(p)
@@ -1520,52 +1473,6 @@ Public Class AdminColorFormulasPanelBuilder
         f.Input.Width = Math.Max(40, w - 28)
     End Sub
 
-    Private Shared Function MakePillButton(text As String, width As Integer,
-                                           backClr As Color, foreClr As Color,
-                                           isPrimary As Boolean) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .Size = New Size(width, 34),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = backClr,
-            .ForeColor = foreClr,
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        }
-        b.FlatAppearance.BorderSize = 0
-
-        Dim normalClr As Color = backClr
-        Dim hoverClr As Color = If(isPrimary, MintDark,
-            Theme.Darken(backClr, 12))
-
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, hoverClr)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, normalClr)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
-    End Function
-
-    Private Shared Function MakeActionButton(text As String, backClr As Color,
-                                             foreClr As Color, width As Integer) As Button
-        Return PageKit.ActionButton(text, backClr)
-    End Function
     ' =========================================================================
     '  SHARED HELPERS
     ' =========================================================================

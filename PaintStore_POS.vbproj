@@ -331,6 +331,7 @@
     <Compile Include="UI\BorderlessWindow.vb" />
     <Compile Include="Modules\NativeMethods.vb" />
     <Compile Include="UI\Inputs.vb" />
+    <Compile Include="UI\SignaturePad.vb" />
     <Compile Include="UI\TableStyle.vb" />
     <Compile Include="UI\ModalFrame.vb" />
     <Compile Include="UI\ChartStyle.vb" />
