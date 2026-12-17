@@ -14,10 +14,12 @@ Public Class LogIn
     Private txtPass As TextBox
     Private _btnLogin As AppButton
 
-    ' Paint-in progress (0..1): swooshes and blobs, the fan deck, the splatter.
-    Private _splashP As Double
+    ' Fan deck: opening progress (0..1), the sway clock, per-strip hover lift.
     Private _fanP As Double
-    Private _dropP As Double
+    Private ReadOnly _fanClock As Stopwatch = Stopwatch.StartNew()
+    Private ReadOnly _lift(PaintArt.FanCount - 1) As Double
+    Private _hoverStrip As Integer = -1
+    Private _fanTimer As Timer
     Private _splitX As Integer
     ' The art is rendered once per animation frame into this bitmap; Paint
     ' (run again for each transparent label over it) only copies it.
@@ -36,7 +38,8 @@ Public Class LogIn
             Sub(s As Object, pe As PaintEventArgs)
                 Dim g = pe.Graphics
                 ' Faded abstract paint clusters on the page around the card:
-                ' bottom left and top right, each in its own palette. Cached, since
+                ' bottom left and top right, each in its own palette, plus small
+                ' swatch chips and drops in the margins. Cached, since
                 ' the page repaints whenever the card fades or the form resizes.
                 Dim cs As Size = Me.ClientSize
                 If cs.Width > 0 AndAlso cs.Height > 0 Then
@@ -46,6 +49,9 @@ Public Class LogIn
                         Using pg = Graphics.FromImage(_pageBmp)
                             pg.Clear(Theme.PageBg)
                             PaintArt.DrawBackdrop(pg, New Rectangle(Point.Empty, cs), Theme.PageBg, 0.84)
+                            If loginCard IsNot Nothing Then
+                                PaintArt.DrawFloaters(pg, New Rectangle(Point.Empty, cs), loginCard.Bounds, Theme.PageBg, 0.55)
+                            End If
                         End Using
                     End If
                     g.DrawImageUnscaled(_pageBmp, 0, 0)
@@ -77,7 +83,7 @@ Public Class LogIn
         Dim splitX As Integer = CInt(CardW * 0.4)
         _splitX = splitX
 
-        loginCard = New Panel With {
+        loginCard = New BufferedPanel With {
             .Size = New Size(CardW, CardH),
             .BackColor = Theme.Sidebar
         }
@@ -102,7 +108,7 @@ Public Class LogIn
                 If _artDirty Then
                     Using ag = Graphics.FromImage(_artBmp)
                         ag.Clear(Theme.Clear)
-                        PaintArt.DrawPanel(ag, _splashP, _fanP, _dropP)
+                        PaintArt.DrawPanel(ag, _fanP, SwaySeconds(), _lift)
                     End Using
                     _artDirty = False
                 End If
@@ -546,37 +552,62 @@ Public Class LogIn
             "Request Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
 
-    ' ===== PAINT-IN =====
-    ' The swooshes paint in and the blobs swell, then the colour fan deck
-    ' opens, then the splatter lands. With motion off (Windows setting or
-    ' PAINTPOS_MOTION=off) each Motion.Run jumps to its end at once, so the
-    ' art is drawn static.
+    ' ===== FAN DECK =====
+    ' The fan opens once, then sways slowly (~30 fps repaint of the art area
+    ' only); the strip under the mouse slides out. With motion off (Windows
+    ' setting or PAINTPOS_MOTION=off) it is drawn open and still, and a
+    ' hovered strip simply steps out.
     Private Sub PaintIn()
         If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
-        Dim linear As Func(Of Double, Double) = Function(t) t
         Motion.Run(700,
             Sub(t)
-                _splashP = t
+                _fanP = t
                 InvalidateArt()
-            End Sub,
-            Sub() Motion.Run(800,
-                Sub(t)
-                    _fanP = t
-                    InvalidateArt()
-                End Sub,
-                Sub() Motion.Run(500,
-                    Sub(t)
-                        _dropP = t
-                        InvalidateArt()
-                    End Sub, ease:=linear, owner:=loginCard, key:="drops"),
-                linear, loginCard, "fan"),
-            linear, loginCard, "splash")
+            End Sub, ease:=Function(t) t, owner:=loginCard, key:="fan")
+
+        AddHandler loginCard.MouseMove,
+            Sub(s As Object, e As MouseEventArgs)
+                SetHoverStrip(PaintArt.FanHit(e.Location, _fanP, SwaySeconds(), _lift))
+            End Sub
+        AddHandler loginCard.MouseLeave, Sub() SetHoverStrip(-1)
+
+        If Not Motion.Enabled Then Return
+        _fanTimer = New Timer With {.Interval = 33}
+        AddHandler _fanTimer.Tick,
+            Sub()
+                If Not Me.Visible OrElse Me.WindowState = FormWindowState.Minimized Then Return
+                For i As Integer = 0 To _lift.Length - 1
+                    Dim target As Double = If(i = _hoverStrip, 1.0, 0.0)
+                    _lift(i) += (target - _lift(i)) * 0.25
+                    If Math.Abs(target - _lift(i)) < 0.01 Then _lift(i) = target
+                Next
+                InvalidateArt()
+            End Sub
+        _fanTimer.Start()
+        AddHandler Me.FormClosed, Sub() _fanTimer.Dispose()
+    End Sub
+
+    Private Function SwaySeconds() As Double
+        Return If(Motion.Enabled, _fanClock.Elapsed.TotalSeconds, 0.0)
+    End Function
+
+    Private Sub SetHoverStrip(i As Integer)
+        If i = _hoverStrip Then Return
+        _hoverStrip = i
+        If _fanTimer Is Nothing Then
+            For k As Integer = 0 To _lift.Length - 1
+                _lift(k) = If(k = i, 1.0, 0.0)
+            Next
+            InvalidateArt()
+        End If
     End Sub
 
     Private Sub InvalidateArt()
         If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
         _artDirty = True
-        loginCard.Invalidate(PaintArt.ArtBounds(_splitX), True)
+        ' Children are left alone: nothing sits over the fan, and repainting
+        ' the transparent sayings 30 times a second made the panel flicker.
+        loginCard.Invalidate(PaintArt.ArtBounds(_splitX), False)
     End Sub
 
     ' ===== CENTER PANEL =====
@@ -584,6 +615,17 @@ Public Class LogIn
         pnl.Left = (Me.ClientSize.Width - pnl.Width) \ 2
         pnl.Top = (Me.ClientSize.Height - pnl.Height) \ 2
     End Sub
+
+    ' The card: double-buffered, so the fan's ~30 fps repaint composes off
+    ' screen instead of clearing to the background first (flicker).
+    Private Class BufferedPanel
+        Inherits Panel
+        Public Sub New()
+            SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
+                     ControlStyles.UserPaint, True)
+            DoubleBuffered = True
+        End Sub
+    End Class
 
     Private Sub InitializeComponent()
         Me.SuspendLayout()
