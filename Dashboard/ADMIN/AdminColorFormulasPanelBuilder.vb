@@ -31,7 +31,6 @@ Public Class AdminColorFormulasPanelBuilder
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
-    Private Shared ReadOnly FieldBg As Color = Theme.PageBg
     Private Shared ReadOnly FieldBorder As Color = Theme.BorderMuted
 
     Private Shared ReadOnly TintMint As (fore As Color, back As Color) =
@@ -89,7 +88,9 @@ Public Class AdminColorFormulasPanelBuilder
     Private Const PAD_TOP As Integer = 4
     Private Const PAD_BOTTOM As Integer = 12
     Private Const FIELD_H As Integer = 44
-    Private Const BLOCK_H As Integer = 20 + FIELD_H + 14
+    Private Const SWATCH_W As Integer = 136     ' "Pick colour" button beside the hex field
+    Private Const LABEL_GAP As Integer = 22               ' label top to field top
+    Private Const BLOCK_H As Integer = LABEL_GAP + FIELD_H + 16
     Private Const COMP_ROW_H As Integer = 52
     Private Const SEARCH_PLACEHOLDER As String = "Search by name or paint type…"
 
@@ -124,7 +125,7 @@ Public Class AdminColorFormulasPanelBuilder
     ' Form state
     Private Shared _editingId As Integer = 0
     Private Shared _txtName As TextBox
-    Private Shared _cboPaintType As ComboBox
+    Private Shared _txtPaintType As TextBox
     Private Shared _cboBaseProduct As ComboBox
     Private Shared _txtSize As TextBox
     Private Shared _txtHex As TextBox
@@ -784,8 +785,6 @@ Public Class AdminColorFormulasPanelBuilder
 
         ' Reverse add order: trailing spacer first so it lands at the bottom.
         host.Controls.Add(Spacer())
-        host.Controls.Add(BuildActionRow())
-        host.Controls.Add(Spacer())
         _compCard = BuildComponentsCard(comps)
         host.Controls.Add(_compCard)
         host.Controls.Add(Spacer())
@@ -797,38 +796,54 @@ Public Class AdminColorFormulasPanelBuilder
         _container.Controls.Add(host)
         _container.Controls.Add(topRegion)
         _container.ResumeLayout()
+        ' Start typing in Name, not in whichever field happens to be first.
+        If _container.IsHandleCreated Then _container.BeginInvoke(Sub() If Not _txtName.IsDisposed Then _txtName.Focus())
     End Sub
 
     Private Shared Function Spacer() As Panel
         Return New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg}
     End Function
 
+    ' Same header as the other sub-pages (New PO, Add Supplier, Put-Away):
+    ' ghost back button, plain title + one-line subtitle, the one primary
+    ' action on the right. Back doubles as Cancel.
     Private Shared Function BuildFormTop(formulaId As Integer) As Panel
-        Dim region As New Panel With {.BackColor = MintBg, .AutoSize = False, .Height = 72}
-        Dim titleBar As New Panel With {
-            .Height = 72, .Dock = DockStyle.Top, .BackColor = Theme.Clear
+        Dim region As New Panel With {.Height = 72, .BackColor = MintBg}
+
+        Dim btnBack = AppButton.IconOnly(Icons.Back, "Back to Color Formulas", ButtonVariant.Ghost,
+                                         Sub() LoadColorFormulas(_container))
+        btnBack.SurfaceColor = MintBg
+        btnBack.TabStop = False
+
+        Dim lblTitle As New Label With {
+            .Text = If(formulaId > 0, "Edit formula", "New formula"),
+            .Font = Theme.Semibold(Theme.Dense(18, 16)),
+            .ForeColor = Theme.N900, .AutoSize = True, .BackColor = Theme.Clear
+        }
+        Dim lblSub As New Label With {
+            .Text = If(formulaId > 0, "Change the details or the mixing recipe, then save.",
+                                      "Name the colour, add its colorants, then save."),
+            .Font = Theme.FontBody, .ForeColor = Theme.N500, .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        titleBar.Controls.Add(New Label With {
-            .Text = If(formulaId > 0, "Edit Formula", "New Formula"),
-            .Font = Theme.Bold(28),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(SIDE_PAD, 16)
-        })
+        Dim btnSave As AppButton = AppButton.Create("Save formula", ButtonVariant.Primary, Icons.Save)
+        btnSave.SurfaceColor = MintBg
+        btnSave.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        AddHandler btnSave.Click, Sub() SaveFormula()
 
-        Dim btnBack As Button = MakePillButton("‹  Back to list", 130,
-                                               Theme.N200, MintDark, False)
-        AddHandler btnBack.Click, Sub() LoadColorFormulas(_container)
-
-        AddHandler titleBar.Resize,
+        region.Controls.AddRange({btnBack, lblTitle, lblSub, btnSave})
+        Dim doLayout As Action =
             Sub()
-                btnBack.Left = titleBar.Width - btnBack.Width - SIDE_PAD
-                btnBack.Top = (titleBar.Height - btnBack.Height) \ 2
+                Dim x0 As Integer = SIDE_PAD - 6
+                Dim blockH As Integer = lblTitle.PreferredHeight + 2 + lblSub.PreferredHeight
+                Dim top As Integer = (region.Height - blockH) \ 2
+                btnBack.Location = New Point(x0, top + (lblTitle.PreferredHeight - btnBack.Height) \ 2)
+                lblTitle.Location = New Point(btnBack.Right + 8, top)
+                lblSub.Location = New Point(btnBack.Right + 10, top + lblTitle.PreferredHeight + 2)
+                btnSave.Location = New Point(region.Width - SIDE_PAD - btnSave.Width, (region.Height - btnSave.Height) \ 2)
             End Sub
-
-        titleBar.Controls.Add(btnBack)
-        region.Controls.Add(titleBar)
+        AddHandler region.Resize, Sub() doLayout()
+        doLayout()
         Return region
     End Function
 
@@ -837,48 +852,36 @@ Public Class AdminColorFormulasPanelBuilder
                                              products As List(Of ProductOption),
                                              paintTypes As List(Of String)) As Panel
         Dim notesH As Integer = 88
-        Dim cardH As Integer = 56 + BLOCK_H * 3 + (20 + notesH) + 24
+        Dim topY As Integer = PanelRenderer.ContentInset + CardHeader.Height + Theme.S4
+        Dim cardH As Integer = topY + BLOCK_H * 3 + (22 + notesH) + Theme.S5
 
         Dim wrap As New Panel With {.Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg}
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        card.Controls.Add(New Label With {
-            .Text = "Formula Details",
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(24, 18),
-            .BackColor = Theme.Clear
-        })
+        card.Controls.Add(CardHeader.Create("Formula details", Icons.Document,
+                                            "What the colour is called, its base and its shade."))
 
         _txtName = MakeTextBox(d.Name)
         _txtSize = MakeTextBox(d.SizeLabel)
         _txtHex = MakeTextBox(d.ColorHex)
 
-        _cboPaintType = New ComboBox With {
-            .Font = Theme.Regular(11.0F),
-            .DropDownStyle = ComboBoxStyle.DropDown,   ' editable — new types allowed
-            .FlatStyle = FlatStyle.Flat,
-            .BackColor = FieldBg,
-            .ForeColor = Theme.N800
-        }
-        For Each t In paintTypes
-            _cboPaintType.Items.Add(t)
-        Next
-        _cboPaintType.Text = d.PaintType
-        ' An editable combo cannot be OwnerDrawn on its edit box, but its
-        ' dropdown list can - drop-down items get the mint highlight.
-        StyleComboList(_cboPaintType)
+        ' Paint type: free text (new types allowed) that suggests the types
+        ' already in use as you type.
+        _txtPaintType = MakeTextBox(d.PaintType)
+        Dim known As New AutoCompleteStringCollection()
+        known.AddRange(paintTypes.ToArray())
+        _txtPaintType.AutoCompleteCustomSource = known
+        _txtPaintType.AutoCompleteSource = AutoCompleteSource.CustomSource
+        _txtPaintType.AutoCompleteMode = AutoCompleteMode.SuggestAppend
 
+        ' Base product: the ComboBox stays as the value holder (save reads
+        ' it); FilterFields paints the field and its rounded popup, as on
+        ' New Purchase Order.
         _cboBaseProduct = New ComboBox With {
-            .Font = Theme.Regular(11.0F),
-            .DropDownStyle = ComboBoxStyle.DropDownList,
-            .FlatStyle = FlatStyle.Flat,
-            .BackColor = FieldBg,
-            .ForeColor = Theme.N800
+            .Font = Theme.Regular(10.5F),
+            .DropDownStyle = ComboBoxStyle.DropDownList
         }
-        StyleComboList(_cboBaseProduct)
         For Each po In products
             _cboBaseProduct.Items.Add(po)
         Next
@@ -894,22 +897,27 @@ Public Class AdminColorFormulasPanelBuilder
         _txtNotes = New TextBox With {
             .Font = Theme.Regular(10.5F),
             .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg,
+            .BackColor = CardBg,
             .ForeColor = Theme.N800,
             .Multiline = True,
-            .ScrollBars = ScrollBars.Vertical,
+            .ScrollBars = ScrollBars.None,   ' 255 chars max: wraps, no grey bar
             .Text = d.Notes
         }
 
-        Dim fName = AddField(card, "Name  (required)", _txtName)
-        Dim fType = AddField(card, "Paint type", _cboPaintType)
-        Dim fBase = AddField(card, "Base product (optional)", _cboBaseProduct)
-        Dim fSize = AddField(card, "Size label", _txtSize)
-        Dim fHex = AddField(card, "Color hex  (#RRGGBB, optional)", _txtHex)
-        Dim fNotes = AddField(card, "Notes", _txtNotes)
+        Dim fName = AddField(card, "Name", _txtName, "Required, e.g. Ocean Breeze")
+        Dim fType = AddField(card, "Paint type", _txtPaintType, "e.g. Latex, Enamel")
+        Dim fBase As New FieldUI With {.Lbl = MakeFieldLabel("Base product"),
+                                       .Box = FilterFields.BindSelect(_cboBaseProduct, 200, FIELD_H)}
+        card.Controls.AddRange({fBase.Lbl, fBase.Box})
+        Dim fSize = AddField(card, "Size", _txtSize, "e.g. 4 L")
+        Dim fHex = AddField(card, "Colour hex", _txtHex, "Optional, #RRGGBB")
+        Dim fNotes = AddField(card, "Notes", _txtNotes, "Optional notes for whoever mixes it")
 
-        ' Live swatch beside the hex field.
-        _swatch = New Panel With {.Size = New Size(FIELD_H, FIELD_H), .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
+        ' "Pick colour" button beside the hex field: a chip showing the current
+        ' colour (a dashed empty circle when there is none) and a label, so it
+        ' reads as a button, not a blank box. Red border while the hex is invalid.
+        _swatch = New Panel With {.Size = New Size(SWATCH_W, FIELD_H), .BackColor = Theme.Clear, .Cursor = Cursors.Hand}
+        Dim swatchHot As Boolean = False
         AddHandler _swatch.Paint,
             Sub(s, e)
                 Dim g = e.Graphics
@@ -917,12 +925,42 @@ Public Class AdminColorFormulasPanelBuilder
                 Dim rc = _swatch.ClientRectangle : rc.Inflate(-1, -1)
                 Dim txt As String = _txtHex.Text.Trim()
                 Dim valid As Boolean = (txt = "") OrElse HexPattern.IsMatch(txt)
-                Using br As New SolidBrush(HexToColor(txt, Theme.N100))
+                Dim hasColour As Boolean = txt <> "" AndAlso HexPattern.IsMatch(txt)
+                Using br As New SolidBrush(If(swatchHot, Theme.N50, Theme.N0))
                     g.FillRoundedRectangle(br, rc, Theme.RadiusMd)
                 End Using
-                Using pen As New Pen(If(valid, FieldBorder, AccentRed), If(valid, 1.0F, 1.8F))
+                Dim border As Color = If(Not valid, AccentRed, If(swatchHot, MintPrimary, FieldBorder))
+                Using pen As New Pen(border, If(valid, 1.0F, 1.8F))
                     g.DrawRoundedRectangle(pen, rc, Theme.RadiusMd)
                 End Using
+                Dim chip As New Rectangle(12, (_swatch.Height - 22) \ 2, 22, 22)
+                If hasColour Then
+                    Using br As New SolidBrush(HexToColor(txt, Theme.N100))
+                        g.FillEllipse(br, chip)
+                    End Using
+                    Using pen As New Pen(Theme.Alpha(Theme.N900, 40), 1.0F)
+                        g.DrawEllipse(pen, chip)
+                    End Using
+                Else
+                    Using pen As New Pen(Theme.N400, 1.2F) With {.DashStyle = DashStyle.Dash}
+                        g.DrawEllipse(pen, chip)
+                    End Using
+                End If
+                TextRenderer.DrawText(g, "Pick colour", Theme.FontBodyStrong,
+                    New Rectangle(chip.Right + 8, 0, _swatch.Width - chip.Right - 12, _swatch.Height),
+                    If(swatchHot, MintPrimary, Theme.N700),
+                    TextFormatFlags.VerticalCenter Or TextFormatFlags.Left Or TextFormatFlags.NoPrefix Or
+                    TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis)
+            End Sub
+        AddHandler _swatch.MouseEnter,
+            Sub()
+                swatchHot = True
+                _swatch.Invalidate()
+            End Sub
+        AddHandler _swatch.MouseLeave,
+            Sub()
+                swatchHot = False
+                _swatch.Invalidate()
             End Sub
         card.Controls.Add(_swatch)
         AddHandler _txtHex.TextChanged, Sub() _swatch.Invalidate()
@@ -943,13 +981,13 @@ Public Class AdminColorFormulasPanelBuilder
 
         AddHandler card.Resize,
             Sub()
-                Dim pad As Integer = 24
-                Dim gap As Integer = 16
+                Dim pad As Integer = PanelRenderer.ContentInset + Theme.S5
+                Dim gap As Integer = Theme.S4
                 Dim fullW As Integer = Math.Max(140, card.Width - pad * 2)
                 Dim colW As Integer = Math.Max(120, (fullW - gap) \ 2)
                 Dim rightX As Integer = pad + colW + gap
 
-                Dim y As Integer = 56
+                Dim y As Integer = topY
                 PlaceField(fName, pad, y, colW)
                 PlaceField(fType, rightX, y, colW)
                 y += BLOCK_H
@@ -957,13 +995,13 @@ Public Class AdminColorFormulasPanelBuilder
                 PlaceField(fSize, rightX, y, colW)
                 y += BLOCK_H
                 ' Hex field leaves room for the swatch on its right
-                PlaceField(fHex, pad, y, colW - FIELD_H - 10)
-                _swatch.Left = pad + colW - FIELD_H
-                _swatch.Top = y + 20
+                PlaceField(fHex, pad, y, colW - SWATCH_W - 10)
+                _swatch.Left = pad + colW - SWATCH_W
+                _swatch.Top = y + LABEL_GAP
                 y += BLOCK_H
 
                 fNotes.Lbl.Location = New Point(pad, y)
-                fNotes.Box.Location = New Point(pad, y + 20)
+                fNotes.Box.Location = New Point(pad, y + LABEL_GAP)
                 fNotes.Box.Size = New Size(fullW, notesH)
                 _txtNotes.Location = New Point(14, 12)
                 _txtNotes.Size = New Size(Math.Max(60, fullW - 28), notesH - 24)
@@ -979,39 +1017,16 @@ Public Class AdminColorFormulasPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = 64, .BackColor = Theme.Clear
-        }
-        header.Controls.Add(New Label With {
-            .Text = "Mixing Recipe",
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(24, 12),
-            .BackColor = Theme.Clear
-        })
-        header.Controls.Add(New Label With {
-            .Text = "Colorant name and amount in millilitres",
-            .Font = Theme.Regular(9),
-            .ForeColor = FaintText,
-            .AutoSize = True,
-            .Location = New Point(24, 36),
-            .BackColor = Theme.Clear
-        })
-        AddHandler header.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 22, header.Height - 1, header.Width - 22, header.Height - 1)
-                End Using
-            End Sub
-
-        Dim btnAdd As Button = MakePillButton("+  Add Colorant", 140, MintPrimary, Theme.White, True)
+        Dim btnAdd As AppButton = AppButton.Create("Add colorant", ButtonVariant.Secondary, Icons.Add, Nothing, AppButtonSize.Sm)
+        Dim header As Panel = CardHeader.Create("Mixing recipe", Icons.List,
+                                                "Each colorant and how many millilitres go in.",
+                                                reserveRight:=btnAdd.Width + Theme.S4)
         btnAdd.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnAdd.Click, Sub() AddComponentEditor("", "")
         header.Controls.Add(btnAdd)
         AddHandler header.Resize,
             Sub()
-                btnAdd.Left = header.Width - btnAdd.Width - 24
+                btnAdd.Left = header.Width - btnAdd.Width - Theme.S4
                 btnAdd.Top = (header.Height - btnAdd.Height) \ 2
             End Sub
 
@@ -1067,7 +1082,8 @@ Public Class AdminColorFormulasPanelBuilder
             .BackColor = Theme.Clear
         }
 
-        Dim btnRemove As Button = MakeActionButton("Remove", Theme.DangerBg, AccentRed, 84)
+        Dim btnRemove As AppButton = AppButton.IconOnly(Icons.Delete, "Remove this colorant", ButtonVariant.Ghost)
+        btnRemove.SurfaceColor = CardBg
 
         Dim ed As New ComponentEditor With {
             .Row = row, .NameBox = nameBox, .AmtBox = amtBox
@@ -1127,7 +1143,7 @@ Public Class AdminColorFormulasPanelBuilder
             Dim contentH As Integer = If(_compEditors.Count = 0, 70, _compEditors.Count * COMP_ROW_H + 8)
             ' Cap the recipe card so a long formula scrolls instead of pushing
             ' the Save button off the bottom of the page.
-            Dim cardH As Integer = 64 + contentH + PAD_BOTTOM + 8
+            Dim cardH As Integer = CardHeader.Height + contentH + PAD_BOTTOM + 8 + PanelRenderer.ContentInset * 2
             Dim maxH As Integer = 420
             If cardH > maxH Then cardH = maxH
             _compCard.Height = cardH
@@ -1136,8 +1152,8 @@ Public Class AdminColorFormulasPanelBuilder
         If _compEditors.Count = 0 Then
             If _compHost.Controls.Count = 0 Then
                 _compHost.Controls.Add(New Label With {
-                    .Text = "No colorants yet. Use Add Colorant to build the recipe.",
-                    .Font = Theme.Regular(10),
+                    .Text = "No colorants yet. Use Add colorant to build the recipe.",
+                    .Font = Theme.FontBody,
                     .ForeColor = FaintText,
                     .AutoSize = True,
                     .Location = New Point(22, 20),
@@ -1153,32 +1169,6 @@ Public Class AdminColorFormulasPanelBuilder
             Next
         End If
     End Sub
-
-    ' ── Save / Cancel row ────────────────────────────────────────────────────
-    Private Shared Function BuildActionRow() As Panel
-        Dim row As New Panel With {.Dock = DockStyle.Top, .Height = 52, .BackColor = MintBg}
-
-        Dim btnSave As Button = MakePillButton("Save Formula", 140, MintPrimary, Theme.White, True)
-        btnSave.Height = 40
-        AddHandler btnSave.Click, Sub() SaveFormula()
-
-        Dim btnCancel As Button = MakePillButton("Cancel", 100,
-                                                 Theme.N50,
-                                                 Theme.N700, False)
-        btnCancel.Height = 40
-        AddHandler btnCancel.Click, Sub() LoadColorFormulas(_container)
-
-        row.Controls.Add(btnCancel)
-        row.Controls.Add(btnSave)
-        AddHandler row.Resize,
-            Sub()
-                btnSave.Left = row.Width - btnSave.Width
-                btnSave.Top = 6
-                btnCancel.Left = btnSave.Left - btnCancel.Width - 8
-                btnCancel.Top = 6
-            End Sub
-        Return row
-    End Function
 
     ' =========================================================================
     '  SAVE  —  parent + children in one transaction
@@ -1196,7 +1186,7 @@ Public Class AdminColorFormulasPanelBuilder
         ' a clear message here instead of a raw MySQL truncation error on save.
         Dim lenErr As String = FirstLengthError({
             ("Name", name, 100),
-            ("Paint type", _cboPaintType.Text.Trim(), 30),
+            ("Paint type", _txtPaintType.Text.Trim(), 30),
             ("Size label", _txtSize.Text.Trim(), 20),
             ("Notes", _txtNotes.Text.Trim(), 255)
         })
@@ -1243,7 +1233,7 @@ Public Class AdminColorFormulasPanelBuilder
             End If
         End If
 
-        Dim paintType As String = _cboPaintType.Text.Trim()
+        Dim paintType As String = _txtPaintType.Text.Trim()
         Dim sizeLabel As String = _txtSize.Text.Trim()
         Dim notes As String = _txtNotes.Text.Trim()
         Dim baseOpt = TryCast(_cboBaseProduct.SelectedItem, ProductOption)
@@ -1440,33 +1430,11 @@ Public Class AdminColorFormulasPanelBuilder
         Public Input As Control
     End Class
 
-    ' Owner-draws a combo's dropdown list so the selected row uses the app's
-    ' mint highlight instead of the harsh Windows-blue bar. Works for both the
-    ' editable and the list-only combos on this screen.
-    Private Shared Sub StyleComboList(cbo As ComboBox)
-        cbo.DrawMode = DrawMode.OwnerDrawFixed
-        cbo.ItemHeight = 26
-        AddHandler cbo.DrawItem,
-            Sub(s As Object, e As DrawItemEventArgs)
-                e.DrawBackground()
-                If e.Index < 0 Then Return
-                Dim selected As Boolean =
-                    (e.State And DrawItemState.Selected) = DrawItemState.Selected
-                Using bg As New SolidBrush(If(selected, Theme.SuccessBg, CardBg))
-                    e.Graphics.FillRectangle(bg, e.Bounds)
-                End Using
-                Dim txt As String = cbo.GetItemText(cbo.Items(e.Index))
-                TextRenderer.DrawText(e.Graphics, txt, cbo.Font,
-                    New Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
-                    Theme.N800, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
-            End Sub
-    End Sub
-
     Private Shared Function MakeTextBox(value As String) As TextBox
         Return New TextBox With {
-            .Font = Theme.Regular(11.0F),
+            .Font = Theme.Regular(10.5F),
             .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg,
+            .BackColor = CardBg,
             .ForeColor = Theme.N800,
             .Text = value
         }
@@ -1482,20 +1450,19 @@ Public Class AdminColorFormulasPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = box.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(FieldBg)
+                Using br As New SolidBrush(CardBg)
                     g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(If(focusedFlag, MintPrimary, FieldBorder), If(focusedFlag, 1.8F, 1.0F))
+                Using p As New Pen(If(focusedFlag, MintPrimary, FieldBorder), If(focusedFlag, 1.6F, 1.0F))
                     g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
                 End Using
-                ' Placeholder painted behind an empty box, so the input's .Text
-                ' stays truly empty (callers read .Text as the real value).
-                If placeholder <> "" AndAlso tb IsNot Nothing AndAlso tb.Text = "" AndAlso Not tb.Focused Then
-                    TextRenderer.DrawText(g, placeholder, tb.Font,
-                        New Rectangle(tb.Left, tb.Top - 1, box.Width - tb.Left - 6, tb.Height + 2),
-                        FaintText, TextFormatFlags.Left Or TextFormatFlags.VerticalCenter)
-                End If
             End Sub
+        ' Placeholder drawn on the empty input itself (a TextBox paints over
+        ' its parent), so the input's .Text stays truly empty - callers read
+        ' .Text as the real value.
+        If placeholder <> "" AndAlso tb IsNot Nothing Then
+            AddPlaceholder(tb, placeholder)
+        End If
         AddHandler input.Enter, Sub()
                                     focusedFlag = True
                                     box.Invalidate()
@@ -1509,15 +1476,35 @@ Public Class AdminColorFormulasPanelBuilder
         Return box
     End Function
 
-    Private Shared Function AddField(host As Control, labelText As String, input As Control) As FieldUI
-        Dim lbl As New Label With {
-            .Text = labelText,
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = SubText,
-            .AutoSize = True,
-            .BackColor = Theme.Clear
+    ' Sentence-case field label, as on AppTextBox and New Purchase Order.
+    Private Shared Function MakeFieldLabel(text As String) As Label
+        Return New Label With {
+            .Text = text, .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N700, .AutoSize = True, .BackColor = Theme.Clear
         }
-        Dim box As Panel = MakeFieldBox(input)
+    End Function
+
+    ' Grey hint text shown while an empty TextBox is not focused.
+    Private Shared Sub AddPlaceholder(tb As TextBox, hint As String)
+        Dim overlay As New Label With {
+            .Text = hint, .Font = tb.Font, .ForeColor = FaintText, .BackColor = tb.BackColor,
+            .AutoSize = False, .Dock = DockStyle.Fill, .Cursor = Cursors.IBeam,
+            .TextAlign = If(tb.Multiline, ContentAlignment.TopLeft, ContentAlignment.MiddleLeft),
+            .Padding = New Padding(0), .UseMnemonic = False
+        }
+        Dim sync As Action = Sub() overlay.Visible = (tb.Text = "" AndAlso Not tb.Focused)
+        AddHandler overlay.Click, Sub() tb.Focus()
+        AddHandler tb.TextChanged, Sub() sync()
+        AddHandler tb.Enter, Sub() sync()
+        AddHandler tb.Leave, Sub() sync()
+        tb.Controls.Add(overlay)
+        sync()
+    End Sub
+
+    Private Shared Function AddField(host As Control, labelText As String, input As Control,
+                                     Optional placeholder As String = "") As FieldUI
+        Dim lbl As Label = MakeFieldLabel(labelText)
+        Dim box As Panel = MakeFieldBox(input, placeholder)
         host.Controls.Add(lbl)
         host.Controls.Add(box)
         Return New FieldUI With {.Lbl = lbl, .Box = box, .Input = input}
@@ -1525,8 +1512,10 @@ Public Class AdminColorFormulasPanelBuilder
 
     Private Shared Sub PlaceField(f As FieldUI, x As Integer, y As Integer, w As Integer)
         f.Lbl.Location = New Point(x, y)
-        f.Box.Location = New Point(x, y + 20)
+        f.Box.Location = New Point(x, y + LABEL_GAP)
         f.Box.Size = New Size(w, FIELD_H)
+        ' A FilterFields-bound select keeps its value holder off-screen.
+        If f.Input Is Nothing Then Return
         f.Input.Location = New Point(14, (FIELD_H - f.Input.PreferredSize.Height) \ 2)
         f.Input.Width = Math.Max(40, w - 28)
     End Sub
