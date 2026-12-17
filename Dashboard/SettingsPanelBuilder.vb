@@ -337,7 +337,7 @@ Public Class SettingsPanelBuilder
                     ' The existing Store Settings screen, unchanged, inside the tab.
                     Dim inner As New Panel With {.Dock = DockStyle.Fill, .BackColor = MintBg}
                     _host.Controls.Add(inner)
-                    AdminStoreSettingsPanelBuilder.LoadStoreSettings(inner)
+                    AdminStoreSettingsPanelBuilder.LoadStoreSettings(inner, showTitle:=False)
                 End If
             Case SettingsTab.PayRequests : If IsAdmin Then BuildPayRequestsTab()
             Case SettingsTab.Backup : If CanBackUp Then BuildBackupTab()
@@ -406,29 +406,30 @@ Public Class SettingsPanelBuilder
         Dim scroll As Panel = NewScrollHost()
 
         ' ── Security card (added first: Dock=Top stacks in reverse) ─────────
-        Dim sec As Panel = NewCard("Password and security", 168)
+        Dim sec As Panel = NewCard("Password and security", BodyTop + 104, Icons.Lock,
+                                   "Only you can change your password.")
         Dim lockChip As Control = IconChip(Icons.Lock, Tone.Info, 40)
-        lockChip.Location = New Point(24, 56)
+        lockChip.Location = New Point(24, BodyTop)
         Dim secText As String = If(hasEmail AndAlso PasswordOtp.HasOtpTable(),
             "Two steps: your current password and email, then a 6-digit code sent to that email.",
             "Enter your current password, then choose a new one.")
         Dim lblSec As New Label With {
             .Text = secText, .Font = Theme.Regular(10), .ForeColor = SubText,
-            .AutoSize = True, .Location = New Point(78, 58), .BackColor = Theme.Clear
+            .AutoSize = True, .Location = New Point(78, BodyTop + 2), .BackColor = Theme.Clear
         }
         Dim lblPwWhen As New Label With {
             .Text = If(pwChanged = DateTime.MinValue, "No password change recorded yet",
                        "Password last changed " & pwChanged.ToString("MMM d, yyyy")),
             .Font = Theme.Regular(9), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(78, 80), .BackColor = Theme.Clear
+            .AutoSize = True, .Location = New Point(78, BodyTop + 24), .BackColor = Theme.Clear
         }
         Dim btnPw As AppButton = AppButton.Create("Change password", ButtonVariant.Primary, Icons.Lock,
             Sub() ChangePasswordModal.PromptVoluntary(Session.CurrentUserId, Session.CurrentFullName))
-        btnPw.Location = New Point(78, 110)
+        btnPw.Location = New Point(78, BodyTop + 54)
         sec.Controls.AddRange({lockChip, lblSec, lblPwWhen, btnPw})
 
         ' ── Details card: one tile per fact, each with its icon ─────────────
-        Dim details As Panel = NewCard("Account details", 200)
+        Dim details As Panel = NewCard("Account details", 200, Icons.Contact, "Who you are in the system.")
         Dim facts As New List(Of (glyph As String, label As String, value As String, warn As Boolean)) From {
             (Icons.Contact, "Full name", fullName, False),
             (Icons.People, "Username", username, False),
@@ -450,7 +451,7 @@ Public Class SettingsPanelBuilder
                 ' Two columns; the email tile spans both when it carries a warning.
                 Dim w As Integer = details.Width - 48
                 Dim colW As Integer = (w - 16) \ 2
-                Dim x As Integer = 24, y As Integer = 56, col As Integer = 0
+                Dim x As Integer = 24, y As Integer = BodyTop, col As Integer = 0
                 For i As Integer = 0 To tiles.Count - 1
                     Dim wide As Boolean = facts(i).warn
                     If wide AndAlso col = 1 Then
@@ -464,12 +465,12 @@ Public Class SettingsPanelBuilder
                         If col = 2 Then col = 0 : y += 64
                     End If
                 Next
-                Dim needH As Integer = If(col = 0, y, y + 64) + 8
+                Dim needH As Integer = If(col = 0, y, y + 64) + 10
                 If details.Height <> needH Then details.Height = needH
             End Sub
 
         ' ── Profile card: big avatar, name, @username, role, quick facts ────
-        Dim prof As New BufferedPanel With {.Dock = DockStyle.Top, .Height = 136, .BackColor = CardBg}
+        Dim prof As New BufferedPanel With {.Dock = DockStyle.Top, .Height = 136, .BackColor = MintBg}
         AddHandler prof.Paint,
             Sub(s, e)
                 PanelRenderer.Draw(CType(s, Panel), e, True)
@@ -527,12 +528,12 @@ Public Class SettingsPanelBuilder
     Private Shared Function MySignatureCard() As Panel
         Dim canSign As Boolean = SharedImages.HasTable()
         Dim isAcct As Boolean = ReportSignatories.IsAccountantReport()
-        Dim card As Panel = NewCard("My signature", 300)
+        Dim card As Panel = NewCard("My signature", 300, Icons.Edit, "Printed on the Prepared by line of reports you make.")
 
         Dim lblHint As New Label With {
             .Text = If(isAcct,
                        "Your reports name you in the Generated ... by line instead of a Prepared by line, so this signature is kept but not printed on them.",
-                       "Printed above your name on the Prepared by line of every report you make. Sign once; it is kept for next time."),
+                       "Sign once with the mouse or a pen; it is kept for next time and printed above your name."),
             .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = False, .BackColor = Theme.Clear}
         Dim pad As New SignaturePad With {.Height = 120, .Enabled = canSign}
         If Not canSign Then pad.Hint = "Signatures need database section 31"
@@ -584,7 +585,7 @@ Public Class SettingsPanelBuilder
                 Dim w As Integer = card.Width - 48
                 If w < 100 Then Return
                 Dim padW As Integer = Math.Min(480, w)
-                lblHint.SetBounds(24, 50, w, TextRenderer.MeasureText(lblHint.Text, lblHint.Font, New Size(w, 0),
+                lblHint.SetBounds(24, BodyTop - 4, w, TextRenderer.MeasureText(lblHint.Text, lblHint.Font, New Size(w, 0),
                                   TextFormatFlags.WordBreak).Height + 2)
                 Dim y As Integer = lblHint.Bottom + 8
                 btnClear.Location = New Point(24 + padW - btnClear.Width, y)
@@ -741,6 +742,7 @@ Public Class SettingsPanelBuilder
         ElseIf rows.Count = 0 Then
             Dim empty As Panel = PageKit.EmptyHost("Nothing recorded yet. Sign-ins, sales and changes you make show up here.",
                                                    Icons.History)
+            empty.Dock = DockStyle.None
             empty.Height = 220
             list.Controls.Add(empty)
         Else
@@ -877,8 +879,8 @@ Public Class SettingsPanelBuilder
                 "Your reason: " & r.Reason & "   -   " & r.RequestedAt.ToString("MMM d, yyyy  h:mm tt"),
                 third, StatusBadge(r.Status), Nothing))
         Next
-        Dim reqCard As Panel = ListCard("My Requests",
-            "What you asked for, and the administrator's answer.", reqRows, Nothing)
+        Dim reqCard As Panel = ListCard("My requests",
+            "What you asked for, and the administrator's answer.", reqRows, Nothing, Icons.Checklist)
 
         ' ── Methods ──
         Dim pendingRemoval As HashSet(Of Integer) = PaymentRequests.PendingRemovalIds()
@@ -892,11 +894,13 @@ Public Class SettingsPanelBuilder
             Dim btns As Button() = Nothing
             If canRequest Then
                 If pendingRemoval.Contains(m.MethodId) Then
-                    Dim waiting As Button = MakeButton("Removal requested", False, 160)
+                    Dim waiting As AppButton = MakeButton("Removal requested", False, 150)
+                    waiting.ButtonSize = AppButtonSize.Sm
                     waiting.Enabled = False
                     btns = {waiting}
                 Else
-                    Dim b As Button = MakeButton("Request Removal", False, 150, danger:=True)
+                    Dim b As AppButton = MakeButton("Request removal", False, 130, danger:=True)
+                    b.ButtonSize = AppButtonSize.Sm
                     AddHandler b.Click, Sub() RequestRemoval(meth)
                     btns = {b}
                 End If
@@ -905,13 +909,14 @@ Public Class SettingsPanelBuilder
         Next
         Dim btnNew As Button = Nothing
         If canRequest Then
-            btnNew = MakeButton("+  Request New Method", True, 190)
+            Dim nb As AppButton = AppButton.Create("Request new method", ButtonVariant.Primary, Icons.Add, Nothing, AppButtonSize.Sm)
+            btnNew = nb
             AddHandler btnNew.Click, Sub() RequestNewMethod()
         End If
-        Dim methodCard As Panel = ListCard("Payment Methods",
+        Dim methodCard As Panel = ListCard("Payment methods",
             If(canRequest, "What the till accepts. To add or remove one, send a request to the administrator.",
                            "What the till accepts. Only the administrator can add or change these."),
-            methodRows, btnNew)
+            methodRows, btnNew, Icons.Card)
 
         scroll.Controls.Add(Spacer())
         If canRequest Then
@@ -981,14 +986,17 @@ Public Class SettingsPanelBuilder
                 If(r.Status = "Rejected", r.RejectReason, r.Outcome),
                 StatusBadge(r.Status), Nothing))
         Next
-        Dim histCard As Panel = ListCard("Decided", "The last 50 requests you or another admin answered.", histRows, Nothing)
+        Dim histCard As Panel = ListCard("Decided", "The last 50 requests you or another admin answered.", histRows, Nothing,
+                                         Icons.History)
 
         Dim pendRows As New List(Of Control)
         If pending.Count = 0 Then pendRows.Add(EmptyRow("Nothing waiting. Cashiers' requests will appear here."))
         For Each r In pending
             Dim req As PaymentRequests.Request = r
-            Dim btnOk As Button = MakeButton("Approve", True, 100)
-            Dim btnNo As Button = MakeButton("Reject", False, 90, danger:=True)
+            Dim btnOk As AppButton = MakeButton("Approve", True, 90)
+            Dim btnNo As AppButton = MakeButton("Reject", False, 80, danger:=True)
+            btnOk.Glyph = Icons.Check : btnNo.Glyph = Icons.Close
+            btnOk.Width = btnOk.PreferredWidth() : btnNo.Width = btnNo.PreferredWidth()
             AddHandler btnOk.Click, Sub() ApproveRequest(req)
             AddHandler btnNo.Click, Sub() RejectRequest(req)
             Dim detail As String = "Asked by " & req.RequestedBy & "  -  " & req.RequestedAt.ToString("MMM d, yyyy  h:mm tt")
@@ -1000,7 +1008,8 @@ Public Class SettingsPanelBuilder
                                       StatusBadge("Pending"), {btnOk, btnNo}))
         Next
         Dim pendCard As Panel = ListCard("Waiting for you",
-            "Approve makes the change straight away. Reject needs a reason - the cashier sees it.", pendRows, Nothing)
+            "Approve makes the change straight away. Reject needs a reason - the cashier sees it.", pendRows, Nothing,
+            Icons.Bell)
 
         scroll.Controls.Add(Spacer())
         scroll.Controls.Add(histCard)
@@ -1060,8 +1069,10 @@ Public Class SettingsPanelBuilder
     '  restore (owner's revision, Dec 2026).
     ' =========================================================================
     Private Shared Sub BuildBackupTab()
-        Dim card As Panel = NewCard("Database Backup", 0)
-        Dim wrap As Panel = FillCardWrap(card, topBand:=206)
+        Dim card As Panel = NewCard("Database backup", 0, Icons.Sync,
+                                    "A full copy of the database you can restore later.")
+        Dim bt As Integer = BodyTop - 4
+        Dim wrap As Panel = FillCardWrap(card, topBand:=152)
 
         Dim lblInfo As New Label With {
             .Text = If(Backup.ToolsAvailable(),
@@ -1071,15 +1082,15 @@ Public Class SettingsPanelBuilder
                     "Restoring replaces ALL current data with the backup. A safety copy of the " &
                     "current data is made first." &
                     If(IsAdmin, "", " An Admin must approve it."),
-            .Font = Theme.Regular(9.5F), .ForeColor = SubText, .AutoSize = False,
-            .Location = New Point(24, 52), .Size = New Size(800, 44), .BackColor = Theme.Clear}
+            .Font = Theme.FontBody, .ForeColor = Theme.N600, .AutoSize = False,
+            .Location = New Point(24, bt), .Size = New Size(800, 44), .BackColor = Theme.Clear}
         Dim lblFolder As New Label With {
-            .Text = "Folder:  " & _backupFolder, .Font = Theme.Semibold(9.5F),
-            .ForeColor = MintDark, .AutoSize = False, .AutoEllipsis = True, .UseMnemonic = False,
-            .Location = New Point(24, 112), .Size = New Size(500, 22), .BackColor = Theme.Clear}
+            .Text = "Folder:  " & _backupFolder, .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N800, .AutoSize = False, .AutoEllipsis = True, .UseMnemonic = False,
+            .Location = New Point(24, bt + 60), .Size = New Size(500, 22), .BackColor = Theme.Clear}
         Tips.Set(lblFolder, _backupFolder)
 
-        Dim btnNow As AppButton = MakeButton("Back Up", True, 120)
+        Dim btnNow As AppButton = MakeButton("Back up now", True, 120)
         btnNow.Glyph = Icons.Save
         btnNow.Width = Math.Max(120, btnNow.PreferredWidth())
         Dim btnRestore As AppButton = MakeButton("Restore", False, 110)
@@ -1087,14 +1098,16 @@ Public Class SettingsPanelBuilder
         btnRestore.Width = Math.Max(110, btnRestore.PreferredWidth())
         btnRestore.Enabled = False
         Dim btnBrowse As AppButton = MakeButton("Browse...", False, 100)
-        btnBrowse.Glyph = Icons.Folder
+        btnBrowse.Glyph = Icons.Search
         btnBrowse.Width = Math.Max(100, btnBrowse.PreferredWidth())
         Tips.Set(btnBrowse, "Find a backup file in another folder or on a USB drive")
-        Dim btnFolder As AppButton = MakeButton("Change Folder", False, 130)
+        Dim btnFolder As AppButton = MakeButton("Change folder", False, 130)
+        btnFolder.Glyph = Icons.Folder
+        btnFolder.Width = Math.Max(130, btnFolder.PreferredWidth())
         btnFolder.Visible = IsAdmin
 
         Dim search As New AppTextBox With {
-            .Glyph = Icons.Search, .Placeholder = "Search name or date", .Width = 260, .Location = New Point(21, 154)}
+            .Glyph = Icons.Search, .Placeholder = "Search name or date", .Width = 260, .Location = New Point(21, bt + 102)}
         Dim lblPicked As New Label With {
             .Font = Theme.FontBody, .ForeColor = SubText, .AutoSize = False, .AutoEllipsis = True, .UseMnemonic = False,
             .TextAlign = ContentAlignment.MiddleRight, .Height = Theme.ControlH, .BackColor = Theme.Clear}
@@ -1102,7 +1115,13 @@ Public Class SettingsPanelBuilder
         Dim files As New FileTileView With {.Dock = DockStyle.Fill}
         files.SetEmptyText("No backups in this folder yet", "Press Back Up to make one, or Browse to find a file.")
 
-        card.Controls.AddRange({lblInfo, lblFolder, btnNow, btnRestore, btnBrowse, btnFolder, search, lblPicked, files})
+        OnCard({btnNow, btnRestore, btnBrowse, btnFolder})
+        ' On a white plate: AppTextBox paints its helper line in the colour of
+        ' the panel behind it, which is the page colour under a card.
+        Dim searchPlate As New Panel With {.BackColor = CardBg, .Location = search.Location, .Size = search.Size}
+        search.Location = Point.Empty
+        searchPlate.Controls.Add(search)
+        card.Controls.AddRange({lblInfo, lblFolder, btnNow, btnRestore, btnBrowse, btnFolder, searchPlate, lblPicked, files})
         files.BringToFront()
 
         AddHandler card.Resize,
@@ -1112,11 +1131,11 @@ Public Class SettingsPanelBuilder
                 For Each b As AppButton In {btnNow, btnRestore, btnBrowse, btnFolder}
                     If b Is btnFolder AndAlso Not IsAdmin Then Continue For
                     x -= b.Width
-                    b.Location = New Point(x, 106)
+                    b.Location = New Point(x, bt + 54)
                     x -= 8
                 Next
                 lblFolder.Width = Math.Max(120, x - 24)
-                lblPicked.Location = New Point(search.Right + 16, search.Top)
+                lblPicked.Location = New Point(searchPlate.Right + 16, searchPlate.Top)
                 lblPicked.Width = Math.Max(60, card.Width - 24 - lblPicked.Left)
             End Sub
 
@@ -1237,14 +1256,9 @@ Public Class SettingsPanelBuilder
     '  RECYCLE BIN (admin)
     ' =========================================================================
     Private Shared Sub BuildRecycleTab()
-        Dim card As Panel = NewCard("Recycle Bin", 0)
+        Dim card As Panel = NewCard("Recycle bin", 0, Icons.Delete,
+                                    "Everything deleted in the system lands here first. Restore puts it back.")
         Dim wrap As Panel = FillCardWrap(card)
-        Dim hint As New Label With {
-            .Text = "Everything deleted in the system lands here first. Restore puts it back.",
-            .Font = Theme.Regular(9.5F), .ForeColor = FaintText, .AutoSize = True,
-            .BackColor = Theme.Clear}
-        card.Controls.Add(hint)
-        AddHandler card.Resize, Sub() hint.Location = New Point(Math.Max(200, card.Width - hint.Width - 24), 22)
 
         Dim list As FlowLayoutPanel = NewRowList(card)
         If Not Archive.HasArchiveTable() Then
@@ -1262,11 +1276,20 @@ Public Class SettingsPanelBuilder
             Return
         End Try
 
-        If items.Count = 0 Then list.Controls.Add(EmptyRow("The Recycle Bin is empty."))
+        If items.Count = 0 Then
+            Dim empty As Panel = PageKit.EmptyHost("The Recycle Bin is empty. Deleted products, suppliers, users and more wait here until you restore or remove them.",
+                                                   Icons.Delete)
+            empty.Dock = DockStyle.None
+            empty.Height = 240
+            list.Controls.Add(empty)
+        End If
         For Each it In items
             Dim entry As Archive.Entry = it
-            Dim btnRestore As Button = MakeButton("Restore", True, 90)
-            Dim btnPurge As Button = MakeButton("Delete Forever", False, 120, danger:=True)
+            Dim btnRestore As AppButton = MakeButton("Restore", False, 90)
+            Dim btnPurge As AppButton = MakeButton("Delete forever", False, 120, danger:=True)
+            btnRestore.Glyph = Icons.History : btnPurge.Glyph = Icons.Delete
+            btnRestore.ButtonSize = AppButtonSize.Sm : btnPurge.ButtonSize = AppButtonSize.Sm
+            btnRestore.Width = btnRestore.PreferredWidth() : btnPurge.Width = btnPurge.PreferredWidth()
             AddHandler btnRestore.Click,
                 Sub()
                     Dim err As String = Archive.Restore(entry.ArchiveId)
@@ -1597,33 +1620,65 @@ Public Class SettingsPanelBuilder
         Return New Panel With {.Dock = DockStyle.Top, .Height = 16, .BackColor = MintBg}
     End Function
 
-    ' A white card with a title. height = 0 means the caller docks it to fill.
-    Private Shared Function NewCard(title As String, height As Integer) As Panel
-        Dim card As New BufferedPanel With {.BackColor = CardBg}
+    ' A card with the standard CardHeader (icon chip, title, subtitle). Its
+    ' body starts at BodyTop. height = 0 means the caller docks it to fill.
+    ' The header is placed, not docked, so a fill card's Padding can reserve
+    ' room under it for a list (FillCardWrap).
+    Private Shared Function NewCard(title As String, height As Integer,
+                                    Optional glyph As String = "", Optional subtitle As String = "",
+                                    Optional reserveRight As Integer = 0) As Panel
+        Dim card As New BufferedPanel With {.BackColor = MintBg}
         If height > 0 Then
             card.Dock = DockStyle.Top
             card.Height = height
         End If
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
-        card.Controls.Add(New Label With {
-            .Text = title, .Font = Theme.Semibold(13), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(24, 18), .BackColor = Theme.Clear})
+        Dim header As Panel = CardHeader.Create(title, If(glyph = "", Icons.Info, glyph), subtitle,
+                                                reserveRight:=reserveRight)
+        header.Dock = DockStyle.None
+        header.Name = "cardHeader"
+        Dim inset As Integer = PanelRenderer.ContentInset
+        AddHandler card.Resize,
+            Sub() header.SetBounds(inset, inset, Math.Max(10, card.Width - inset * 2), CardHeader.Height)
+        card.Controls.Add(header)
         Return card
     End Function
 
-    ' Places a fill-height card inside the page padding. topBand is how much of
-    ' the card sits above its row list.
-    Private Shared Function FillCardWrap(card As Panel, Optional topBand As Integer = 60) As Panel
+    ' Top of a NewCard's body, below its header.
+    Private Shared ReadOnly Property BodyTop As Integer
+        Get
+            Return PanelRenderer.ContentInset + CardHeader.Height + Theme.S4
+        End Get
+    End Property
+
+    ' Puts a control (a button) at the right end of a NewCard's header.
+    ' AppButtons in rows and headers sit on the white card surface, not on
+    ' the page colour of the panel behind it.
+    Private Shared Sub OnCard(buttons As IEnumerable(Of Button))
+        For Each b In buttons
+            Dim ab = TryCast(b, AppButton)
+            If ab IsNot Nothing Then ab.SurfaceColor = CardBg
+        Next
+    End Sub
+
+    Private Shared Sub AddHeaderAction(card As Panel, c As Control)
+        If TypeOf c Is AppButton Then CType(c, AppButton).SurfaceColor = CardBg
+        Dim header As Control = card.Controls("cardHeader")
+        header.Controls.Add(c)
+        AddHandler header.Resize,
+            Sub() c.Location = New Point(header.Width - c.Width - Theme.S4, (header.Height - c.Height) \ 2)
+    End Sub
+
+    ' Places a fill-height card inside the page padding. topBand is how much
+    ' room the card keeps between its header and its row list.
+    Private Shared Function FillCardWrap(card As Panel, Optional topBand As Integer = 0) As Panel
         Dim wrap As New Panel With {
             .Dock = DockStyle.Fill, .BackColor = MintBg,
             .Padding = New Padding(SIDE_PAD, 4, SIDE_PAD, SIDE_PAD)}
-        ' Changing Padding shifts the controls already inside the card (its
-        ' title) by the same amount, which pushed the title down behind the
-        ' list. Put it back where NewCard placed it.
-        Dim title As Label = card.Controls.OfType(Of Label)().FirstOrDefault()
+        Dim inset As Integer = PanelRenderer.ContentInset
         card.Dock = DockStyle.Fill
-        card.Padding = New Padding(12, topBand, 12, 12)
-        If title IsNot Nothing Then title.Location = New Point(24, 18)
+        card.Padding = New Padding(inset + Theme.S2, inset + CardHeader.Height + Theme.S2 + topBand,
+                                   inset + Theme.S2, inset + Theme.S2)
         wrap.Controls.Add(card)
         Return wrap
     End Function
@@ -1653,23 +1708,21 @@ Public Class SettingsPanelBuilder
 
     Private Shared Function EmptyRow(message As String) As Control
         Return New Label With {
-            .Text = message, .Font = Theme.Regular(10.5F), .ForeColor = FaintText,
-            .AutoSize = False, .Height = 60, .TextAlign = ContentAlignment.MiddleLeft,
-            .Padding = New Padding(14, 0, 0, 0), .BackColor = Theme.Clear}
+            .Text = message, .Font = Theme.FontBody, .ForeColor = Theme.N500,
+            .AutoSize = False, .Height = 56, .TextAlign = ContentAlignment.MiddleLeft,
+            .Padding = New Padding(14, 0, 0, 0), .BackColor = Theme.Clear, .UseMnemonic = False}
     End Function
 
     ' A Dock=Top card sized to its rows (no inner scrolling - the page scrolls).
+    ' The hint is the header's subtitle; headerButton sits at its right end.
     Private Shared Function ListCard(title As String, hint As String, rows As List(Of Control),
-                                     headerButton As Button) As Panel
+                                     headerButton As Button, Optional glyph As String = "") As Panel
         Dim rowsH As Integer = rows.Sum(Function(r) r.Height)
-        Dim card As Panel = NewCard(title, 62 + rowsH + 16)
-        Dim lblHint As New Label With {
-            .Text = hint, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
-            .AutoSize = True, .Location = New Point(26, 44), .BackColor = Theme.Clear}
-        card.Height += 18
-        card.Controls.Add(lblHint)
-        If headerButton IsNot Nothing Then card.Controls.Add(headerButton)
-        Dim y As Integer = 76
+        Dim top As Integer = PanelRenderer.ContentInset + CardHeader.Height + Theme.S2
+        Dim card As Panel = NewCard(title, top + rowsH + Theme.S4, glyph, hint,
+                                    If(headerButton Is Nothing, 0, headerButton.Width + Theme.S4))
+        If headerButton IsNot Nothing Then AddHeaderAction(card, headerButton)
+        Dim y As Integer = top
         For Each r In rows
             r.Location = New Point(12, y)
             card.Controls.Add(r)
@@ -1680,7 +1733,6 @@ Public Class SettingsPanelBuilder
                 For Each r In rows
                     r.Width = card.Width - 24
                 Next
-                If headerButton IsNot Nothing Then headerButton.Location = New Point(card.Width - headerButton.Width - 24, 18)
             End Sub
         Return card
     End Function
@@ -1697,19 +1749,22 @@ Public Class SettingsPanelBuilder
                 End Using
             End Sub
         Dim lblTitle As New Label With {
-            .Text = title, .Font = Theme.Bold(11), .ForeColor = MintDark,
-            .AutoSize = True, .Location = New Point(14, 8), .BackColor = Theme.Clear, .UseMnemonic = False}
+            .Text = title, .Font = Theme.FontBodyStrong, .ForeColor = Theme.N900,
+            .AutoSize = True, .Location = New Point(14, 10), .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim l2 As New Label With {
-            .Text = line2, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+            .Text = line2, .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 33),
             .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim l3 As New Label With {
-            .Text = line3, .Font = Theme.Regular(9.5F), .ForeColor = SubText,
+            .Text = line3, .Font = Theme.FontSmall, .ForeColor = Theme.N700,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 54),
             .BackColor = Theme.Clear, .UseMnemonic = False}
         p.Controls.AddRange({lblTitle, l2, l3})
         If badge IsNot Nothing Then p.Controls.Add(badge)
-        If buttons IsNot Nothing Then p.Controls.AddRange(buttons)
+        If buttons IsNot Nothing Then
+            p.Controls.AddRange(buttons)
+            OnCard(buttons)
+        End If
         Dim tips As New ToolTip()
         tips.SetToolTip(l2, line2)
         tips.SetToolTip(l3, line3)
@@ -1740,15 +1795,18 @@ Public Class SettingsPanelBuilder
                 End Using
             End Sub
         Dim lblTitle As New Label With {
-            .Text = title, .Font = Theme.Bold(11), .ForeColor = MintDark,
-            .AutoSize = False, .AutoEllipsis = True, .Height = 22, .Location = New Point(14, 9),
+            .Text = title, .Font = Theme.FontBodyStrong, .ForeColor = Theme.N900,
+            .AutoSize = False, .AutoEllipsis = True, .Height = 22, .Location = New Point(14, 10),
             .BackColor = Theme.Clear, .UseMnemonic = False}
         Dim lblSub As New Label With {
-            .Text = subLine, .Font = Theme.Regular(9.5F), .ForeColor = FaintText,
+            .Text = subLine, .Font = Theme.FontSmall, .ForeColor = Theme.N500,
             .AutoSize = False, .AutoEllipsis = True, .Height = 20, .Location = New Point(14, 32),
             .BackColor = Theme.Clear, .UseMnemonic = False}
         p.Controls.AddRange({lblTitle, lblSub})
-        If buttons IsNot Nothing Then p.Controls.AddRange(buttons)
+        If buttons IsNot Nothing Then
+            p.Controls.AddRange(buttons)
+            OnCard(buttons)
+        End If
         AddHandler p.Resize,
             Sub()
                 Dim x As Integer = p.Width - 14

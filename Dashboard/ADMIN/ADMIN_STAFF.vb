@@ -180,7 +180,7 @@ Public Class ADMIN_STAFF
         SetActive(storeSettings)
         MainContainer.SuspendLayout()
         ScreenHost.Clear(MainContainer)
-        AdminStoreSettingsPanelBuilder.LoadStoreSettings(MainContainer)
+        AdminStoreSettingsPanelBuilder.LoadStoreSettings(MainContainer, showTitle:=True)
         MainContainer.ResumeLayout()
         MainContainer.Refresh()
     End Sub

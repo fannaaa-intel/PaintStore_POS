@@ -45,6 +45,9 @@ Public Class SignaturePad
         Size = New Size(360, 130)
     End Sub
 
+    ''' <summary>The colour around the pad's rounded corners.</summary>
+    Public Property SurfaceColor As Color = Theme.N0
+
     ''' <summary>The hint shown while the pad is empty.</summary>
     Public Property Hint As String = "Sign here with the mouse or a pen"
 
@@ -191,9 +194,9 @@ Public Class SignaturePad
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias
-        Dim parentBg As Color = If(Parent IsNot Nothing, Parent.BackColor, Theme.N0)
-        If parentBg.A < 255 Then parentBg = Theme.N0
-        g.Clear(parentBg)
+        ' The card colour behind the rounded corners (cards paint their white
+        ' surface over a page-coloured panel, so the parent's colour is wrong).
+        g.Clear(SurfaceColor)
         Dim rc As Rectangle = ClientRectangle : rc.Inflate(-1, -1)
         Using br As New SolidBrush(Theme.N0)
             g.FillRoundedRectangle(br, rc, Theme.RadiusMd)

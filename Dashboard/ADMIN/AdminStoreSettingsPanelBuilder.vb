@@ -28,12 +28,12 @@ Public Class AdminStoreSettingsPanelBuilder
     Private Shared ReadOnly RowDivider As Color = Theme.RowDivider
     Private Shared ReadOnly RowHover As Color = Theme.RowHover
     Private Shared ReadOnly AccentRed As Color = Theme.Danger
-    Private Shared ReadOnly FieldBg As Color = Theme.PageBg
     Private Shared ReadOnly FieldBorder As Color = Theme.BorderMuted
 
     Private Const SIDE_PAD As Integer = 24
     Private Const FIELD_H As Integer = 44
-    Private Const BLOCK_H As Integer = 20 + FIELD_H + 14
+    Private Const LABEL_GAP As Integer = 22               ' label top to field top
+    Private Const BLOCK_H As Integer = LABEL_GAP + FIELD_H + 16
     Private Const PM_ROW_H As Integer = 56
     Private Const PAD_TOP As Integer = 4
     Private Const PAD_BOTTOM As Integer = 12
@@ -69,7 +69,13 @@ Public Class AdminStoreSettingsPanelBuilder
     ' =========================================================================
     '  ENTRY POINT
     ' =========================================================================
-    Public Shared Sub LoadStoreSettings(container As Panel)
+    ' Inside Settings > Store & Payments the tab strip already names the page,
+    ' so the big title is left off. Nothing = keep the last choice (the
+    ' reloads after a save call this without it).
+    Private Shared _showTitle As Boolean = True
+
+    Public Shared Sub LoadStoreSettings(container As Panel, Optional showTitle As Boolean? = Nothing)
+        If showTitle.HasValue Then _showTitle = showTitle.Value
         _container = container
         LoadSettingsRow()
         LoadMethods()
@@ -169,11 +175,14 @@ Public Class AdminStoreSettingsPanelBuilder
         host.Controls.Add(Spacer())
         host.Controls.Add(BuildInfoCard())
 
-        Dim topRegion As Panel = BuildTopRegion()
-        topRegion.Dock = DockStyle.Top
-
         _container.Controls.Add(host)
-        _container.Controls.Add(topRegion)
+        If _showTitle Then
+            Dim topRegion As Panel = BuildTopRegion()
+            topRegion.Dock = DockStyle.Top
+            _container.Controls.Add(topRegion)
+        Else
+            host.Padding = New Padding(SIDE_PAD, 4, SIDE_PAD, SIDE_PAD)
+        End If
         _container.ResumeLayout()
     End Sub
 
@@ -208,24 +217,13 @@ Public Class AdminStoreSettingsPanelBuilder
         Return region
     End Function
 
-    Private Shared Sub PaintPillButton(s As Object, e As PaintEventArgs)
-        Dim bb = CType(s, Button)
-        Dim g = e.Graphics
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-        Using br As New SolidBrush(bb.BackColor)
-            g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-        End Using
-        TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-            TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-    End Sub
-
     ' =========================================================================
     '  SECTION A — STORE INFO + TAX
     ' =========================================================================
     Private Shared Function BuildInfoCard() As Panel
-        ' header 56 + 4 field rows + save row 60 + bottom pad
-        Dim cardH As Integer = 56 + BLOCK_H * 4 + 60 + 8
+        ' header + 4 field rows + save row + bottom pad
+        Dim topY As Integer = PanelRenderer.ContentInset + CardHeader.Height + Theme.S4
+        Dim cardH As Integer = topY + BLOCK_H * 4 + 56 + Theme.S2
 
         Dim wrap As New Panel With {
             .Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg
@@ -234,14 +232,8 @@ Public Class AdminStoreSettingsPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        card.Controls.Add(New Label With {
-            .Text = "Store Information & Tax", .UseMnemonic = False,
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(24, 18),
-            .BackColor = Theme.Clear
-        })
+        card.Controls.Add(CardHeader.Create("Store information and tax", Icons.Home,
+                                            "Printed on every receipt and report; the VAT rate applies to new sales."))
 
         _txtName = MakeTextBox(_sName)
         _txtTagline = MakeTextBox(_sTagline)
@@ -259,8 +251,8 @@ Public Class AdminStoreSettingsPanelBuilder
 
         _chkVatIncl = New CheckBox With {
             .Text = "Prices already include VAT",
-            .Font = Theme.Regular(10),
-            .ForeColor = SubText,
+            .Font = Theme.FontBody,
+            .ForeColor = Theme.N800,
             .AutoSize = True,
             .Checked = _sVatIncl,
             .BackColor = Theme.Clear,
@@ -270,8 +262,8 @@ Public Class AdminStoreSettingsPanelBuilder
 
         Dim lblVatHint As New Label With {
             .Text = "",
-            .Font = Theme.Regular(9),
-            .ForeColor = FaintText,
+            .Font = Theme.FontSmall,
+            .ForeColor = Theme.N500,
             .AutoSize = True,
             .BackColor = Theme.Clear
         }
@@ -295,19 +287,19 @@ Public Class AdminStoreSettingsPanelBuilder
         AddHandler _chkVatIncl.CheckedChanged, Sub() refreshHint()
         refreshHint()
 
-        Dim btnSave As Button = MakePrimaryButton("Save Settings", 140)
+        Dim btnSave As AppButton = AppButton.Create("Save settings", ButtonVariant.Primary, Icons.Save)
         AddHandler btnSave.Click, Sub() SaveSettings()
         card.Controls.Add(btnSave)
 
         AddHandler card.Resize,
             Sub()
-                Dim pad As Integer = 24
-                Dim gap As Integer = 16
+                Dim pad As Integer = PanelRenderer.ContentInset + Theme.S5
+                Dim gap As Integer = Theme.S4
                 Dim fullW As Integer = Math.Max(120, card.Width - pad * 2)
                 Dim colW As Integer = Math.Max(100, (fullW - gap) \ 2)
                 Dim rightX As Integer = pad + colW + gap
 
-                Dim y As Integer = 56
+                Dim y As Integer = topY
                 PlaceField(fName, pad, y, colW)
                 PlaceField(fTagline, rightX, y, colW)
                 y += BLOCK_H
@@ -318,13 +310,13 @@ Public Class AdminStoreSettingsPanelBuilder
                 y += BLOCK_H
                 PlaceField(fVat, pad, y, colW)
                 _chkVatIncl.Left = rightX
-                _chkVatIncl.Top = y + 20 + (FIELD_H - _chkVatIncl.Height) \ 2
+                _chkVatIncl.Top = y + LABEL_GAP + (FIELD_H - _chkVatIncl.Height) \ 2 - 8
                 lblVatHint.Left = rightX
                 lblVatHint.Top = _chkVatIncl.Bottom + 4
                 y += BLOCK_H
 
                 btnSave.Left = card.Width - pad - btnSave.Width
-                btnSave.Top = y + 4
+                btnSave.Top = y
             End Sub
 
         wrap.Controls.Add(card)
@@ -415,7 +407,7 @@ Public Class AdminStoreSettingsPanelBuilder
     ' =========================================================================
     Private Shared Function BuildPaymentCard() As Panel
         Dim contentH As Integer = If(_methods.Count = 0, 80, _methods.Count * PM_ROW_H)
-        Dim cardH As Integer = 64 + PAD_TOP + contentH + PAD_BOTTOM + 8
+        Dim cardH As Integer = CardHeader.Height + PanelRenderer.ContentInset * 2 + PAD_TOP + contentH + PAD_BOTTOM + 8
 
         Dim wrap As New Panel With {
             .Dock = DockStyle.Top, .Height = cardH, .BackColor = MintBg
@@ -424,31 +416,16 @@ Public Class AdminStoreSettingsPanelBuilder
         Dim card As New BufferedPanel With {.Dock = DockStyle.Fill, .BackColor = MintBg, .Padding = New Padding(PanelRenderer.ContentInset)}
         AddHandler card.Paint, Sub(s, e) PanelRenderer.Draw(CType(s, Panel), e, True)
 
-        Dim header As New Panel With {
-            .Dock = DockStyle.Top, .Height = 64, .BackColor = Theme.Clear
-        }
-        header.Controls.Add(New Label With {
-            .Text = "Payment Methods",
-            .Font = Theme.Semibold(13),
-            .ForeColor = MintDark,
-            .AutoSize = True,
-            .Location = New Point(24, 20),
-            .BackColor = Theme.Clear
-        })
-        AddHandler header.Paint,
-            Sub(s, e)
-                Using pen As New Pen(RowDivider, 1)
-                    e.Graphics.DrawLine(pen, 22, header.Height - 1, header.Width - 22, header.Height - 1)
-                End Using
-            End Sub
-
-        Dim btnAdd As Button = MakePrimaryButton("+  Add Method", 130)
+        Dim btnAdd As AppButton = AppButton.Create("Add method", ButtonVariant.Secondary, Icons.Add, Nothing, AppButtonSize.Sm)
+        Dim header As Panel = CardHeader.Create("Payment methods", Icons.Card,
+                                                "What the till accepts. Cashiers can ask for changes from their Settings.",
+                                                reserveRight:=btnAdd.Width + Theme.S4)
         btnAdd.Anchor = AnchorStyles.Top Or AnchorStyles.Right
         AddHandler btnAdd.Click, Sub() AddMethod()
         header.Controls.Add(btnAdd)
         AddHandler header.Resize,
             Sub()
-                btnAdd.Left = header.Width - btnAdd.Width - 24
+                btnAdd.Left = header.Width - btnAdd.Width - Theme.S4
                 btnAdd.Top = (header.Height - btnAdd.Height) \ 2
             End Sub
 
@@ -465,9 +442,9 @@ Public Class AdminStoreSettingsPanelBuilder
 
         If _methods.Count = 0 Then
             list.Controls.Add(New Label With {
-                .Text = "No payment methods defined.",
-                .Font = Theme.Regular(10.5F),
-                .ForeColor = FaintText,
+                .Text = "No payment methods yet. Use Add method to set up the till.",
+                .Font = Theme.FontBody,
+                .ForeColor = Theme.N500,
                 .AutoSize = True,
                 .Location = New Point(24, 26),
                 .BackColor = Theme.Clear
@@ -519,9 +496,9 @@ Public Class AdminStoreSettingsPanelBuilder
             End Sub
 
         Dim lblName As New Label With {
-            .Text = If(m.Name = "", "—", m.Name),
-            .Font = Theme.Bold(11),
-            .ForeColor = MintDark,
+            .Text = If(m.Name = "", "-", m.Name), .UseMnemonic = False,
+            .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N900,
             .AutoSize = True, .BackColor = Theme.Clear
         }
         ' A sub-line under the name showing what the method IS: its type, and
@@ -529,17 +506,17 @@ Public Class AdminStoreSettingsPanelBuilder
         ' into something an admin can read at a glance.
         Dim typeLabel As String = PaymentMethods.TypeDescription(m.Type)
         Dim subLine As String = typeLabel
-        If Not m.IsActive Then subLine &= "   -   HIDDEN"
-        If Not String.IsNullOrWhiteSpace(m.Note) Then subLine &= "   -   " & m.Note.Trim()
+        If Not m.IsActive Then subLine &= "  " & ChrW(183) & "  hidden from the till"
+        If Not String.IsNullOrWhiteSpace(m.Note) Then subLine &= "  " & ChrW(183) & "  " & m.Note.Trim()
         Dim lblId As New Label With {
-            .Text = subLine,
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = If(m.IsActive, FaintText, AccentRed),
+            .Text = subLine, .UseMnemonic = False,
+            .Font = Theme.FontSmall,
+            .ForeColor = If(m.IsActive, Theme.N500, Theme.DangerText),
             .AutoSize = True, .BackColor = Theme.Clear
         }
 
-        Dim btnRename As Button = MakeActionButton("Edit", Theme.N200, MintDark)
-        Dim btnRemove As Button = MakeActionButton("Remove", Theme.DangerBg, AccentRed)
+        Dim btnRename As AppButton = AppButton.Create("Edit", ButtonVariant.Secondary, Icons.Edit, Nothing, AppButtonSize.Sm)
+        Dim btnRemove As AppButton = AppButton.Create("Remove", ButtonVariant.Secondary, Icons.Delete, Nothing, AppButtonSize.Sm)
         AddHandler btnRename.Click, Sub() RenameMethod(m)
         AddHandler btnRemove.Click, Sub() RemoveMethod(m)
 
@@ -555,7 +532,7 @@ Public Class AdminStoreSettingsPanelBuilder
                 lblId.Left = 22 : lblId.Top = lblName.Bottom + 2
                 btnRemove.Left = p.Width - btnRemove.Width - 16
                 btnRemove.Top = (height - btnRemove.Height) \ 2
-                btnRename.Left = btnRemove.Left - btnRename.Width - 6
+                btnRename.Left = btnRemove.Left - btnRename.Width - 8
                 btnRename.Top = btnRemove.Top
             End Sub
 
@@ -796,9 +773,9 @@ Public Class AdminStoreSettingsPanelBuilder
 
     Private Shared Function MakeTextBox(value As String) As TextBox
         Return New TextBox With {
-            .Font = Theme.Regular(11.0F),
+            .Font = Theme.Regular(10.5F),
             .BorderStyle = BorderStyle.None,
-            .BackColor = FieldBg,
+            .BackColor = CardBg,
             .ForeColor = Theme.N800,
             .Text = value
         }
@@ -807,8 +784,8 @@ Public Class AdminStoreSettingsPanelBuilder
     Private Shared Function AddField(host As Control, labelText As String, input As Control) As FieldUI
         Dim lbl As New Label With {
             .Text = labelText,
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = SubText,
+            .Font = Theme.FontBodyStrong,
+            .ForeColor = Theme.N700,
             .AutoSize = True,
             .BackColor = Theme.Clear
         }
@@ -820,10 +797,10 @@ Public Class AdminStoreSettingsPanelBuilder
                 Dim g = e.Graphics
                 g.SmoothingMode = SmoothingMode.AntiAlias
                 Dim rect = box.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(FieldBg)
+                Using br As New SolidBrush(CardBg)
                     g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
                 End Using
-                Using p As New Pen(If(focused, MintPrimary, FieldBorder), If(focused, 1.8F, 1.0F))
+                Using p As New Pen(If(focused, MintPrimary, FieldBorder), If(focused, 1.6F, 1.0F))
                     g.DrawRoundedRectangle(p, rect, Theme.RadiusMd)
                 End Using
             End Sub
@@ -844,52 +821,12 @@ Public Class AdminStoreSettingsPanelBuilder
 
     Private Shared Sub PlaceField(f As FieldUI, x As Integer, y As Integer, w As Integer)
         f.Lbl.Location = New Point(x, y)
-        f.Box.Location = New Point(x, y + 20)
+        f.Box.Location = New Point(x, y + LABEL_GAP)
         f.Box.Size = New Size(w, FIELD_H)
         f.Input.Location = New Point(14, (FIELD_H - f.Input.PreferredSize.Height) \ 2)
         f.Input.Width = Math.Max(40, w - 28)
     End Sub
 
-    Private Shared Function MakePrimaryButton(text As String, width As Integer) As Button
-        Dim b As New Button With {
-            .Text = text,
-            .Size = New Size(width, 38),
-            .FlatStyle = FlatStyle.Flat,
-            .Font = Theme.Semibold(9.5F),
-            .Cursor = Cursors.Hand,
-            .BackColor = MintPrimary,
-            .ForeColor = Theme.White
-        }
-        b.FlatAppearance.BorderSize = 0
-        AddHandler b.Paint,
-            Sub(s, e)
-                Dim bb = CType(s, Button)
-                Dim g = e.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using bg As New SolidBrush(CardBg)
-                    g.FillBackground(bg, bb.ClientRectangle)
-                End Using
-                Dim rect = bb.ClientRectangle : rect.Inflate(-1, -1)
-                Using br As New SolidBrush(bb.BackColor)
-                    g.FillRoundedRectangle(br, rect, Theme.RadiusMd)
-                End Using
-                TextRenderer.DrawText(g, bb.Text, bb.Font, bb.ClientRectangle, bb.ForeColor,
-                    TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
-            End Sub
-        AddHandler b.MouseEnter, Sub()
-                                     Motion.FadeBack(b, MintDark)
-                                     b.Invalidate()
-                                 End Sub
-        AddHandler b.MouseLeave, Sub()
-                                     Motion.FadeBack(b, MintPrimary)
-                                     b.Invalidate()
-                                 End Sub
-        Return b
-    End Function
-
-    Private Shared Function MakeActionButton(text As String, backClr As Color, foreClr As Color) As Button
-        Return PageKit.ActionButton(text, backClr)
-    End Function
     Private Shared Sub PropagateHover(row As Panel)
         AddHandler row.MouseEnter, Sub() SetRowHover(row, True)
         AddHandler row.MouseLeave, Sub() SetRowHover(row, False)
