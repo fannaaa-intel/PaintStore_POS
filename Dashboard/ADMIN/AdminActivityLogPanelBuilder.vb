@@ -1149,6 +1149,7 @@ Public Class AdminActivityLogPanelBuilder
             Case "SETTINGS_UPDATE" : Return "Updated store settings"
             Case "REPORT_EXPORT" : Return "Exported report"
             Case "SIGNATORIES_UPDATE" : Return "Updated report signatories"
+            Case "SIGNATURE_UPDATE" : Return "Updated own signature"
             Case "BACKUP_CREATE" : Return "Backed up database"
             Case "BACKUP_RESTORE" : Return "Restored database from backup"
             Case "ARCHIVE_RESTORE" : Return "Restored from Recycle Bin"

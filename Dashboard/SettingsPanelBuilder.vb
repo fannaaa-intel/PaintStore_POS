@@ -509,14 +509,96 @@ Public Class SettingsPanelBuilder
                 Next
             End Sub
 
+        Dim sigCard As Panel = MySignatureCard()
+
         scroll.Controls.Add(Spacer())
         scroll.Controls.Add(sec)
+        scroll.Controls.Add(Spacer())
+        scroll.Controls.Add(sigCard)
         scroll.Controls.Add(Spacer())
         scroll.Controls.Add(details)
         scroll.Controls.Add(Spacer())
         scroll.Controls.Add(prof)
         _host.Controls.Add(scroll)
     End Sub
+
+    ' "My signature": the user's own signature, printed on the Prepared by line
+    ' of the reports they make (ReportSignatories.UserSigKey).
+    Private Shared Function MySignatureCard() As Panel
+        Dim canSign As Boolean = SharedImages.HasTable()
+        Dim isAcct As Boolean = ReportSignatories.IsAccountantReport()
+        Dim card As Panel = NewCard("My signature", 300)
+
+        Dim lblHint As New Label With {
+            .Text = If(isAcct,
+                       "Your reports name you in the Generated ... by line instead of a Prepared by line, so this signature is kept but not printed on them.",
+                       "Printed above your name on the Prepared by line of every report you make. Sign once; it is kept for next time."),
+            .Font = Theme.Regular(10), .ForeColor = SubText, .AutoSize = False, .BackColor = Theme.Clear}
+        Dim pad As New SignaturePad With {.Height = 120, .Enabled = canSign}
+        If Not canSign Then pad.Hint = "Signatures need database section 31"
+        pad.LoadPng(ReportSignatories.LoadSignature(ReportSignatories.UserSigKey(Session.CurrentUserId)))
+
+        Dim btnUndo = AppButton.Create("Undo", ButtonVariant.Ghost, Icons.Back, Nothing, AppButtonSize.Sm)
+        Dim btnClear = AppButton.Create("Clear", ButtonVariant.Ghost, Icons.Delete, Nothing, AppButtonSize.Sm)
+        btnUndo.SurfaceColor = CardBg : btnClear.SurfaceColor = CardBg
+        Dim btnSave As AppButton = AppButton.Create("Save signature", ButtonVariant.Primary, Icons.Save)
+        btnSave.Enabled = False
+        Dim lblState As New Label With {
+            .Font = Theme.FontSmall, .AutoSize = True, .BackColor = Theme.Clear,
+            .ForeColor = If(canSign, Theme.N500, Theme.WarningText),
+            .Text = If(Not canSign, "Run migrations.sql section 31 in phpMyAdmin to turn signatures on.",
+                    If(pad.HasInk, "Saved signature shown - sign over it or clear it to change it.", "No signature yet"))}
+
+        Dim sync As Action =
+            Sub()
+                btnUndo.Enabled = canSign AndAlso pad.CanUndo
+                btnClear.Enabled = canSign AndAlso pad.HasInk
+            End Sub
+        sync()
+        AddHandler btnUndo.Click, Sub() pad.Undo()
+        AddHandler btnClear.Click, Sub() pad.Clear()
+        AddHandler pad.Changed,
+            Sub()
+                sync()
+                If Not canSign Then Return
+                btnSave.Enabled = True
+                lblState.ForeColor = Theme.N500
+                lblState.Text = If(pad.HasInk, "Unsaved changes", "Cleared - save to remove your signature")
+            End Sub
+        AddHandler btnSave.Click,
+            Sub()
+                Dim err As String = ReportSignatories.SaveMySignature(pad.ToPng())
+                If err <> "" Then
+                    AppModal.Show(err, "My Signature", MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    Return
+                End If
+                btnSave.Enabled = False
+                lblState.Text = If(pad.HasInk, "Saved", "Signature removed")
+                Toast.ShowToast(card, If(pad.HasInk, "Signature saved. Your reports will carry it.",
+                                                     "Signature removed."), Tone.Success)
+            End Sub
+
+        card.Controls.AddRange({lblHint, btnUndo, btnClear, pad, btnSave, lblState})
+        AddHandler card.Resize,
+            Sub()
+                Dim w As Integer = card.Width - 48
+                If w < 100 Then Return
+                Dim padW As Integer = Math.Min(480, w)
+                lblHint.SetBounds(24, 50, w, TextRenderer.MeasureText(lblHint.Text, lblHint.Font, New Size(w, 0),
+                                  TextFormatFlags.WordBreak).Height + 2)
+                Dim y As Integer = lblHint.Bottom + 8
+                btnClear.Location = New Point(24 + padW - btnClear.Width, y)
+                btnUndo.Location = New Point(btnClear.Left - 4 - btnUndo.Width, y)
+                y = btnClear.Bottom + 4
+                pad.SetBounds(24, y, padW, pad.Height)
+                y = pad.Bottom + 14
+                btnSave.Location = New Point(24, y)
+                lblState.Location = New Point(btnSave.Right + 14, y + (btnSave.Height - lblState.Height) \ 2)
+                Dim needH As Integer = btnSave.Bottom + 22
+                If card.Height <> needH Then card.Height = needH
+            End Sub
+        Return card
+    End Function
 
     ' A rounded square with one icon in a tone's colours.
     Private Shared Function IconChip(glyph As String, tone As Tone, size As Integer) As Control
@@ -1224,6 +1306,7 @@ Public Class SettingsPanelBuilder
         Dim canSign As Boolean = ready AndAlso SharedImages.HasTable()
         Dim s As ReportSignatories.Settings = ReportSignatories.Load()
         Dim isAcct As Boolean = ReportSignatories.IsAccountantReport()
+        Dim myPng As Byte() = ReportSignatories.LoadSignature(ReportSignatories.UserSigKey(Session.CurrentUserId))
 
         ' ── Signers card ────────────────────────────────────────────────────
         Dim card As BufferedPanel = ModernCard()
@@ -1238,8 +1321,8 @@ Public Class SettingsPanelBuilder
             .Font = Theme.FontBody, .ForeColor = Theme.N600, .AutoSize = False, .BackColor = Theme.Clear}
         Dim prepared As Control = InfoStrip(Icons.Contact,
             If(isAcct, "Prepared by is left off your reports: your name prints in the Generated ... by line at the foot of each page.",
-               "Prepared by is filled in automatically: " & Session.CurrentFullName & " (" &
-               ReportSignatories.PositionTitle(Session.CurrentRole) & "), or whoever is signed in when the report is made."))
+               "Prepared by is whoever makes the report, with the signature from their My Account tab: now " &
+               Session.CurrentFullName & " (" & ReportSignatories.PositionTitle(Session.CurrentRole) & ")."))
 
         Dim secChecked = SignerSection("Verified by", "Not printed on Inventory reports.", s.CheckedName, s.CheckedPosition,
                                        "e.g. Accountant", s.CheckedSignature, ready, canSign)
@@ -1267,7 +1350,8 @@ Public Class SettingsPanelBuilder
                 Dim signers As New List(Of ReportSignatories.Signer)
                 If Not isAcct Then
                     signers.Add(New ReportSignatories.Signer With {.Caption = "Prepared by",
-                        .Name = If(Session.CurrentFullName, ""), .Position = ReportSignatories.PositionTitle(Session.CurrentRole)})
+                        .Name = If(Session.CurrentFullName, ""), .Position = ReportSignatories.PositionTitle(Session.CurrentRole),
+                        .Signature = ReportSignatories.ToImage(myPng)})
                 End If
                 signers.Add(secChecked.Current("Verified by"))
                 signers.Add(secApproved.Current("Approved by"))

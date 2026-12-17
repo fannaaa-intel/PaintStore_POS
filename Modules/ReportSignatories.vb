@@ -32,6 +32,34 @@ Public Module ReportSignatories
     Public Const SigKeyChecked As String = "signatures/verified_by.png"
     Public Const SigKeyApproved As String = "signatures/approved_by.png"
 
+    ' Each user's own signature (Settings > My Account), printed on the
+    ' Prepared by line of the reports they make.
+    Public Function UserSigKey(userId As Integer) As String
+        Return "signatures/user_" & userId & ".png"
+    End Function
+
+    ''' <summary>
+    ''' Saves (png) or removes (Nothing) the signed-in user's own signature.
+    ''' Returns "" on success, otherwise the reason.
+    ''' </summary>
+    Public Function SaveMySignature(png As Byte()) As String
+        If Session.CurrentUserId <= 0 Then Return "Sign in first."
+        If Not SharedImages.HasTable() Then
+            Return "Signatures are not set up in the database yet. Run migrations.sql section 31 in phpMyAdmin first."
+        End If
+        Try
+            Using conn = Db.GetConnection()
+                conn.Open()
+                SaveSignature(conn, UserSigKey(Session.CurrentUserId), png)
+            End Using
+            ActivityLog.Record("SIGNATURE_UPDATE", "users", Session.CurrentUserId,
+                               If(png Is Nothing, "Removed own signature", "Saved own signature"))
+            Return ""
+        Catch ex As Exception
+            Return "Could not save your signature: " & ErrorLog.ForUser(ex)
+        End Try
+    End Function
+
     Public Class Settings
         Public CheckedName As String = ""
         Public CheckedPosition As String = ""
@@ -197,7 +225,8 @@ Public Module ReportSignatories
         Dim list As New List(Of Signer)
         If Not IsAccountantReport() Then
             list.Add(New Signer With {.Caption = "Prepared by", .Name = If(Session.CurrentFullName, ""),
-                                      .Position = PositionTitle(Session.CurrentRole)})
+                                      .Position = PositionTitle(Session.CurrentRole),
+                                      .Signature = ToImage(LoadSignature(UserSigKey(Session.CurrentUserId)))})
         End If
         ' Stored as "checked" (sig_checked_*); printed as Verified by.
         If includeChecked Then

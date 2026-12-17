@@ -532,7 +532,9 @@ Public Class AdminColorFormulasPanelBuilder
                 btnNew.Left = titleBar.Width - btnNew.Width - SIDE_PAD
                 btnNew.Top = (titleBar.Height - btnNew.Height) \ 2
                 search.Left = btnNew.Left - search.Width - Theme.S3
-                search.Top = (titleBar.Height - search.Height) \ 2
+                ' AppTextBox keeps a helper line under its field: line the field
+                ' itself up with the button, not the whole control.
+                search.Top = btnNew.Top + (btnNew.Height - Theme.ControlH) \ 2
             End Sub
 
         titleBar.Controls.Add(search)
