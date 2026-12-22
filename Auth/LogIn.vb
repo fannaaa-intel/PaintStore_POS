@@ -25,6 +25,8 @@ Public Class LogIn
     Private _lineAt As PointF
     Private _lineP As Double
     Private _lineClr As Color = PaintArt.Teal
+    Private _lineFrom As Color = PaintArt.Teal
+    Private _lineTo As Color = PaintArt.Teal
 
     Private Sub LogIn_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         LiteralAmpersands.Install()
@@ -64,10 +66,15 @@ Public Class LogIn
         Catch
         End Try
         _canvas = New LoginCanvas With {.StoreName = storeName}
-        AddHandler _canvas.ColorLanded,
-            Sub(clr As Color)
-                Dim was As Color = _lineClr
-                Motion.Run(600, Sub(t) SetLine(_lineP, Theme.Mix(was, clr, t)), owner:=_canvas, key:="lineclr")
+        ' The stroke under "Welcome back" blends with the can and the headline:
+        ' same colour, same progress, same frame.
+        AddHandler _canvas.ColorSpreading,
+            Sub(clr As Color, progress As Double)
+                If clr <> _lineTo Then
+                    _lineFrom = _lineClr
+                    _lineTo = clr
+                End If
+                SetLine(_lineP, Theme.Mix(_lineFrom, _lineTo, progress))
             End Sub
         Me.Controls.Add(_canvas)
 
@@ -83,7 +90,7 @@ Public Class LogIn
                                      scale, True, False, 0, Theme.White, 0.72)
             End Sub
         AddHandler _right.Resize, Sub() _right.Invalidate()
-        _form = New Panel With {.BackColor = Theme.White}
+        _form = New BufferedPanel With {.BackColor = Theme.White}
         _right.Controls.Add(_form)
         BuildForm(_form)
 
@@ -481,6 +488,15 @@ Public Class LogIn
             "They will issue you a new password.",
             "Request Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
+
+    ' Double-buffered, so the stroke under "Welcome back" changes colour
+    ' without clearing to white between frames (flicker).
+    Private Class BufferedPanel
+        Inherits Panel
+        Public Sub New()
+            DoubleBuffered = True
+        End Sub
+    End Class
 
     Private Sub InitializeComponent()
         Me.SuspendLayout()

@@ -11,7 +11,7 @@ Imports System.Windows.Forms
 '  paint as it goes, then rests at the end of it. Ink drops gather on the
 '  brush and fall into an open can of white base paint under it; each one
 '  tints the can, its label and the word "color" in the headline (and, through
-'  ColorLanded, the stroke under "Welcome back"). In the hollow of the
+'  ColorSpreading, the stroke under "Welcome back"). In the hollow of the
 '  stroke turns a colour wheel of six ink drops; the one about to fall swells.
 '
 '  Interaction: clicking a drop on the wheel sends that colour into the can;
@@ -29,8 +29,11 @@ Imports System.Windows.Forms
 Public Class LoginCanvas
     Inherits Control
 
-    ''' <summary>A drop reached the pool; the page may pick up its colour.</summary>
-    Public Event ColorLanded(clr As Color)
+    ''' <summary>
+    ''' Raised every frame while a landed drop's colour spreads (progress 0..1), so
+    ''' the page can blend to it in step with the can and the headline.
+    ''' </summary>
+    Public Event ColorSpreading(clr As Color, progress As Double)
 
     ' The brush's load, top edge of the stroke to the bottom edge.
     Private Shared ReadOnly Load() As Color = {
@@ -128,7 +131,7 @@ Public Class LoginCanvas
             PaintSegments(Segs)
             _poolOld = PaintArt.Teal : _poolNew = PaintArt.Teal
             Rebuild()
-            RaiseEvent ColorLanded(_poolNew)
+            RaiseEvent ColorSpreading(_poolNew, 1.0)
             Return
         End If
         _clock.Start()
@@ -262,7 +265,6 @@ Public Class LoginCanvas
                     _landedAt = t
                     _poolOld = _poolNew
                     _poolNew = Load(_dropN)
-                    RaiseEvent ColorLanded(_poolNew)
                 End If
             ElseIf t - _landedAt > If(_pick >= 0, 0.5, SettleSec) Then
                 NextDrop(If(_pick >= 0, HangSec - 0.45, 0))     ' a picked colour does not wait
@@ -270,7 +272,10 @@ Public Class LoginCanvas
             InvalidateF(DropBounds())
             If t - _landedAt < SettleSec + 0.2 Then
                 InvalidateF(PoolBounds())
-                If t - _landedAt < SpreadSec + 0.2 Then Invalidate(_wordRect)
+                If t - _landedAt < SpreadSec + 0.2 Then
+                    Invalidate(_wordRect)
+                    RaiseEvent ColorSpreading(_poolNew, Math.Min(1.0, (t - _landedAt) / SpreadSec))
+                End If
             End If
         End If
 
