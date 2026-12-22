@@ -489,3 +489,4 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 ## Log-in: color wheel instead of swatch cards (Dec 22 2026)
 - Owner request: no floating Coral / Yellow / Teal cards. In their place a slowly turning color wheel of six ink drops;
   the drop about to fall swells, the middle shows the can's color, and clicking a drop sends that color into the can.
+- The date and time are centered under the Log In button; the corner strokes shrink so they never touch them.

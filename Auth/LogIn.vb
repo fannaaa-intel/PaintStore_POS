@@ -73,11 +73,14 @@ Public Class LogIn
 
         _right = New Panel With {.BackColor = Theme.White}
         Me.Controls.Add(_right)
-        ' Faint paint strokes in the empty lower-right corner.
+        ' Faint paint strokes in the empty lower-right corner, sized to stay
+        ' clear of the centred date and time.
         AddHandler _right.Paint,
             Sub(s As Object, pe As PaintEventArgs)
+                Dim scale As Single = Math.Min(0.72F, (_right.Width / 2.0F - 112) / 345.0F)
+                If scale < 0.2F Then Return
                 PaintArt.DrawCluster(pe.Graphics, New PointF(_right.Width + 8, _right.Height + 6),
-                                     0.72F, True, False, 0, Theme.White, 0.72)
+                                     scale, True, False, 0, Theme.White, 0.72)
             End Sub
         AddHandler _right.Resize, Sub() _right.Invalidate()
         _form = New Panel With {.BackColor = Theme.White}
@@ -87,7 +90,7 @@ Public Class LogIn
         ' Date and time, bottom of the form column.
         _clock = New Label With {
             .Font = Theme.Regular(9), .ForeColor = Theme.N600, .BackColor = Theme.Clear,
-            .AutoSize = False, .Height = 20, .TextAlign = ContentAlignment.MiddleLeft
+            .AutoSize = False, .Height = 20, .TextAlign = ContentAlignment.MiddleCenter
         }
         _right.Controls.Add(_clock)
         Dim tick As New Timer With {.Interval = 1000}
@@ -117,7 +120,8 @@ Public Class LogIn
         _right.Bounds = New Rectangle(split, 0, w - split, h)
         ' A touch above the middle, where the eye expects it.
         _form.Location = New Point((_right.Width - _form.Width) \ 2, Math.Max(48, (h - _form.Height) \ 2 - 14))
-        _clock.SetBounds(_form.Left + 1, h - 44, _form.Width, 20)
+        ' Centred under the button and the "No account?" line.
+        _clock.SetBounds(_form.Left, h - 44, _form.Width, 20)
         _btnClose.Location = New Point(_right.Width - 48, 16)
     End Sub
 

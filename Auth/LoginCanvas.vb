@@ -265,7 +265,7 @@ Public Class LoginCanvas
                     RaiseEvent ColorLanded(_poolNew)
                 End If
             ElseIf t - _landedAt > If(_pick >= 0, 0.5, SettleSec) Then
-                NextDrop(0)
+                NextDrop(If(_pick >= 0, HangSec - 0.45, 0))     ' a picked colour does not wait
             End If
             InvalidateF(DropBounds())
             If t - _landedAt < SettleSec + 0.2 Then
