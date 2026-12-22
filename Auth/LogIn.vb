@@ -73,14 +73,21 @@ Public Class LogIn
 
         _right = New Panel With {.BackColor = Theme.White}
         Me.Controls.Add(_right)
+        ' Faint paint strokes in the empty lower-right corner.
+        AddHandler _right.Paint,
+            Sub(s As Object, pe As PaintEventArgs)
+                PaintArt.DrawCluster(pe.Graphics, New PointF(_right.Width + 8, _right.Height + 6),
+                                     0.72F, True, False, 0, Theme.White, 0.72)
+            End Sub
+        AddHandler _right.Resize, Sub() _right.Invalidate()
         _form = New Panel With {.BackColor = Theme.White}
         _right.Controls.Add(_form)
         BuildForm(_form)
 
         ' Date and time, bottom of the form column.
         _clock = New Label With {
-            .Font = Theme.Regular(9), .ForeColor = Theme.N500, .BackColor = Theme.White,
-            .AutoSize = False, .Height = 20, .TextAlign = ContentAlignment.MiddleCenter
+            .Font = Theme.Regular(9), .ForeColor = Theme.N600, .BackColor = Theme.Clear,
+            .AutoSize = False, .Height = 20, .TextAlign = ContentAlignment.MiddleLeft
         }
         _right.Controls.Add(_clock)
         Dim tick As New Timer With {.Interval = 1000}
@@ -110,7 +117,7 @@ Public Class LogIn
         _right.Bounds = New Rectangle(split, 0, w - split, h)
         ' A touch above the middle, where the eye expects it.
         _form.Location = New Point((_right.Width - _form.Width) \ 2, Math.Max(48, (h - _form.Height) \ 2 - 14))
-        _clock.SetBounds(0, h - 44, _right.Width, 20)
+        _clock.SetBounds(_form.Left + 1, h - 44, _form.Width, 20)
         _btnClose.Location = New Point(_right.Width - 48, 16)
     End Sub
 

@@ -475,3 +475,13 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Log-in rules, lockout, messages, Forgot password, tab order and Enter unchanged. No SQL changes.
 - Cost: about 4 ms per frame at 1366x768; frames stop while the page is hidden after a log-in. With motion off
   (Windows setting or `PAINTPOS_MOTION=off`) the finished picture is drawn and nothing moves.
+
+## Log-in: clean divider, paint can and swatch cards (Dec 22 2026)
+- Owner request: the rough divider looked like a crack, and the left side needed more elements.
+- The two columns now meet in a plain straight line.
+- The pool is now an open **paint can** with the store logo. It starts as white base paint; each drop tints the paint,
+  the runs over the rim, the label band, the word "color" and the stroke under "Welcome back".
+- Three floating **swatch cards** (Coral, Yellow, Teal). Clicking one sends that color into the can next.
+- Small paint flecks appear along the stroke as the brush passes, with one soft tone-on-tone brush mark behind.
+- Right column: faint paint strokes in the lower-right corner; the date and time line up with the form.
+- Log-in behaviour unchanged. About 5 ms per frame at 1366x768.
