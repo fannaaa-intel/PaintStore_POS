@@ -318,7 +318,7 @@ GDI objects in `Using` blocks, and implements **normal / hover / pressed / focus
 
 ### Login and Idle Lock
 - Log-in is a full-window, two-column page. Left (~56%): `LoginCanvas`, the `Sidebar` green coat with the logo, store
-  name, one headline and the paint artwork (one brush stroke, a brush, ink drops, a paint can, swatch cards). Right: the form on
+  name, one headline and the paint artwork (one brush stroke, a brush, ink drops, a paint can, a color wheel of drops). Right: the form on
   white (username, password with show/hide, Caps Lock warning, inline errors, Log In as a Primary Lg button with a
   loading state, "Forgot password?" as a link), date and time at the bottom. The artwork is the one place besides the
   live signals where motion loops; it stops while the page is hidden and is a still picture with motion off.

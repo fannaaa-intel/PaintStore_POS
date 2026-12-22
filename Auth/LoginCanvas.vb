@@ -11,11 +11,11 @@ Imports System.Windows.Forms
 '  paint as it goes, then rests at the end of it. Ink drops gather on the
 '  brush and fall into an open can of white base paint under it; each one
 '  tints the can, its label and the word "color" in the headline (and, through
-'  ColorLanded, the stroke under "Welcome back"). Three colour swatch cards
-'  float in the hollow of the stroke.
+'  ColorLanded, the stroke under "Welcome back"). In the hollow of the
+'  stroke turns a colour wheel of six ink drops; the one about to fall swells.
 '
-'  Interaction: clicking a swatch card sends that colour into the can; the
-'  cards and the brush lean a little with the mouse; a click elsewhere leaves
+'  Interaction: clicking a drop on the wheel sends that colour into the can;
+'  the wheel and the brush lean a little with the mouse; a click elsewhere leaves
 '  an ink drop; Nudge() (a field got the focus) lets the next drop go early.
 '
 '  How it stays cheap: everything that does not move (background, painted
@@ -70,15 +70,13 @@ Public Class LoginCanvas
     Private _dropN As Integer                    ' which colour is falling
     Private _poolOld As Color = Theme.N100       ' the can starts as white base paint
     Private _poolNew As Color = Theme.N100
-    Private _pick As Integer = -1                ' colour asked for by a swatch card
+    Private _pick As Integer = -1                ' colour picked on the wheel
 
-    ' Swatch cards: centre as a fraction of the column, tilt, colour, name.
-    Private Shared ReadOnly Cards() As (X As Single, Y As Single, Tilt As Single, Clr As Integer, Name As String) = {
-        (0.385F, 0.205F, -9.0F, 0, "Coral"),
-        (0.525F, 0.21F, 6.0F, 2, "Yellow"),
-        (0.455F, 0.37F, -4.0F, 4, "Teal")}
-    Private ReadOnly _cardUp(Cards.Length - 1) As Double     ' 0..1, hovered card rises
-    Private _hotCard As Integer = -1
+    ' Colour wheel: one ink drop per colour, points to the middle.
+    Private Const WheelTurnSec As Double = 48                ' one slow turn
+    Private Const WheelR As Single = 54                      ' middle to a drop's belly, px at scale 1
+    Private ReadOnly _swell(Load.Length - 1) As Double       ' 0..1, next to fall or hovered
+    Private _hotDrop As Integer = -1
     Private _mouse As PointF                                 ' -1..1 from the middle
     Private _drift As PointF
     Private _landedAt As Double = -10
@@ -148,7 +146,7 @@ Public Class LoginCanvas
         End If
     End Sub
 
-    ' A swatch card was clicked: that colour is the next to fall, soon.
+    ' A drop on the wheel was clicked: that colour is the next to fall, soon.
     Private Sub PickColor(i As Integer)
         If _dropAt < 0 Then Return
         If Not _dropLanded AndAlso Now - _dropAt < HangSec Then
@@ -193,23 +191,23 @@ Public Class LoginCanvas
         If Width < 1 OrElse Height < 1 Then Return
         _mouse = New PointF(CSng(e.X / Width * 2 - 1), CSng(e.Y / Height * 2 - 1))
         _leanTo = 5.0 * _mouse.Y
-        _hotCard = CardAt(e.Location)
-        Cursor = If(_hotCard >= 0, Cursors.Hand, Cursors.Default)
+        _hotDrop = WheelHit(e.Location)
+        Cursor = If(_hotDrop >= 0, Cursors.Hand, Cursors.Default)
     End Sub
 
     Protected Overrides Sub OnMouseLeave(e As EventArgs)
         MyBase.OnMouseLeave(e)
         _leanTo = 0
         _mouse = PointF.Empty
-        _hotCard = -1
+        _hotDrop = -1
     End Sub
 
     Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
         MyBase.OnMouseDown(e)
         If Not _timer.Enabled Then Return
-        Dim c As Integer = CardAt(e.Location)
+        Dim c As Integer = WheelHit(e.Location)
         If c >= 0 Then
-            PickColor(Cards(c).Clr)
+            PickColor(c)
             Return
         End If
         If _ink.Count >= 8 Then _ink.RemoveAt(0)
@@ -249,10 +247,10 @@ Public Class LoginCanvas
         End If
         _lean += (_leanTo - _lean) * 0.12
         _drift = New PointF(_drift.X + (_mouse.X - _drift.X) * 0.08F, _drift.Y + (_mouse.Y - _drift.Y) * 0.08F)
-        For i As Integer = 0 To Cards.Length - 1
-            InvalidateF(CardBounds(i))
-            _cardUp(i) += (If(i = _hotCard, 1.0, 0.0) - _cardUp(i)) * 0.2
-            InvalidateF(CardBounds(i))
+        InvalidateF(WheelBounds())
+        For i As Integer = 0 To _swell.Length - 1
+            Dim live As Boolean = i = _hotDrop OrElse (i = _dropN AndAlso _dropAt >= 0 AndAlso Not _dropLanded)
+            _swell(i) += (If(live, 1.0, 0.0) - _swell(i)) * 0.14
         Next
 
         If _dropAt >= 0 Then
@@ -446,7 +444,7 @@ Public Class LoginCanvas
         Return Theme.Mix(Load(i), Load(i + 1), p - i)
     End Function
 
-    ' ── Background, can, swatch cards ────────────────────────────────────────
+    ' ── Background, can, colour wheel ────────────────────────────────────────
     ' One broad tone-on-tone brush mark behind everything, for depth.
     Private Sub DrawWash(g As Graphics)
         Dim a As New PointF(Width * 0.34F, Height + 60 * _k), b As New PointF(Width * 0.62F, Height * 0.72F)
@@ -507,54 +505,49 @@ Public Class LoginCanvas
         Return p
     End Function
 
-    Private Function CardPos(i As Integer) As PointF
-        Dim t As Double = If(_timer.Enabled, Now, 0)
-        Dim depth As Single = (6 + 4 * i) * _k   ' nearer cards move more with the mouse
-        Return New PointF(Cards(i).X * Width + _drift.X * depth,
-                          CSng(Cards(i).Y * Height + _drift.Y * depth + 5 * _k * Math.Sin(t * 2 * Math.PI / 6 + i * 2.1) - 8 * _k * _cardUp(i)))
+    Private Function WheelCentre() As PointF
+        Return New PointF(Width * 0.455F + _drift.X * 8 * _k, Height * 0.265F + _drift.Y * 8 * _k)
     End Function
 
-    Private Function CardBounds(i As Integer) As RectangleF
-        Dim c As PointF = CardPos(i)
-        Return New RectangleF(c.X - 58 * _k, c.Y - 64 * _k, 116 * _k, 134 * _k)
+    Private Function WheelBounds() As RectangleF
+        Dim r As Single = 104 * _k
+        Return New RectangleF(Width * 0.455F - r, Height * 0.265F - r, r * 2, r * 2)
     End Function
 
-    ' Topmost card under the point, or -1.
-    Private Function CardAt(p As Point) As Integer
+    ' Direction of drop i from the middle, in degrees.
+    Private Function WheelAngle(i As Integer) As Double
+        Return -90 + i * 360.0 / Load.Length + If(_timer.Enabled, Now * 360 / WheelTurnSec, 0)
+    End Function
+
+    ' The drop under the point, or -1.
+    Private Function WheelHit(p As Point) As Integer
         If _painted < Segs Then Return -1
-        For i As Integer = Cards.Length - 1 To 0 Step -1
-            Dim c As PointF = CardPos(i)
-            If Math.Abs(p.X - c.X) <= 37 * _k AndAlso Math.Abs(p.Y - c.Y) <= 47 * _k Then Return i
+        Dim c As PointF = WheelCentre()
+        For i As Integer = 0 To Load.Length - 1
+            Dim a As Double = WheelAngle(i) * Math.PI / 180
+            Dim dx As Double = p.X - c.X - Math.Cos(a) * WheelR * _k, dy As Double = p.Y - c.Y - Math.Sin(a) * WheelR * _k
+            If dx * dx + dy * dy <= (26 * _k) ^ 2 Then Return i
         Next
         Return -1
     End Function
 
-    Private Sub DrawCards(g As Graphics, age As Double)
-        For i As Integer = 0 To Cards.Length - 1
-            Dim p As Double = Math.Max(0, Math.Min(1.0, (age - i * 0.14) / 0.5))
+    Private Sub DrawWheel(g As Graphics, age As Double, tint As Color)
+        Dim c As PointF = WheelCentre()
+        For i As Integer = 0 To Load.Length - 1
+            ' The drops come out from the middle one after another.
+            Dim p As Double = Math.Max(0, Math.Min(1.0, (age - i * 0.1) / 0.6))
             If p <= 0 Then Continue For
-            Dim c As PointF = CardPos(i)
-            Dim z As Single = CSng(Math.Max(0.05, Motion.EaseOutBack(p)) * (1 + 0.06 * _cardUp(i))) * _k
+            Dim z As Single = CSng(Math.Max(0.05, Motion.EaseOutBack(p)) * (1 + 0.2 * _swell(i))) * _k
             Dim state = g.Save()
             g.TranslateTransform(c.X, c.Y)
-            g.RotateTransform(CSng(Cards(i).Tilt * (1 - _cardUp(i)) + 1.5 * _drift.X))
+            g.RotateTransform(CSng(WheelAngle(i) - 90))      ' +y now points outward
             g.ScaleTransform(z, z)
-            Using sh = Surface.RoundRect(New RectangleF(-34, -39, 74, 94), 7), br As New SolidBrush(Theme.Alpha(Theme.Black, 60))
-                g.FillPath(br, sh)
-            End Using
-            Using card = Surface.RoundRect(New RectangleF(-37, -47, 74, 94), 7), br As New SolidBrush(Theme.White)
-                g.FillPath(br, card)
-            End Using
-            Using chip = Surface.RoundRect(New RectangleF(-31, -41, 62, 58), 4), br As New SolidBrush(Load(Cards(i).Clr))
-                g.FillPath(br, chip)
-            End Using
-            g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAlias
-            Using br As New SolidBrush(Theme.N800)
-                g.DrawString(Cards(i).Name, Theme.Semibold(8), br, -33, 22)
-            End Using
-            Using br As New SolidBrush(Theme.Mix(Load(Cards(i).Clr), Theme.White, 0.55)) : g.FillRectangle(br, -31, 38, 34, 3) : End Using
+            FillDrop(g, New PointF(0, WheelR), 20, 42, Load(i))
             g.Restore(state)
         Next
+        ' The middle shows what is in the can.
+        Dim r As Single = CSng(5.5 * Math.Min(1.0, age / 0.4)) * _k
+        Using br As New SolidBrush(tint) : g.FillEllipse(br, c.X - r, c.Y - r, r * 2, r * 2) : End Using
     End Sub
 
     ' ── Static text ──────────────────────────────────────────────────────────
@@ -615,7 +608,7 @@ Public Class LoginCanvas
         If _started AndAlso _painted >= Segs Then DrawDrips(g, If(_timer.Enabled, t - _dripAt, 99))
         For Each k In _ink : DrawInk(g, k, t - k.Born) : Next
         DrawPool(g, If(_timer.Enabled, t - _landedAt, 99), tint)
-        If _started AndAlso _painted >= Segs Then DrawCards(g, If(_timer.Enabled, t - _dripAt, 99))
+        If _started AndAlso _painted >= Segs Then DrawWheel(g, If(_timer.Enabled, t - _dripAt, 99), tint)
         If _dropAt >= 0 AndAlso Not _dropLanded Then DrawDrop(g, t - _dropAt)
         If _started Then DrawBrush(g)
     End Sub

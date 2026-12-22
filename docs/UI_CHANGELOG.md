@@ -485,3 +485,7 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Small paint flecks appear along the stroke as the brush passes, with one soft tone-on-tone brush mark behind.
 - Right column: faint paint strokes in the lower-right corner; the date and time line up with the form.
 - Log-in behaviour unchanged. About 5 ms per frame at 1366x768.
+
+## Log-in: color wheel instead of swatch cards (Dec 22 2026)
+- Owner request: no floating Coral / Yellow / Teal cards. In their place a slowly turning color wheel of six ink drops;
+  the drop about to fall swells, the middle shows the can's color, and clicking a drop sends that color into the can.
