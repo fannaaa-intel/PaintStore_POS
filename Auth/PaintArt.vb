@@ -2,20 +2,13 @@ Imports System.Drawing
 Imports System.Drawing.Drawing2D
 
 ' =============================================================================
-'  PaintArt  —  the sign-in screen's paint-store artwork, drawn in code.
+'  PaintArt  —  the store's paint palette and shared artwork, drawn in code.
 '
-'  Left (dark) panel of the login card, below the rotating sayings:
-'    · an abstract wet-paint piece: curved brush swooshes of different widths,
-'      glossy paint blobs and splatter, in a many-colour palette;
-'    · in front, a paint colour fan deck (seven sample strips, four shades
-'      each) that fans open from the bottom-left corner.
-'  The page around the card, the white form side and the idle lock carry
-'  smaller, faded abstract clusters (each corner in its own palette).
-'  Plus the white brush glyph for the logo tile and the short teal stroke
-'  under "Welcome back". No image files.
-'
-'  Coordinates are card pixels (the card is a fixed 900 × 520; the left panel
-'  is 360 wide), so the art lines up with the labels LogIn places.
+'    · the seven paint colours, and the brush's wood / metal / hair colours,
+'      used by the sign-in page's left column (LoginCanvas);
+'    · faded swoosh-and-splatter clusters for the idle lock's backdrop;
+'    · the white brush glyph for the logo tile, and the short stroke under
+'      "Welcome back". No image files.
 ' =============================================================================
 Public NotInheritable Class PaintArt
     Private Sub New()
@@ -29,16 +22,12 @@ Public NotInheritable Class PaintArt
     Public Shared ReadOnly Blue As Color = Theme.FromRgb(64, 124, 196)      ' #407CC4
     Public Shared ReadOnly Plum As Color = Theme.FromRgb(142, 92, 168)      ' #8E5CA8
 
-    Private Shared ReadOnly Paper As Color = Theme.FromRgb(248, 245, 238)
-    Private Shared ReadOnly Bristle As Color = Theme.FromRgb(222, 196, 152)
-    Private Shared ReadOnly WoodLight As Color = Theme.FromRgb(196, 138, 78)
-    Private Shared ReadOnly WoodDark As Color = Theme.FromRgb(132, 84, 40)
-    Private Shared ReadOnly MetalLight As Color = Theme.FromRgb(232, 236, 240)
-    Private Shared ReadOnly MetalMid As Color = Theme.FromRgb(176, 184, 192)
-    Private Shared ReadOnly MetalDark As Color = Theme.FromRgb(118, 126, 136)
-
-    ''' <summary>Top of the rotating sayings on the left panel.</summary>
-    Public Const SayingsTop As Integer = 194
+    Friend Shared ReadOnly Bristle As Color = Theme.FromRgb(222, 196, 152)
+    Friend Shared ReadOnly WoodLight As Color = Theme.FromRgb(196, 138, 78)
+    Friend Shared ReadOnly WoodDark As Color = Theme.FromRgb(132, 84, 40)
+    Friend Shared ReadOnly MetalLight As Color = Theme.FromRgb(232, 236, 240)
+    Friend Shared ReadOnly MetalMid As Color = Theme.FromRgb(176, 184, 192)
+    Friend Shared ReadOnly MetalDark As Color = Theme.FromRgb(118, 126, 136)
 
     ' ── Shapes ───────────────────────────────────────────────────────────────
     ' A curved brush stroke along a cubic Bézier, H wide.
@@ -66,113 +55,6 @@ Public NotInheritable Class PaintArt
     Private Shared Function Db(x As Single, y As Single, r As Single, clr As Color, seed As Integer) As Dab
         Return New Dab With {.C = New PointF(x, y), .R = r, .Clr = clr, .Seed = seed}
     End Function
-
-    ' ── Left panel: colour fan deck ──────────────────────────────────────────
-    ' Pivot just past the panel's left edge, below the bottom; strips fan
-    ' from FanOpen (most upright) to FanClosed.
-    Private Shared ReadOnly FanPivot As New PointF(-8, 590)
-    Private Shared ReadOnly FanColors() As Color = {Coral, Orange, Yellow, Sage, Teal, Blue}
-    Private Const FanOpen As Single = -74.0F
-    Private Const FanClosed As Single = -24.0F
-    Private Const FanLen As Single = 252.0F
-    Private Const FanW As Single = 36.0F
-    ''' <summary>How far a hovered strip slides out along its length (px).</summary>
-    Private Const FanLift As Single = 16.0F
-
-    Public Shared ReadOnly Property FanCount As Integer
-        Get
-            Return FanColors.Length
-        End Get
-    End Property
-
-    ''' <summary>
-    ''' The area the fan animation repaints: below the sayings (which end at
-    ''' 328); the fan, swayed and lifted, stays under it.
-    ''' </summary>
-    Public Shared Function ArtBounds(splitX As Integer) As Rectangle
-        Return New Rectangle(0, 330, splitX, 190)
-    End Function
-
-    ' Strip i's angle: opening (fanP 0..1) plus a slow sway (swaySec, seconds
-    ' on a running clock; each strip a little out of step, so it breathes).
-    Private Shared Function FanAngle(i As Integer, fanP As Double, swaySec As Double) As Single
-        Dim n As Integer = FanColors.Length
-        Dim final As Single = FanOpen + i * (FanClosed - FanOpen) / (n - 1)
-        Dim t As Double = Motion.EaseOut(Clamp01(fanP))
-        Dim sway As Double = 1.3 * Math.Sin(swaySec * 2 * Math.PI / 5.0 + i * 0.75) * t
-        Return CSng(FanClosed + (final - FanClosed) * t + sway)
-    End Function
-
-    ''' <summary>
-    ''' The fan deck. fanP 0..1 opens it; swaySec drives the idle sway;
-    ''' lift(i) 0..1 slides strip i out (hover).
-    ''' </summary>
-    Public Shared Sub DrawPanel(g As Graphics, fanP As Double, swaySec As Double, lift() As Double)
-        Surface.HighQuality(g)
-        If fanP <= 0 Then Return
-        ' Upright strips first, so each lower strip lies over the one above it.
-        For i As Integer = 0 To FanColors.Length - 1
-            Dim l As Single = If(lift IsNot Nothing AndAlso i < lift.Length, CSng(lift(i)), 0F)
-            DrawFanCard(g, FanPivot, FanAngle(i, fanP, swaySec), FanColors(i), l * FanLift)
-        Next
-    End Sub
-
-    ''' <summary>The strip under pt (card pixels), topmost first; -1 if none.</summary>
-    Public Shared Function FanHit(pt As Point, fanP As Double, swaySec As Double, lift() As Double) As Integer
-        If fanP <= 0 Then Return -1
-        For i As Integer = FanColors.Length - 1 To 0 Step -1
-            Dim a As Double = FanAngle(i, fanP, swaySec) * Math.PI / 180
-            Dim dx As Double = pt.X - FanPivot.X, dy As Double = pt.Y - FanPivot.Y
-            Dim lx As Double = dx * Math.Cos(a) + dy * Math.Sin(a)
-            Dim ly As Double = -dx * Math.Sin(a) + dy * Math.Cos(a)
-            Dim off As Double = If(lift IsNot Nothing AndAlso i < lift.Length, lift(i), 0) * FanLift
-            If lx >= off - 18 AndAlso lx <= off + FanLen AndAlso Math.Abs(ly) <= FanW / 2 Then Return i
-        Next
-        Return -1
-    End Function
-
-    Private Shared Sub DrawFanCard(g As Graphics, pivot As PointF, angleDeg As Single, clr As Color, slide As Single)
-        Dim state = g.Save()
-        g.TranslateTransform(pivot.X, pivot.Y)
-        g.RotateTransform(angleDeg)
-        g.TranslateTransform(slide, 0)
-        Dim hw As Single = FanW / 2
-        Dim body As New RectangleF(-18, -hw, FanLen + 18, FanW)
-
-        ' Soft shadow on the strip below.
-        Using sh = RoundRectF(New RectangleF(body.X, body.Y + 3, body.Width + 1, body.Height), 6)
-            Using br As New SolidBrush(Theme.Alpha(Color.Black, 55))
-                g.FillPath(br, sh)
-            End Using
-        End Using
-        Using paperPath = RoundRectF(body, 6)
-            Using br As New SolidBrush(Paper)
-                g.FillPath(br, paperPath)
-            End Using
-        End Using
-
-        ' Three shades, lightest nearest the pivot, deepest at the tip.
-        Dim shades() As Color = {Theme.Mix(clr, Theme.White, 0.5), clr, Theme.Mix(clr, Theme.N900, 0.2)}
-        Dim x0 As Single = FanLen * 0.45F
-        Dim x1 As Single = FanLen - 5
-        Dim gap As Single = 2.5F
-        Dim cw As Single = (x1 - x0 - gap * (shades.Length - 1)) / shades.Length
-        For k As Integer = 0 To shades.Length - 1
-            Dim r As New RectangleF(x0 + k * (cw + gap), -hw + 3.5F, cw, FanW - 7)
-            Using chip = RoundRectF(r, 2.5F)
-                Using br As New SolidBrush(shades(k))
-                    g.FillPath(br, chip)
-                End Using
-            End Using
-        Next
-        ' Printed label lines on the plain part of the strip.
-        Using pen As New Pen(Theme.Alpha(Theme.N900, 40), 1.6F)
-            pen.StartCap = LineCap.Round : pen.EndCap = LineCap.Round
-            g.DrawLine(pen, x0 - 40, -4.0F, x0 - 12, -4.0F)
-            g.DrawLine(pen, x0 - 40, 2.5F, x0 - 22, 2.5F)
-        End Using
-        g.Restore(state)
-    End Sub
 
     ' ── Decorative clusters (page corners, form side, idle lock) ─────────────
     ' Laid out from a bottom-left corner at (0,0), reaching up (−y) and right.
@@ -225,75 +107,6 @@ Public NotInheritable Class PaintArt
         Dim k As Single = Math.Max(1.0F, area.Height / 768.0F * 1.7F)
         DrawCluster(g, New PointF(area.X - 14 * k, area.Bottom + 10 * k), k, False, False, 0, background, fade)
         DrawCluster(g, New PointF(area.Right + 14 * k, area.Y - 10 * k), k, True, True, 1, background, fade)
-    End Sub
-
-    ' ── Floating swatches (log-in page margins) ──────────────────────────────
-    Private Enum Bit
-        Chip
-        Drop
-        Ring
-        Dot
-    End Enum
-
-    ' Position as a fraction of the page, size in px at 768 high, angle, colour.
-    Private Shared ReadOnly Floaters() As (fx As Single, fy As Single, kind As Bit, size As Single, ang As Single, clr As Color) = {
-        (0.075F, 0.15F, Bit.Chip, 26, -12, Coral),
-        (0.135F, 0.25F, Bit.Dot, 6, 0, Teal),
-        (0.05F, 0.37F, Bit.Ring, 18, 0, Yellow),
-        (0.115F, 0.5F, Bit.Drop, 16, 0, Blue),
-        (0.045F, 0.62F, Bit.Chip, 18, 20, Sage),
-        (0.27F, 0.07F, Bit.Drop, 12, 0, Coral),
-        (0.41F, 0.08F, Bit.Chip, 14, 30, Yellow),
-        (0.58F, 0.06F, Bit.Dot, 7, 0, Plum),
-        (0.905F, 0.4F, Bit.Chip, 24, 14, Teal),
-        (0.955F, 0.53F, Bit.Dot, 6, 0, Coral),
-        (0.875F, 0.6F, Bit.Drop, 18, 0, Yellow),
-        (0.935F, 0.72F, Bit.Ring, 22, 0, Plum),
-        (0.87F, 0.87F, Bit.Chip, 16, -22, Blue),
-        (0.7F, 0.93F, Bit.Dot, 8, 0, Sage),
-        (0.52F, 0.95F, Bit.Ring, 14, 0, Teal),
-        (0.35F, 0.93F, Bit.Chip, 12, 40, Orange)}
-
-    ''' <summary>
-    ''' Small faded paint bits (swatch chips, drops, rings, dots) scattered in
-    ''' the page margins; any that would touch avoid (the card) are skipped.
-    ''' </summary>
-    Public Shared Sub DrawFloaters(g As Graphics, area As Rectangle, avoid As Rectangle, background As Color, fade As Double)
-        Surface.HighQuality(g)
-        Dim k As Single = Math.Max(1.0F, area.Height / 768.0F)
-        Dim keepOut As Rectangle = Rectangle.Inflate(avoid, 18, 18)
-        For Each f In Floaters
-            Dim sz As Single = f.size * k
-            Dim cx As Single = area.X + area.Width * f.fx, cy As Single = area.Y + area.Height * f.fy
-            Dim box As New Rectangle(CInt(cx - sz), CInt(cy - sz), CInt(sz * 2), CInt(sz * 2))
-            If box.IntersectsWith(keepOut) Then Continue For
-            Dim clr As Color = Theme.Mix(f.clr, background, fade)
-            Dim state = g.Save()
-            g.TranslateTransform(cx, cy)
-            g.RotateTransform(f.ang)
-            Select Case f.kind
-                Case Bit.Chip
-                    Using path = RoundRectF(New RectangleF(-sz / 2, -sz / 2, sz, sz), sz * 0.18F)
-                        Using br As New SolidBrush(clr) : g.FillPath(br, path) : End Using
-                    End Using
-                Case Bit.Drop
-                    Using path As New GraphicsPath()
-                        Dim r As Single = sz * 0.42F
-                        path.AddBezier(0, -sz * 0.62F, r * 0.5F, -sz * 0.2F, r, 0, r, sz * 0.1F)
-                        path.AddArc(-r, sz * 0.1F - r, r * 2, r * 2, 0, 180)
-                        path.AddBezier(-r, sz * 0.1F, -r, 0, -r * 0.5F, -sz * 0.2F, 0, -sz * 0.62F)
-                        path.CloseFigure()
-                        Using br As New SolidBrush(clr) : g.FillPath(br, path) : End Using
-                    End Using
-                Case Bit.Ring
-                    Using pen As New Pen(clr, Math.Max(2.0F, sz * 0.14F))
-                        g.DrawEllipse(pen, -sz / 2, -sz / 2, sz, sz)
-                    End Using
-                Case Else
-                    Using br As New SolidBrush(clr) : g.FillEllipse(br, -sz / 2, -sz / 2, sz, sz) : End Using
-            End Select
-            g.Restore(state)
-        Next
     End Sub
 
     ' ── Brush swoosh ─────────────────────────────────────────────────────────
@@ -499,7 +312,7 @@ Public NotInheritable Class PaintArt
     End Sub
 
     ' ── "Welcome back" underline ─────────────────────────────────────────────
-    Public Shared Sub DrawUnderline(g As Graphics, start As PointF, length As Single)
+    Public Shared Sub DrawUnderline(g As Graphics, start As PointF, length As Single, clr As Color)
         Dim h As Single = 5.0F
         Using path As New GraphicsPath()
             path.AddBezier(start.X, start.Y + h * 0.7F, start.X + length * 0.3F, start.Y - 0.5F,
@@ -507,11 +320,11 @@ Public NotInheritable Class PaintArt
             path.AddBezier(start.X + length, start.Y + 0.8F, start.X + length * 0.98F, start.Y + h * 0.6F,
                            start.X + length * 0.6F, start.Y + h + 0.4F, start.X, start.Y + h * 0.7F)
             path.CloseFigure()
-            Using br As New SolidBrush(Teal)
+            Using br As New SolidBrush(clr)
                 g.FillPath(br, path)
             End Using
         End Using
-        Using pen As New Pen(Theme.Alpha(Teal, 150), 1.2F)
+        Using pen As New Pen(Theme.Alpha(clr, 150), 1.2F)
             pen.StartCap = LineCap.Round : pen.EndCap = LineCap.Round
             g.DrawLine(pen, start.X + length - 4, start.Y + 2.2F, start.X + length + 5, start.Y + 1.8F)
             g.DrawLine(pen, start.X + length - 8, start.Y + 3.6F, start.X + length + 2, start.Y + 3.8F)

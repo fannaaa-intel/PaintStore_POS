@@ -462,3 +462,16 @@ the right, KPI cards, then the content card. Queries, approvals, payments and pe
 - Checks: test-checks.sh 35 passed / 0 failed; build 0 errors / 0 warnings; harness qa (all three clickable Admin
   Dashboard tiles open their page, Request Review ignores Enter), auth and gallery runs clean; all 41 role screens
   shot at 1366×768 content size with nothing cut off.
+
+## Two-column log-in page (Dec 22 2026)
+- Owner request: a modern, web-style log-in with two columns, no slideshow, still paint-themed and not static.
+- **Left column** (new `Auth/LoginCanvas.vb`): a paintbrush paints one six-colour stroke across the column when the page
+  opens (1.7 s), then rests and sways; two drips run off the stroke. Ink drops gather on the brush, fall and land in a
+  small pool of paint. Each landing recolours the pool, the word "color" in the headline and the stroke under
+  "Welcome back". The brush leans toward the mouse, a click leaves an ink drop, and moving to a field lets a drop fall.
+- **Right column:** the same form on white, with taller 44 px fields (`AppTextBox.FieldHeight`), centred, and the date
+  and time at the bottom. The columns meet in a dry-brush edge instead of a straight line.
+- **Removed:** the rotating sayings (`Auth/SayingsCarousel.vb`), the fan deck and the floating swatches.
+- Log-in rules, lockout, messages, Forgot password, tab order and Enter unchanged. No SQL changes.
+- Cost: about 4 ms per frame at 1366x768; frames stop while the page is hidden after a log-in. With motion off
+  (Windows setting or `PAINTPOS_MOTION=off`) the finished picture is drawn and nothing moves.

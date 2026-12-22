@@ -36,6 +36,7 @@ Public Class AppTextBox
     Private _password As Boolean
     Private _revealed As Boolean
     Private _hot As Boolean
+    Private _fieldH As Integer = Theme.ControlH
 
     Public Sub New()
         SetStyle(ControlStyles.UserPaint Or ControlStyles.AllPaintingInWmPaint Or
@@ -155,6 +156,17 @@ Public Class AppTextBox
         End Set
     End Property
 
+    ''' <summary>Height of the input box itself (Theme.ControlH unless a page needs a taller one).</summary>
+    Public Property FieldHeight As Integer
+        Get
+            Return _fieldH
+        End Get
+        Set(value As Integer)
+            _fieldH = value
+            FitHeight()
+        End Set
+    End Property
+
     Public Property MaxLength As Integer
         Get
             Return _box.MaxLength
@@ -215,12 +227,12 @@ Public Class AppTextBox
 
     Private ReadOnly Property FieldRect As Rectangle
         Get
-            Return New Rectangle(3, LabelH, Width - 7, Theme.ControlH)
+            Return New Rectangle(3, LabelH, Width - 7, _fieldH)
         End Get
     End Property
 
     Private Sub FitHeight()
-        Height = LabelH + Theme.ControlH + MessageH
+        Height = LabelH + _fieldH + MessageH
         LayoutField()
         Invalidate()
     End Sub

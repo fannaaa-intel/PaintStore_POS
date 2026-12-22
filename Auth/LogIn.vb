@@ -1,170 +1,61 @@
-﻿Imports System.Drawing.Drawing2D
-Imports MySql.Data.MySqlClient
+﻿Imports MySql.Data.MySqlClient
 Public Class LogIn
     Inherits System.Windows.Forms.Form
 
     ' ===== LAYOUT =====
-    Private Const CardW As Integer = 900
-    Private Const CardH As Integer = 520
+    ' A full-window, two-column page: LoginCanvas (the paint artwork) on the
+    ' left, the form on white on the right.
+    Private Const FormW As Integer = 376             ' fields and button
+    Private Const RightMin As Integer = 470          ' narrowest right column
 
-    Private loginCard As Panel
+    Private _canvas As LoginCanvas
+    Private _right As Panel
+    Private _form As Panel                           ' centred in _right
+    Private _clock As Label
+    Private _btnClose As AppButton
+
     Private _fldUser As AppTextBox
     Private _fldPass As AppTextBox
     Private txtUser As TextBox              ' the fields' inner TextBoxes
     Private txtPass As TextBox
     Private _btnLogin As AppButton
 
-    ' Fan deck: opening progress (0..1), the sway clock, per-strip hover lift.
-    Private _fanP As Double
-    Private ReadOnly _fanClock As Stopwatch = Stopwatch.StartNew()
-    Private ReadOnly _lift(PaintArt.FanCount - 1) As Double
-    Private _hoverStrip As Integer = -1
-    Private _fanTimer As Timer
-    Private _splitX As Integer
-    ' The art is rendered once per animation frame into this bitmap; Paint
-    ' (run again for each transparent label over it) only copies it.
-    Private _artBmp As Bitmap
-    Private _artDirty As Boolean = True
-    Private _pageBmp As Bitmap
+    ' The stroke under "Welcome back": painted in once, then it takes the
+    ' colour of the last ink drop that landed on the left.
+    Private _lineAt As PointF
+    Private _lineP As Double
+    Private _lineClr As Color = PaintArt.Teal
 
     Private Sub LogIn_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         LiteralAmpersands.Install()
         Me.FormBorderStyle = FormBorderStyle.None
         Me.WindowState = FormWindowState.Maximized
         Me.DoubleBuffered = True
-        Me.BackColor = Theme.PageBg
+        Me.BackColor = Theme.White
 
-        AddHandler Me.Paint,
-            Sub(s As Object, pe As PaintEventArgs)
-                Dim g = pe.Graphics
-                ' Faded abstract paint clusters on the page around the card:
-                ' bottom left and top right, each in its own palette, plus small
-                ' swatch chips and drops in the margins. Cached, since
-                ' the page repaints whenever the card fades or the form resizes.
-                Dim cs As Size = Me.ClientSize
-                If cs.Width > 0 AndAlso cs.Height > 0 Then
-                    If _pageBmp Is Nothing OrElse _pageBmp.Size <> cs Then
-                        If _pageBmp IsNot Nothing Then _pageBmp.Dispose()
-                        _pageBmp = New Bitmap(cs.Width, cs.Height, Imaging.PixelFormat.Format32bppPArgb)
-                        Using pg = Graphics.FromImage(_pageBmp)
-                            pg.Clear(Theme.PageBg)
-                            PaintArt.DrawBackdrop(pg, New Rectangle(Point.Empty, cs), Theme.PageBg, 0.84)
-                            If loginCard IsNot Nothing Then
-                                PaintArt.DrawFloaters(pg, New Rectangle(Point.Empty, cs), loginCard.Bounds, Theme.PageBg, 0.55)
-                            End If
-                        End Using
-                    End If
-                    g.DrawImageUnscaled(_pageBmp, 0, 0)
-                End If
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                ' The card floats at Elev3, like a dialog.
-                If loginCard IsNot Nothing Then Surface.Shadow(g, loginCard.Bounds, Theme.RadiusXl, 3)
-            End Sub
+        BuildColumns()
+        LayoutColumns()
+        AddHandler Me.Resize, Sub() LayoutColumns()
 
-        BuildLoginCard()
-
-        ' The card fades in once; typing is possible as soon as it is there.
+        ' Typing is possible at once; the artwork never holds the form back.
         AddHandler Me.Shown,
             Sub()
-                Motion.Reveal(loginCard, Motion.Slow)
                 txtUser.Focus()
-                PaintIn()
+                _canvas.Start()
+                Motion.Run(700, Sub(t) SetLine(t, _lineClr), owner:=_form, key:="line")
+                ' From here on, moving between the fields lets a drop fall.
+                AddHandler txtUser.GotFocus, Sub() _canvas.Nudge()
+                AddHandler txtPass.GotFocus, Sub() _canvas.Nudge()
             End Sub
         ' After a git pull the code can be newer than this laptop's database.
         AddHandler Me.Shown, Sub() SchemaCheck.WarnIfOutdated()
         ' Pictures that only this laptop has go into the database, so every
         ' laptop on the network can show them (background, quiet).
         AddHandler Me.Shown, Sub() SharedImages.UploadMissingInBackground()
-        AddHandler Me.FormClosed, Sub() If _pageBmp IsNot Nothing Then _pageBmp.Dispose()
     End Sub
 
-    ' ===== CARD SHELL (split panel) =====
-    Private Sub BuildLoginCard()
-        Dim splitX As Integer = CInt(CardW * 0.4)
-        _splitX = splitX
-
-        loginCard = New BufferedPanel With {
-            .Size = New Size(CardW, CardH),
-            .BackColor = Theme.Sidebar
-        }
-        CenterPanel(loginCard)
-        Me.Controls.Add(loginCard)
-        ' Rounded corners; the shadow is painted by the form behind it.
-        Using cardPath = Surface.RoundRect(New Rectangle(0, 0, CardW, CardH), Theme.RadiusXl)
-            loginCard.Region = New Region(cardPath)
-        End Using
-
-        AddHandler loginCard.Paint,
-            Sub(s As Object, pe As PaintEventArgs)
-                Dim g = pe.Graphics
-                g.SmoothingMode = SmoothingMode.AntiAlias
-                Using c1 As New SolidBrush(Theme.Alpha(Theme.N0, 14))
-                    g.FillEllipse(c1, -60, -60, 200, 200)
-                End Using
-                If _artBmp Is Nothing Then
-                    _artBmp = New Bitmap(_splitX, CardH, Imaging.PixelFormat.Format32bppPArgb)
-                    AddHandler loginCard.Disposed, Sub() _artBmp.Dispose()
-                End If
-                If _artDirty Then
-                    Using ag = Graphics.FromImage(_artBmp)
-                        ag.Clear(Theme.Clear)
-                        PaintArt.DrawPanel(ag, _fanP, SwaySeconds(), _lift)
-                    End Using
-                    _artDirty = False
-                End If
-                g.DrawImageUnscaled(_artBmp, 0, 0)
-            End Sub
-
-        AddHandler Me.Resize,
-            Sub()
-                CenterPanel(loginCard)
-                Me.Invalidate()
-            End Sub
-
-        BuildLeftPanel(splitX)
-
-        ' The form side is its own white panel, so the fields (which paint
-        ' their parent's colour behind their rounded corners) sit on white.
-        Dim right As New Panel With {
-            .Bounds = New Rectangle(splitX, 0, CardW - splitX, CardH),
-            .BackColor = Theme.White
-        }
-        loginCard.Controls.Add(right)
-        BuildRightPanel(right)
-
-        ' ===== CLOSE BUTTON =====
-        Dim btnClose = AppButton.IconOnly(Icons.Close, "Exit", ButtonVariant.Ghost,
-                                          Sub() Application.Exit(), 32)
-        btnClose.TabStop = False
-        btnClose.Location = New Point(right.Width - 44, 12)
-        right.Controls.Add(btnClose)
-        btnClose.BringToFront()
-    End Sub
-
-    ' ===== LEFT PANEL (brand) =====
-    Private Sub BuildLeftPanel(splitX As Integer)
-        Dim pad As Integer = 40
-        Dim curY As Integer = pad
-
-        Dim logoTile As New Panel With {
-            .Size = New Size(44, 44),
-            .Location = New Point(pad, curY),
-            .BackColor = Theme.Clear
-        }
-        ' The Paint Center logo, embedded in the exe (BrandLogo), so it shows
-        ' whatever folder the program starts from. The teal brush tile is the
-        ' fallback if it cannot load.
-        AddHandler logoTile.Paint,
-            Sub(s As Object, pe As PaintEventArgs)
-                Dim g = pe.Graphics
-                Surface.HighQuality(g)
-                If BrandLogo.Draw(g, logoTile.ClientRectangle) Then Return
-                Surface.Fill(g, logoTile.ClientRectangle, Theme.RadiusLg, PaintArt.Teal)
-                PaintArt.DrawBrushGlyph(g, logoTile.ClientRectangle, Theme.White)
-            End Sub
-        loginCard.Controls.Add(logoTile)
-        curY += 56
-
+    ' ===== COLUMNS =====
+    Private Sub BuildColumns()
         ' Same name the receipts print (Admin > Store Settings; default
         ' "Paint Center").
         Dim storeName As String = StoreSettings.DEF_NAME
@@ -172,78 +63,105 @@ Public Class LogIn
             storeName = StoreSettings.StoreName
         Catch
         End Try
-        Dim lblStore As New Label With {
-            .Text = storeName, .UseMnemonic = False,
-            .AutoSize = False, .AutoEllipsis = True,
-            .Size = New Size(splitX - pad * 2, 34),
-            .Font = Theme.SemiboldBold(16),
-            .ForeColor = Theme.White,
-            .BackColor = Theme.Clear,
-            .Location = New Point(pad, curY)
-        }
-        loginCard.Controls.Add(lblStore)
-        curY += 36
+        _canvas = New LoginCanvas With {.StoreName = storeName}
+        AddHandler _canvas.ColorLanded,
+            Sub(clr As Color)
+                Dim was As Color = _lineClr
+                Motion.Run(600, Sub(t) SetLine(_lineP, Theme.Mix(was, clr, t)), owner:=_canvas, key:="lineclr")
+            End Sub
+        Me.Controls.Add(_canvas)
 
-        Dim lblSub As New Label With {
-            .Text = "Point of sale, inventory, and procurement in one place.",
-            .Font = Theme.Regular(9.5F),
-            .ForeColor = Theme.SidebarText,
-            .AutoSize = False,
-            .Size = New Size(splitX - pad * 2, 40),
-            .BackColor = Theme.Clear,
-            .Location = New Point(pad, curY)
-        }
-        loginCard.Controls.Add(lblSub)
+        _right = New Panel With {.BackColor = Theme.White}
+        Me.Controls.Add(_right)
+        _form = New Panel With {.BackColor = Theme.White}
+        _right.Controls.Add(_form)
+        BuildForm(_form)
 
-        ' Under the tagline: rotating sayings (SayingsCarousel), above the
-        ' paint art that fills the lower part of the panel.
-        Dim sayings As New SayingsCarousel With {
-            .Bounds = New Rectangle(pad, PaintArt.SayingsTop, splitX - pad * 2, 134)
+        ' Date and time, bottom of the form column.
+        _clock = New Label With {
+            .Font = Theme.Regular(9), .ForeColor = Theme.N500, .BackColor = Theme.White,
+            .AutoSize = False, .Height = 20, .TextAlign = ContentAlignment.MiddleCenter
         }
-        loginCard.Controls.Add(sayings)
+        _right.Controls.Add(_clock)
+        Dim tick As New Timer With {.Interval = 1000}
+        Dim showTime As Action =
+            Sub()
+                Dim s As String = DateTime.Now.ToString("dddd, MMMM d") & "   ·   " & DateTime.Now.ToString("h:mm tt")
+                If _clock.Text <> s Then _clock.Text = s
+            End Sub
+        showTime()
+        AddHandler tick.Tick, Sub() showTime()
+        tick.Start()
+        AddHandler Me.FormClosed, Sub() tick.Dispose()
+
+        _btnClose = AppButton.IconOnly(Icons.Close, "Exit", ButtonVariant.Ghost,
+                                       Sub() Application.Exit(), 32)
+        _btnClose.TabStop = False
+        _right.Controls.Add(_btnClose)
     End Sub
 
-    ' ===== RIGHT PANEL (form) =====
-    Private Sub BuildRightPanel(host As Panel)
-        Dim padL As Integer = 48
-        Dim fieldW As Integer = host.Width - padL * 2
-        Dim curY As Integer = 72
+    ' Left column about 56% of the window; the form column never gets narrower
+    ' than RightMin.
+    Private Sub LayoutColumns()
+        If _right Is Nothing OrElse Me.ClientSize.Width < 200 OrElse Me.ClientSize.Height < 200 Then Return
+        Dim w As Integer = Me.ClientSize.Width, h As Integer = Me.ClientSize.Height
+        Dim split As Integer = Math.Max(0, Math.Min(CInt(w * 0.56), w - RightMin))
+        _canvas.Bounds = New Rectangle(0, 0, split, h)
+        _right.Bounds = New Rectangle(split, 0, w - split, h)
+        ' A touch above the middle, where the eye expects it.
+        _form.Location = New Point((_right.Width - _form.Width) \ 2, Math.Max(48, (h - _form.Height) \ 2 - 14))
+        _clock.SetBounds(0, h - 44, _right.Width, 20)
+        _btnClose.Location = New Point(_right.Width - 48, 16)
+    End Sub
+
+    Private Sub SetLine(p As Double, clr As Color)
+        _lineP = p
+        _lineClr = clr
+        If _form Is Nothing OrElse _form.IsDisposed Then Return
+        _form.Invalidate(New Rectangle(CInt(_lineAt.X) - 2, CInt(_lineAt.Y) - 2, 110, 12), False)
+    End Sub
+
+    ' ===== FORM =====
+    Private Sub BuildForm(host As Panel)
+        ' The fields draw a 3 px focus glow outside their box, so the form
+        ' panel is that much wider on each side.
+        Dim padL As Integer = 4
+        Dim fieldW As Integer = FormW
+        host.Width = FormW + padL * 2
+        Dim curY As Integer = 0
 
         Dim lblWelcome As New Label With {
             .Text = "Welcome back",
-            .Font = Theme.SemiboldBold(17),
+            .Font = Theme.SemiboldBold(24),
             .ForeColor = Theme.N900,
             .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Location = New Point(padL - 2, curY)
+            .BackColor = Theme.White,
+            .Location = New Point(padL - 6, curY)
         }
         host.Controls.Add(lblWelcome)
-        ' A short teal brush stroke under the heading echoes the left panel.
+        _lineAt = New PointF(padL, lblWelcome.Top + lblWelcome.PreferredHeight + 3)
         AddHandler host.Paint,
             Sub(s As Object, pe As PaintEventArgs)
+                If _lineP <= 0.02 Then Return
                 Surface.HighQuality(pe.Graphics)
-                ' A very faint paint cluster in the empty lower-right corner,
-                ' below the form, so the white side carries the theme too.
-                PaintArt.DrawCluster(pe.Graphics, New PointF(host.Width + 8, host.Height + 6),
-                                     0.62F, True, False, 2, Theme.White, 0.8)
-                PaintArt.DrawUnderline(pe.Graphics, New PointF(lblWelcome.Left + 3, lblWelcome.Bottom + 1), 76)
+                PaintArt.DrawUnderline(pe.Graphics, _lineAt, CSng(88 * _lineP), _lineClr)
             End Sub
-        curY += 42
+        curY = CInt(_lineAt.Y) + 18
 
         Dim lblWelcomeSub As New Label With {
             .Text = Fmt.Greeting() & ". Log in to continue to your dashboard.",
-            .Font = Theme.Regular(9.5F),
+            .Font = Theme.Regular(10),
             .ForeColor = Theme.N600,
             .AutoSize = True,
-            .BackColor = Theme.Clear,
-            .Location = New Point(padL, curY)
+            .BackColor = Theme.White,
+            .Location = New Point(padL - 3, curY)
         }
         host.Controls.Add(lblWelcomeSub)
-        curY += 40
+        curY += 44
 
         ' ===== USERNAME =====
         _fldUser = New AppTextBox With {
-            .Label = "Username", .Placeholder = "e.g. jdelacruz", .Glyph = Icons.Contact,
+            .Label = "Username", .Placeholder = "e.g. jdelacruz", .Glyph = Icons.Contact, .FieldHeight = 44,
             .Width = fieldW + 6, .Location = New Point(padL - 3, curY)
         }
         host.Controls.Add(_fldUser)
@@ -253,7 +171,7 @@ Public Class LogIn
         ' ===== PASSWORD (eye toggle is part of the field) =====
         _fldPass = New AppTextBox With {
             .Label = "Password", .Placeholder = "Enter your password", .Glyph = Icons.Lock,
-            .IsPassword = True, .Width = fieldW + 6, .Location = New Point(padL - 3, curY)
+            .FieldHeight = 44, .IsPassword = True, .Width = fieldW + 6, .Location = New Point(padL - 3, curY)
         }
         host.Controls.Add(_fldPass)
         txtPass = _fldPass.Field
@@ -299,7 +217,7 @@ Public Class LogIn
 
         ' Enter submits the form from either field instead of forcing a click.
         Me.AcceptButton = _btnLogin
-        curY += _btnLogin.Height + 20
+        curY += _btnLogin.Height + 22
 
         ' ===== NO SELF SIGN-UP =====
         ' Accounts are created only by an administrator, who also records the
@@ -313,6 +231,7 @@ Public Class LogIn
         }
         host.Controls.Add(lblNoAccount)
         lblNoAccount.Location = New Point(padL + (fieldW - lblNoAccount.PreferredWidth) \ 2, curY)
+        host.Height = curY + 24
 
         _fldUser.TabIndex = 0
         _fldPass.TabIndex = 1
@@ -551,81 +470,6 @@ Public Class LogIn
             "They will issue you a new password.",
             "Request Sent", MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
-
-    ' ===== FAN DECK =====
-    ' The fan opens once, then sways slowly (~30 fps repaint of the art area
-    ' only); the strip under the mouse slides out. With motion off (Windows
-    ' setting or PAINTPOS_MOTION=off) it is drawn open and still, and a
-    ' hovered strip simply steps out.
-    Private Sub PaintIn()
-        If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
-        Motion.Run(700,
-            Sub(t)
-                _fanP = t
-                InvalidateArt()
-            End Sub, ease:=Function(t) t, owner:=loginCard, key:="fan")
-
-        AddHandler loginCard.MouseMove,
-            Sub(s As Object, e As MouseEventArgs)
-                SetHoverStrip(PaintArt.FanHit(e.Location, _fanP, SwaySeconds(), _lift))
-            End Sub
-        AddHandler loginCard.MouseLeave, Sub() SetHoverStrip(-1)
-
-        If Not Motion.Enabled Then Return
-        _fanTimer = New Timer With {.Interval = 33}
-        AddHandler _fanTimer.Tick,
-            Sub()
-                If Not Me.Visible OrElse Me.WindowState = FormWindowState.Minimized Then Return
-                For i As Integer = 0 To _lift.Length - 1
-                    Dim target As Double = If(i = _hoverStrip, 1.0, 0.0)
-                    _lift(i) += (target - _lift(i)) * 0.25
-                    If Math.Abs(target - _lift(i)) < 0.01 Then _lift(i) = target
-                Next
-                InvalidateArt()
-            End Sub
-        _fanTimer.Start()
-        AddHandler Me.FormClosed, Sub() _fanTimer.Dispose()
-    End Sub
-
-    Private Function SwaySeconds() As Double
-        Return If(Motion.Enabled, _fanClock.Elapsed.TotalSeconds, 0.0)
-    End Function
-
-    Private Sub SetHoverStrip(i As Integer)
-        If i = _hoverStrip Then Return
-        _hoverStrip = i
-        If _fanTimer Is Nothing Then
-            For k As Integer = 0 To _lift.Length - 1
-                _lift(k) = If(k = i, 1.0, 0.0)
-            Next
-            InvalidateArt()
-        End If
-    End Sub
-
-    Private Sub InvalidateArt()
-        If loginCard Is Nothing OrElse loginCard.IsDisposed Then Return
-        _artDirty = True
-        ' Children are left alone: nothing sits over the fan, and repainting
-        ' the transparent sayings 30 times a second made the panel flicker.
-        loginCard.Invalidate(PaintArt.ArtBounds(_splitX), False)
-    End Sub
-
-    ' ===== CENTER PANEL =====
-    Private Sub CenterPanel(pnl As Panel)
-        pnl.Left = (Me.ClientSize.Width - pnl.Width) \ 2
-        pnl.Top = (Me.ClientSize.Height - pnl.Height) \ 2
-    End Sub
-
-    ' The card: double-buffered, so the fan's ~30 fps repaint composes off
-    ' screen instead of clearing to the background first (flicker).
-    Private Class BufferedPanel
-        Inherits Panel
-        Public Sub New()
-            SetStyle(ControlStyles.AllPaintingInWmPaint Or ControlStyles.OptimizedDoubleBuffer Or
-                     ControlStyles.UserPaint, True)
-            DoubleBuffered = True
-        End Sub
-    End Class
 
     Private Sub InitializeComponent()
         Me.SuspendLayout()

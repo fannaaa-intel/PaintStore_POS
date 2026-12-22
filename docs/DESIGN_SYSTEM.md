@@ -317,10 +317,12 @@ GDI objects in `Using` blocks, and implements **normal / hover / pressed / focus
 - The design-time controls in each `*.Designer.vb` stay; they are restyled at `Load`.
 
 ### Login and Idle Lock
-- Full-window `N50` page, a centred `RadiusXl` card at `Elev3`: left brand panel (`Sidebar` green, logo,
-  store name, one line of copy), right form (username, password with show/hide, Caps Lock warning,
-  inline errors, Log In as a Primary Lg button with a loading state, "Forgot password?" as a Ghost link).
-  Idle Lock reuses the same card over a `Scrim`, showing the signed-in user's avatar and name.
+- Log-in is a full-window, two-column page. Left (~56%): `LoginCanvas`, the `Sidebar` green coat with the logo, store
+  name, one headline and the paint artwork (one brush stroke, a brush, ink drops, a small pool). Right: the form on
+  white (username, password with show/hide, Caps Lock warning, inline errors, Log In as a Primary Lg button with a
+  loading state, "Forgot password?" as a link), date and time at the bottom. The artwork is the one place besides the
+  live signals where motion loops; it stops while the page is hidden and is a still picture with motion off.
+- Idle Lock is a centred `RadiusXl` card at `Elev3` over a `Scrim`, showing the signed-in user's avatar and name.
 
 ## 7. Keyboard and accessibility
 
